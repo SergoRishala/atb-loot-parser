@@ -33,3 +33,9 @@ create table if not exists public.queue (id text primary key, kind text not null
   status text not null default 'queued', worker text, created_at timestamptz not null default now(), taken_at timestamptz, finished_at timestamptz);
 alter table public.queue enable row level security;   -- черга задач для Mac, лише сервер
 -- перегляд: public.stores_summary і public.store_<магазин> (views з security_invoker)
+alter table public.queue add column if not exists result jsonb;   -- відповідь Mac на пошук із сайту
+create table if not exists public.events (id bigint generated always as identity primary key, t timestamptz not null default now(),
+  vid text not null, sid text, type text not null, data jsonb, path text, ref text, ref_host text, device text, os text, browser text, ua text,
+  country text, city text, lang text, screen text, tz text, utm jsonb, ip_hash text, visits int, standalone boolean);
+alter table public.events enable row level security;   -- статистика відвідувачів, лише сервер
+-- public.analytics_summary(p_days) — зведення для адмінки (див. міграцію visitor_events)

@@ -340,6 +340,10 @@ function renderAdmin(){
      <td>${c.selectors?"🤖 селектори ШІ":"🔎 автоаналіз"}${c.js?" · браузер":""}${c.param?` · ?${esc(c.param)}=`:""}</td><td>${fmtDate(c.added)}</td>
      <td><button class="gray sm" onclick="delCustom('${esc(c.key)}','${esc(c.name)}')">🗑</button></td></tr>`).join("")}</tbody></table>`:'<div class="info">Ще немає. Додаються на сайті кнопкою «＋ Додати» в кінці рядка магазинів.</div>'}
   </div>
+  <div class="apanel"><h3>📊 Відвідувачі сайту</h3>
+   <div class="srow"><span class="seg" id="anSeg">${[[1,"Сьогодні"],[7,"7 днів"],[30,"30 днів"],[365,"Рік"]].map(([d,t])=>`<button class="${d===7?"on":""}" onclick="loadAnalytics(${d},this)">${t}</button>`).join("")}</span>
+    <button class="gray" onclick="loadAnalytics()">⟳</button><span class="info" id="anInfo"></span></div>
+   <div id="anBox"><div class="info">Завантажую…</div></div></div>
   <div class="apanel"><h3>📜 Журнал подій і помилок</h3>
    <div class="srow"><select id="lgLevel" onchange="loadLogs()"><option value="">Усе</option><option value="warn">Попередження й помилки</option><option value="error">Лише помилки</option></select>
     <input id="lgQ" placeholder="Пошук у журналі…" style="width:200px" onkeydown="if(event.key==='Enter')loadLogs()">
@@ -373,8 +377,57 @@ function renderAdmin(){
   <div class="apanel"><h3>Історія пошуку товарів <small class="info">(усе знайдене автоматично додається в базу)</small></h3>${searchHist(a.searches||[])}</div>
   <div class="apanel"><h3>Історія оновлень <small class="info">(натисни на рядок — деталі по магазинах)</small></h3>${hist}</div>`;
  $("admin").querySelectorAll(".hrow").forEach(tr=>tr.onclick=()=>$("hdet"+tr.dataset.i).classList.toggle("hidden"));
- loadSuggestions();loadLogs();
+ loadSuggestions();loadLogs();loadAnalytics();
 }
+let AND=7;
+const T_LABEL={visit:"🚪 Зайшов на сайт",page:"↻ Повернувся на вкладку",leave:"👋 Пішов",search:"🔎 Шукав",search_done:"✅ Результати пошуку",store_open:"🏬 Відкрив магазин",
+ story_open:"📖 Сторіс магазину",product_open:"🛍 Відкрив товар",cart_add:"➕ У кошик",cart_remove:"➖ З кошика",cart_open:"🛒 Відкрив кошик",tab:"📑 Вкладка",
+ category:"🗂 Категорія",promo_open:"🏷 Акція",suggest_open:"💌 Пропозиція магазину",sort_open:"↕️ Сортування",page_next:"📄 Сторінка",store_menu:"☰ Меню магазину",out_click:"↗️ Перейшов на сайт"};
+const anT=(rows,cols)=>rows&&rows.length?`<table class="atable an"><thead><tr>${cols.map(c=>`<th>${c[0]}</th>`).join("")}</tr></thead><tbody>${rows.map(r=>`<tr>${cols.map(c=>`<td>${c[1](r)}</td>`).join("")}</tr>`).join("")}</tbody></table>`:'<div class="info">Поки немає даних</div>';
+const anDt=t=>t?new Date(t).toLocaleString("uk-UA",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"";
+async function loadAnalytics(d,btn){if(d)AND=d;if(btn){btn.parentNode.querySelectorAll("button").forEach(b=>b.classList.toggle("on",b===btn))}
+ const box=$("anBox");if(!box)return;$("anInfo").textContent="Завантажую…";
+ try{const a=await (await fetch("/api/admin/analytics?days="+AND)).json();if(a.error)throw a.error;$("anInfo").textContent="";
+  const mx=Math.max(1,...(a.by_hour||[]).map(x=>x.n)),hours=Array.from({length:24},(_,h)=>((a.by_hour||[]).find(x=>x.h===h)||{n:0}).n);
+  const mxd=Math.max(1,...(a.by_day||[]).map(x=>x.visitors));
+  box.innerHTML=`<div class="acards">${[["👥","Відвідувачів",a.visitors,`нових: ${a.new_visitors||0}`],["🚪","Візитів",a.sessions,""],["🔎","Пошуків",a.searches,""],["⚡","Дій усього",a.events,""]]
+   .map(([i,t,v,sub])=>`<div class="acard"><span>${i} ${t}</span><b>${(v||0).toLocaleString("uk")}</b><small>${sub}</small></div>`).join("")}</div>
+  <div class="angrid">
+   <div><h4>По днях</h4><div class="bars">${(a.by_day||[]).map(x=>`<div title="${x.d}: ${x.visitors} відвідувачів, ${x.sessions} візитів"><i style="height:${Math.round(x.visitors/mxd*100)}%"></i><small>${x.d.slice(8)}</small></div>`).join("")||'<span class="info">—</span>'}</div></div>
+   <div><h4>Коли заходять (година)</h4><div class="bars">${hours.map((n,h)=>`<div title="${h}:00 — ${n} візитів"><i style="height:${Math.round(n/mx*100)}%"></i><small>${h%3?"":h}</small></div>`).join("")}</div></div>
+   <div><h4>🔎 Що шукали</h4>${anT(a.top_searches,[["Запит",r=>`<a href="#" onclick="anEvents('search','${esc(r.q).replace(/'/g,"")}');return false">${esc(r.q)}</a>`],["Разів",r=>r.n],["Людей",r=>r.people],["У базі",r=>r.db??"—"],["На сайтах",r=>r.live??"—"],["Показано",r=>r.shown??"—"]])}</div>
+   <div><h4>😶 Шукали, але нічого не знайшли</h4>${anT(a.zero_searches,[["Запит",r=>esc(r.q)],["Разів",r=>r.n]])}</div>
+   <div><h4>🏬 Які магазини відкривали</h4>${anT(a.stores,[["Магазин",r=>esc(r.store||"?")],["Разів",r=>r.n],["Людей",r=>r.people]])}</div>
+   <div><h4>🛍 Які товари відкривали</h4>${anT(a.products,[["Товар",r=>esc(r.name||"?")],["Магазин",r=>esc(r.store||"")],["Разів",r=>r.n]])}</div>
+   <div><h4>🛒 Що клали в кошик</h4>${anT(a.cart,[["Товар",r=>esc(r.name||"?")],["Магазин",r=>esc(r.store||"")],["Разів",r=>r.n]])}</div>
+   <div><h4>↗️ Куди переходили</h4>${anT(a.out,[["Сайт",r=>esc(r.host||"?")],["Переходів",r=>r.n]])}</div>
+   <div><h4>🧭 Звідки приходять</h4>${anT(a.sources,[["Джерело",r=>esc(r.src)],["Візитів",r=>r.n]])}</div>
+   <div><h4>📱 Пристрої</h4>${anT(a.devices,[["Пристрій",r=>esc(r.device)],["Система",r=>esc(r.os)],["Браузер",r=>esc(r.browser)],["Людей",r=>r.n]])}</div>
+   <div><h4>📍 Звідки (місто)</h4>${anT(a.places,[["Країна",r=>esc(r.country)],["Місто",r=>esc(r.city)],["Людей",r=>r.n]])}</div>
+   <div><h4>⚡ Усі дії</h4>${anT(a.actions,[["Дія",r=>esc(T_LABEL[r.type]||r.type)],["Разів",r=>r.n]])}</div>
+  </div>
+  <h4>👤 Останні відвідувачі <small class="info">натисни, щоб побачити все, що людина робила</small></h4>
+  ${anT(a.recent,[["Хто",r=>`<a href="#" onclick="anVisitor('${esc(r.vid)}');return false">#${esc(r.vid.slice(0,6))}</a>`],["Перший раз",r=>anDt(r.first)],["Останній раз",r=>anDt(r.last)],
+   ["Заходів",r=>r.visits||r.sessions],["Дій",r=>r.events],["Пошуків",r=>r.searches],["Пристрій",r=>esc(`${r.device||""} · ${r.os||""} · ${r.browser||""}`)],["Місто",r=>esc(r.city||r.country||"")]])}
+  <div class="srow" style="margin-top:12px"><button class="gray" onclick="anEvents('search','')">🔎 Усі пошукові запити</button><button class="gray" onclick="anEvents('out_click','')">↗️ Усі переходи</button><button class="gray" onclick="anEvents('','')">⚡ Усі події</button></div>`}
+ catch(e){box.innerHTML=`<div class="bad">Статистика не завантажилась: ${esc(String(e))}</div>`;$("anInfo").textContent=""}}
+function anDetail(it){const d=it.data||{};
+ if(it.type==="search"||it.type==="search_done")return `«${esc(d.q||"")}»`+(d.db!=null?` · у базі ${d.db}`:"")+(d.live!=null?` · на сайтах ${d.live}`:"")+(d.shown!=null?` · показано ${d.shown}`:"");
+ if(d.name)return esc(d.name)+(d.store?` <small>(${esc(d.store)}${d.price?`, ${d.price} ₴`:""})</small>`:"");
+ if(d.store)return esc(d.store);if(d.tab)return esc(d.tab);if(d.cat!=null)return esc(String(d.cat));
+ if(d.url)return `<a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.host||d.url)}</a>`;
+ if(it.type==="visit")return `${d.returning?"повторний, "+d.n+"-й раз":"вперше"}${d.ref?` · з ${esc(d.ref)}`:""}`;
+ if(it.type==="leave")return `пробув ${d.secs} с`;return esc(JSON.stringify(d)).slice(0,160)}
+async function anVisitor(vid){const d=await (await fetch("/api/admin/analytics/visitor?vid="+encodeURIComponent(vid))).json();const L=d.items||[];
+ const f=L[L.length-1]||{};
+ $("modal").innerHTML=`<div class="mbox wide"><h3>👤 Відвідувач #${esc(vid.slice(0,6))}</h3>
+  <p class="info">${esc([f.device,f.os,f.browser].filter(Boolean).join(" · "))}${f.city?" · "+esc(f.city):""}${f.ref_host?" · прийшов з "+esc(f.ref_host):""} · ${L.length} дій · ${new Set(L.map(x=>x.sid)).size} візитів</p>
+  <div class="logbox">${anT(L,[["Коли",r=>anDt(r.t)],["Дія",r=>esc(T_LABEL[r.type]||r.type)],["Що саме",r=>anDetail(r)]])}</div>
+  <div class="mbtns"><button onclick="closeModal()">Закрити</button></div></div>`;$("modal").classList.remove("hidden")}
+async function anEvents(type,q){const d=await (await fetch(`/api/admin/analytics/events?type=${type}&q=${encodeURIComponent(q||"")}`)).json();const L=d.items||[];
+ $("modal").innerHTML=`<div class="mbox wide"><h3>${type?esc(T_LABEL[type]||type):"⚡ Усі події"}${q?` «${esc(q)}»`:""} <small class="info">${L.length} останніх</small></h3>
+  <div class="logbox">${anT(L,[["Коли",r=>anDt(r.t)],["Хто",r=>`<a href="#" onclick="anVisitor('${esc(r.vid)}');return false">#${esc(r.vid.slice(0,6))}</a>`],["Дія",r=>esc(T_LABEL[r.type]||r.type)],["Що саме",r=>anDetail(r)],["Пристрій",r=>esc(`${r.device||""} ${r.os||""}`)],["Місто",r=>esc(r.city||"")]])}</div>
+  <div class="mbtns"><button onclick="closeModal()">Закрити</button></div></div>`;$("modal").classList.remove("hidden")}
 let lgT=0;
 const LGI={info:"ℹ️",warn:"⚠️",error:"❌"};
 async function loadLogs(){const box=$("logBox");if(!box)return;

@@ -253,3 +253,9 @@ label.sw{display:flex;align-items:center;gap:8px;cursor:pointer}label.sw input{w
 .logt tr.lv-error td{background:#fff1f1}.logt tr.lv-warn td{background:#fff9ec}
 .apanel.danger{border:1px solid #f3c4c4}button.red{background:#d92b2b;color:#fff}
 .okc{color:#0a7a32;font-weight:600}.badc{color:#c0262d;font-weight:600}
+.seg{display:inline-flex;background:#eef0f3;border-radius:10px;padding:3px;gap:2px}.seg button{background:none;color:#333;padding:6px 12px;border-radius:8px}.seg button.on{background:#111;color:#fff}
+.angrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:18px;margin:14px 0}.angrid h4,.apanel h4{margin:6px 0 8px}
+.atable.an td,.atable.an th{font-size:13px;padding:6px 8px}.atable.an{width:100%}
+.bars{display:flex;align-items:flex-end;gap:3px;height:120px;padding:6px 0 18px;position:relative}.bars>div{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;position:relative}
+.bars i{display:block;width:100%;background:#111;border-radius:4px 4px 0 0;min-height:2px}.bars small{position:absolute;bottom:-16px;font-size:10px;color:#888}
+.mbox.wide{width:min(980px,94vw);max-height:88vh;display:flex;flex-direction:column}.mbox.wide .logbox{overflow:auto;max-height:66vh}

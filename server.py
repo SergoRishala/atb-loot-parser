@@ -2996,6 +2996,54 @@ def api_search1():
     hit = _s1_cache.get(ck)
     if hit and time.time() - hit[0] < 600:
         return jsonify(hit[1])
+    if PUBLIC and k in MAC_SEARCH and supa_on():
+        out = search_via_mac(k, q)
+        if out.get("rows"):
+            _s1_cache[ck] = (time.time(), out)
+        return jsonify(out)
+    out = search_one(k, q)
+    if out["rows"] or not out["error"]:
+        if len(_s1_cache) > 300:
+            _s1_cache.clear()
+        _s1_cache[ck] = (time.time(), out)
+    return jsonify(out)
+
+
+# АТБ видає результати пошуку лише українським адресам, Ева/Аврора/JYSK не пускають сервери Vercel —
+# тож на сайті пошук у цих магазинах іде через програму на Mac (якщо вона увімкнена)
+MAC_SEARCH = {"atb", "eva", "avrora", "jysk"}
+
+
+def search_via_mac(k, q):
+    name = store_name(k)
+    ws = worker_status()
+    if not ws.get("online"):
+        return {"store": k, "name": name, "rows": [], "offline": True,
+                "error": "цей магазин шукається через домашній комп'ютер — зараз він вимкнений"}
+    qid = uuid.uuid4().hex[:10]
+    supa_req("POST", "queue", data=json.dumps([{"id": qid, "kind": "search", "params": {"store": k, "q": q}}],
+                                               ensure_ascii=False).encode(), headers={"Prefer": "return=minimal"})
+    t0 = time.time()
+    while time.time() - t0 < 24:
+        time.sleep(0.6)
+        try:
+            r = supa_req("GET", f"queue?id=eq.{qid}&select=status,result").json()
+        except Exception:
+            continue
+        if r and r[0]["status"] in ("done", "error") and r[0].get("result"):
+            out = r[0]["result"]
+            out["via"] = "mac"
+            return out
+    try:
+        supa_req("PATCH", f"queue?id=eq.{qid}&status=eq.queued", data=json.dumps({"status": "expired"}).encode(),
+                 headers={"Prefer": "return=minimal"})
+    except Exception:
+        pass
+    return {"store": k, "name": name, "rows": [], "error": "домашній комп'ютер не встиг відповісти"}
+
+
+def search_one(k, q):
+    """Пошук в одному магазині тут і зараз (не довше ~22 с)."""
     query, phrase = parse_query(q)
     job = Job()
     name = store_name(k)
@@ -3014,12 +3062,7 @@ def api_search1():
     rows = [e for e in job.events if e.get("name")]
     if not rows and not err:
         err = next((x["m"] for x in job.log if x["m"].startswith("⚠")), None)
-    out = {"store": k, "name": name, "rows": rows, "s": round(time.time() - t0, 1), "error": err if not rows else None}
-    if rows or not err:
-        if len(_s1_cache) > 300:
-            _s1_cache.clear()
-        _s1_cache[ck] = (time.time(), out)
-    return jsonify(out)
+    return {"store": k, "name": name, "rows": rows, "s": round(time.time() - t0, 1), "error": err if not rows else None}
 
 
 def job_atb_listing(url, title, label, catalog=False):
@@ -3658,7 +3701,7 @@ def queue_worker():
                         headers={"Prefer": "resolution=merge-duplicates,return=minimal"})
                     last_ping = time.time()
                 if not busy:
-                    rows = supa_req("GET", "queue?status=eq.queued&order=created_at.asc&limit=1&select=id,params").json()
+                    rows = supa_req("GET", "queue?kind=eq.update&status=eq.queued&order=created_at.asc&limit=1&select=id,params").json()
                     if rows:
                         q = rows[0]
                         got = supa_req("PATCH", f"queue?id=eq.{q['id']}&status=eq.queued", data=json.dumps({
@@ -3683,6 +3726,121 @@ def queue_worker():
             log_exc("Черга задач (Mac)")
             time.sleep(20)
         time.sleep(4)
+
+
+# ─────────── статистика відвідувачів ───────────
+_trk_rate = {}
+_TRK_SALT = os.environ.get("TRACK_SALT") or "akcii-" + (os.environ.get("VERCEL_PROJECT_ID") or "local")
+TRK_TYPES = {"visit", "page", "leave", "search", "search_done", "store_open", "story_open", "product_open", "cart_add", "cart_remove",
+             "cart_open", "tab", "category", "promo_open", "suggest_open", "sort_open", "page_next", "store_menu", "out_click"}
+
+
+def ua_info(ua):
+    u = ua or ""
+    dev = "планшет" if re.search(r"iPad|Tablet", u) else "телефон" if re.search(r"Mobi|iPhone|Android", u) else "комп'ютер"
+    os_ = ("iOS" if re.search(r"iPhone|iPad|iPod", u) else "Android" if "Android" in u else "Windows" if "Windows" in u
+           else "macOS" if "Mac OS X" in u else "Linux" if "Linux" in u else "?")
+    br = ("Edge" if "Edg/" in u else "Opera" if "OPR/" in u else "Samsung" if "SamsungBrowser" in u else "Chrome" if re.search(r"Chrome|CriOS", u)
+          else "Firefox" if re.search(r"Firefox|FxiOS", u) else "Safari" if "Safari" in u else "?")
+    if re.search(r"Instagram|FBAN|FBAV|Telegram|TikTok|Viber", u):
+        br = re.search(r"Instagram|FBAN|FBAV|Telegram|TikTok|Viber", u).group(0).replace("FBAN", "Facebook").replace("FBAV", "Facebook")
+    if re.search(r"bot|crawl|spider|Lighthouse|HeadlessChrome", u, re.I):
+        dev = "бот"
+    return dev, os_, br
+
+
+@app.route("/api/track", methods=["POST"])
+def api_track():
+    """Події з сайту (що шукали, що відкривали, куди переходили) → таблиця events у Supabase."""
+    ip = (request.headers.get("X-Forwarded-For") or request.remote_addr or "").split(",")[0].strip()
+    now = time.time()
+    hits = [t for t in _trk_rate.get(ip, []) if now - t < 60]
+    if len(hits) > 60:
+        return "", 204
+    _trk_rate[ip] = hits + [now]
+    if len(_trk_rate) > 5000:
+        _trk_rate.clear()
+    try:
+        d = json.loads(request.get_data(as_text=True) or "{}")
+    except Exception:
+        return "", 204
+    vid = re.sub(r"[^a-z0-9]", "", str(d.get("vid") or ""))[:24]
+    sid = re.sub(r"[^a-z0-9]", "", str(d.get("sid") or ""))[:24]
+    if not vid or not supa_on():
+        return "", 204
+    meta = d.get("meta") or {}
+    ua = request.headers.get("User-Agent", "")[:300]
+    dev, os_, br = ua_info(ua)
+    ref = str(meta.get("ref") or "")[:300]
+    ref_host = urlparse(ref).netloc.replace("www.", "") if ref else ""
+    if ref_host and ref_host == request.host:
+        ref_host = ""
+    from urllib.parse import unquote
+    city = unquote(request.headers.get("X-Vercel-IP-City", "")) or None
+    country = request.headers.get("X-Vercel-IP-Country") or None
+    base = {"vid": vid, "sid": sid, "path": str(meta.get("path") or "")[:200], "ref": ref or None, "ref_host": ref_host or None,
+            "device": dev, "os": os_, "browser": br, "ua": ua, "country": country, "city": city,
+            "lang": str(meta.get("lang") or "")[:20], "screen": str(meta.get("screen") or "")[:20], "tz": str(meta.get("tz") or "")[:40],
+            "utm": meta.get("utm") if isinstance(meta.get("utm"), dict) and meta.get("utm") else None,
+            "ip_hash": hashlib.sha256((_TRK_SALT + ip).encode()).hexdigest()[:16] if ip else None,
+            "visits": int(d.get("visits") or 0) or None, "standalone": bool(meta.get("standalone"))}
+    rows = []
+    for ev in (d.get("events") or [])[:50]:
+        if not isinstance(ev, dict) or ev.get("type") not in TRK_TYPES:
+            continue
+        data = ev.get("data") if isinstance(ev.get("data"), dict) else {}
+        data = json.loads(json.dumps(data, ensure_ascii=False, default=str)[:3000]) if len(json.dumps(data, default=str)) <= 3000 else {"cut": True}
+        try:
+            t = datetime.fromisoformat(str(ev.get("ts")).replace("Z", "+00:00"))
+            if abs((datetime.now(t.tzinfo) - t).total_seconds()) > 86400:
+                t = None
+        except Exception:
+            t = None
+        rows.append(dict(base, type=ev["type"], data=data, **({"t": t.isoformat()} if t else {})))
+    if rows:
+        def send():
+            try:
+                supa_req("POST", "events", data=json.dumps(rows, ensure_ascii=False).encode(), headers={"Prefer": "return=minimal"})
+            except Exception:
+                log_exc("Запис статистики відвідувачів")
+        send()
+    return "", 204
+
+
+@app.route("/api/admin/analytics")
+def api_admin_analytics():
+    days = max(1, min(3650, int(request.args.get("days", 7) or 7)))
+    try:
+        r = supa_req("POST", "rpc/analytics_summary", data=json.dumps({"p_days": days}).encode()).json()
+        return jsonify(r or {})
+    except Exception as e:
+        return jsonify({"error": str(e)[:300]}), 502
+
+
+@app.route("/api/admin/analytics/visitor")
+def api_admin_visitor():
+    vid = re.sub(r"[^a-z0-9]", "", request.args.get("vid", ""))[:24]
+    try:
+        rows = supa_req("GET", f"events?vid=eq.{vid}&select=t,sid,type,data,device,os,browser,city,country,ref_host,path&order=t.desc&limit=500").json()
+        return jsonify({"items": rows})
+    except Exception as e:
+        return jsonify({"error": str(e)[:300]}), 502
+
+
+@app.route("/api/admin/analytics/events")
+def api_admin_events():
+    """Сирі події (фільтр за типом / текстом), напр. усі пошукові запити."""
+    ty = re.sub(r"[^a-z_]", "", request.args.get("type", ""))
+    q = (request.args.get("q") or "").strip()
+    f = ["select=t,vid,sid,type,data,device,os,city", "order=t.desc", "limit=500"]
+    if ty:
+        f.append(f"type=eq.{ty}")
+    if q:
+        f.append("data->>q=ilike." + requests.utils.quote(f"*{q.replace('*', '')}*"))
+    try:
+        return jsonify({"items": supa_req("GET", "events?" + "&".join(f)).json()})
+    except Exception as e:
+        return jsonify({"error": str(e)[:300]}), 502
 
 
 _probe_t = deque(maxlen=30)
@@ -3729,6 +3887,41 @@ def api_probe():
         except Exception as e:
             out.append({"backend": name, "error": str(e)[:160], "ms": int((time.time() - t) * 1000)})
     return jsonify({"url": url, "src": SRC, "region": os.environ.get("VERCEL_REGION"), "results": out})
+
+
+def search_worker():
+    """На Mac: кожну ~секунду бере з черги пошукові запити з сайту і виконує їх (до 4 паралельно)."""
+    pool = ThreadPoolExecutor(4)
+
+    def run(q):
+        pr = q.get("params") or {}
+        try:
+            out = search_one(pr.get("store"), pr.get("q") or "")
+            st = "done"
+        except Exception as e:
+            out, st = {"store": pr.get("store"), "rows": [], "error": str(e)[:200]}, "error"
+        out["mac_s"] = out.get("s")
+        try:
+            supa_req("PATCH", f"queue?id=eq.{q['id']}", data=json.dumps({"status": st, "result": out, "finished_at":
+                     datetime.now().astimezone().isoformat()}, ensure_ascii=False, default=str).encode(), headers={"Prefer": "return=minimal"})
+        except Exception:
+            log_exc("Відповідь на пошук із сайту")
+    while True:
+        try:
+            if supa_on():
+                old = (datetime.now().astimezone() - timedelta(seconds=30)).isoformat()
+                rows = supa_req("GET", "queue?kind=eq.search&status=eq.queued&created_at=gt." + requests.utils.quote(old)
+                                + "&order=created_at.asc&limit=8&select=id,params").json()
+                for q in rows:
+                    got = supa_req("PATCH", f"queue?id=eq.{q['id']}&status=eq.queued", data=json.dumps({
+                        "status": "taken", "worker": INSTANCE, "taken_at": datetime.now().astimezone().isoformat()}).encode(),
+                        headers={"Prefer": "return=representation"}).json()
+                    if got:
+                        pool.submit(run, q)
+        except Exception:
+            log_exc("Черга пошуку (Mac)")
+            time.sleep(10)
+        time.sleep(1.2)
 
 
 @app.route("/api/worker")
@@ -3968,7 +4161,7 @@ def _guard():
         return None
     if request.method in ("GET", "HEAD") and (p in _PUBLIC_OK or p.startswith(("/logos/", "/static/"))):
         return None
-    if request.method == "POST" and p == "/api/suggest":       # пропозицію магазину може надіслати будь-хто
+    if request.method == "POST" and p in ("/api/suggest", "/api/track"):   # пропозиція магазину і статистика — від будь-кого
         return None
     return jsonify({"error": "Це дія для адміністратора — увійди на /admin"}), 403
 AUTO_UPDATE_AT = (0, 1)                 # щодня о 00:01
@@ -4768,6 +4961,7 @@ if __name__ == "__main__":
     print(f"База {DB_FILE.name}: {info.get('count') or 0} товарів, оновлено: {info.get('updated') or 'ще ніколи'}")
     threading.Thread(target=scheduler, daemon=True).start()
     threading.Thread(target=queue_worker, daemon=True).start()
+    threading.Thread(target=search_worker, daemon=True).start()
     print("Черга задач із сайту: " + ("увімкнена — задачі з адмінки на сайті виконуватимуться тут" if supa_on()
                                      else "вимкнена — встав секретний ключ Supabase в адмінці"))
     print("Автооновлення бази: щодня о %02d:%02d (поки ця програма запущена)" % AUTO_UPDATE_AT)
