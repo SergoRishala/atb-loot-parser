@@ -222,7 +222,8 @@ function toggleAllStores(e,prefix){
 }
 
 async function openUpdateDialog(){
- let ad={};try{ad=await api("/api/admin")}catch(e){}
+ let ad={},wk=null;try{ad=await api("/api/admin")}catch(e){}
+ if(ad.public){try{wk=await (await fetch("/api/worker")).json()}catch(e){}}
  const busy=DB.update_job||ad.running,st=ad.auto_settings||{};
  $("modal").innerHTML=`<div class="mbox" id="uBox">
   <h3>🔄 Оновити товари</h3>
@@ -230,6 +231,9 @@ async function openUpdateDialog(){
   ${limitsForm(st,"u")}
   <p class="info small">Порожнє поле — без ліміту (скільки знайде). Коли магазин набере свій ліміт, програма перестає його парсити.</p>
   <label class="chkline"><input type="checkbox" id="uDefault" checked> Зберегти як налаштування <b>щоденного оновлення о 00:01</b></label>
+  ${ad.public?`<div class="mlabel">Де виконати</div>
+  <label class="opt"><input type="radio" name="where" value="mac" ${wk&&wk.online?"checked":""}><span><b>🖥 На Mac</b> ${wk&&wk.online?'<span class="okc">● онлайн</span>':wk&&wk.nokey?'<span class="badc">немає ключа Supabase</span>':`<span class="badc">● офлайн${wk&&wk.age!=null?` (востаннє ${fmtAgo(wk.age)})`:""}</span>`}<br><small>програма start.command на твоєму Mac візьме задачу з черги. Ева, Аврора й JYSK працюють тільки так</small></span></label>
+  <label class="opt"><input type="radio" name="where" value="here" ${wk&&wk.online?"":"checked"}><span><b>☁️ Тут, на сервері Vercel</b><br><small>до ~4,5 хв на задачу; Ева, Аврора й JYSK звідси заблоковані</small></span></label>`:""}
   <div class="mlabel">Куди зберегти</div>
   <label class="opt"><input type="radio" name="tgt" value="main" checked><span><b>Оновити базу (Supabase)</b><br><small>основна база — її бачать усі, хто заходить на сайт</small></span></label>
   <label class="opt"><input type="radio" name="tgt" value="append"><span><b>➕ Доповнити базу</b><br><small>старі товари лишаються, додаються нові (напр. ще один магазин). Продовжує з тієї сторінки, де зупинилось минулого разу: перевіряє її і попередні — чи все є в базі, — і йде далі до ліміту</small></span></label>
@@ -239,14 +243,21 @@ async function openUpdateDialog(){
  $("modal").classList.remove("hidden");
 }
 function closeModal(){$("modal").classList.add("hidden")}
+const fmtAgo=s=>s<90?s+" с тому":s<5400?Math.round(s/60)+" хв тому":Math.round(s/3600)+" год тому";
+const MAC_ONLY=["eva","avrora","jysk"];
 function startUpdate(){
  if(!$("uTotal")){closeModal();runListing({type:"update"},"Оновлення товарів");return}
  const settings=readLimits("u");
  if(!settings.stores.length){alert("Обери хоча б один магазин");return}
  const target=(document.querySelector('input[name="tgt"]:checked')||{}).value||"main";
  const save_default=$("uDefault").checked;
- closeModal();
+ const where=(document.querySelector('input[name="where"]:checked')||{}).value||"here";
  const names=settings.stores.map(k=>storeBy(k).name).join(", ");
+ if(where==="mac"){if(target==="new"){alert("На Mac можна оновити або доповнити основну базу");return}
+  closeModal();runListing({type:"queue",target,settings},`🖥 На Mac: ${names}`);return}
+ const blocked=settings.stores.filter(k=>MAC_ONLY.includes(k));
+ if(blocked.length&&document.querySelector('input[name="where"]')&&!confirm(`${blocked.map(k=>storeBy(k).name).join(", ")} сервер Vercel не пускає — ці магазини краще оновити «На Mac». Все одно запустити тут?`))return;
+ closeModal();
  runListing({type:"update",target,settings,save_default},`${target==="append"?"Доповнення":"Оновлення"}: ${names} → ${target==="new"?"новий файл":"базу"}`);
  setTimeout(dbInfo,1500);
 }

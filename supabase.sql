@@ -29,3 +29,7 @@ create table if not exists public.jobs (id text primary key, status text, title 
   error text, inst text, src text, cancel boolean not null default false, save boolean not null default false,
   updated_at timestamptz not null default now());
 alter table public.jobs enable row level security;   -- без політик: стан задач бачить лише сервер
+create table if not exists public.queue (id text primary key, kind text not null default 'update', params jsonb,
+  status text not null default 'queued', worker text, created_at timestamptz not null default now(), taken_at timestamptz, finished_at timestamptz);
+alter table public.queue enable row level security;   -- черга задач для Mac, лише сервер
+-- перегляд: public.stores_summary і public.store_<магазин> (views з security_invoker)

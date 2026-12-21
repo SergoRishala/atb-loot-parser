@@ -2845,7 +2845,7 @@ def start_job(fn, on_done=None, keep=False, jid=None):
                   ctx={"title": job.title, "secs": int(time.time() - job.started), "products": job.stats.get("products")})
     log_event("info", "Задача запущена", job=jid, ctx={"fn": getattr(fn, "__name__", "")})
     threading.Thread(target=run, daemon=True).start()
-    if PUBLIC and supa_on():
+    if supa_on() and (PUBLIC or getattr(_tl, "from_queue", False)):
         job_heartbeat(job)
     return jid
 
@@ -3542,6 +3542,8 @@ def api_job():
             return jsonify({"error": "Невідома акція"}), 400
         fn = job_promo(key, d["url"], d.get("title", ""))
         after = after_job("promo")
+    elif kind == "queue":
+        return api_queue()
     elif kind == "update":
         target = d.get("target", "main")
         jid = start_update(target if target in ("new", "append") else "main", auto=False,
@@ -3608,6 +3610,86 @@ def hold_job(jid):
     return jsonify({"id": jid, "status": job.status})
 
 
+# ─────────── черга задач для Mac: сайт ставить задачу, програма на Mac її виконує ───────────
+MAC_ONLY = {"eva", "avrora", "jysk"}          # ці сайти не пускають сервери Vercel
+
+
+@app.route("/api/queue", methods=["POST"])
+def api_queue():
+    """Поставити оновлення в чергу для Mac (start.command). Стан видно так само, як у звичайної задачі."""
+    if not supa_on():
+        return jsonify({"error": "Черга працює через Supabase — потрібен секретний ключ"}), 400
+    d = request.get_json(force=True) or {}
+    jid = d.get("jid") if re.fullmatch(r"[a-f0-9]{10}", str(d.get("jid") or "")) else uuid.uuid4().hex[:10]
+    params = {"target": d.get("target") if d.get("target") in ("main", "append") else "main",
+              "settings": clean_settings(d.get("settings")), "save_default": False}
+    now = datetime.now().astimezone().isoformat()
+    names = ", ".join(store_name(k) for k in params["settings"]["stores"])
+    supa_req("POST", "queue", data=json.dumps([{"id": jid, "params": params}], ensure_ascii=False).encode(),
+             headers={"Prefer": "return=minimal"})
+    supa_req("POST", "jobs?on_conflict=id", data=json.dumps([{
+        "id": jid, "status": "queued", "title": f"Оновлення на Mac: {names}", "updated_at": now, "src": "черга", "inst": "",
+        "snap": {"stats": {}, "per": [], "current": [], "elapsed": 0, "is_update": True, "limits": {}},
+        "log": [{"t": datetime.now().strftime("%H:%M:%S"), "m": f"⏳ Задача в черзі для Mac: {names}. Чекаю, поки її візьме програма на Mac (start.command)…"}],
+        "log_from": 0}], ensure_ascii=False).encode(), headers={"Prefer": "resolution=merge-duplicates,return=minimal"})
+    log_event("info", f"Задача поставлена в чергу для Mac: {names}", job=jid)
+    return jsonify({"id": jid, "queued": True})
+
+
+def worker_status():
+    try:
+        v = (supa_req("GET", "meta?k=eq.worker&select=v").json() or [{}])[0].get("v") or {}
+        age = (datetime.now().astimezone() - datetime.fromisoformat(v["t"])).total_seconds() if v.get("t") else None
+        return {"online": age is not None and age < 45, "age": int(age) if age is not None else None, "busy": v.get("busy")}
+    except Exception:
+        return {"online": False, "age": None}
+
+
+def queue_worker():
+    """На Mac: кожні 4 с перевіряє чергу в Supabase і виконує задачі; раз на 15 с каже «я онлайн»."""
+    last_ping = 0
+    while True:
+        try:
+            if supa_on():
+                busy = bool(_update["job"] and _update["job"] in _jobs and _jobs[_update["job"]].status == "running")
+                if time.time() - last_ping > 15:
+                    supa_req("POST", "meta?on_conflict=k", data=json.dumps([{"k": "worker", "v": {
+                        "t": datetime.now().astimezone().isoformat(), "inst": INSTANCE, "busy": busy}}]).encode(),
+                        headers={"Prefer": "resolution=merge-duplicates,return=minimal"})
+                    last_ping = time.time()
+                if not busy:
+                    rows = supa_req("GET", "queue?status=eq.queued&order=created_at.asc&limit=1&select=id,params").json()
+                    if rows:
+                        q = rows[0]
+                        got = supa_req("PATCH", f"queue?id=eq.{q['id']}&status=eq.queued", data=json.dumps({
+                            "status": "taken", "worker": INSTANCE, "taken_at": datetime.now().astimezone().isoformat()}).encode(),
+                            headers={"Prefer": "return=representation"}).json()
+                        if got:                           # задачу взяв саме цей Mac
+                            pr = q.get("params") or {}
+                            log_event("info", "Mac узяв задачу з черги", job=q["id"])
+                            _tl.from_queue = True
+                            try:
+                                jid = start_update(pr.get("target", "main"), auto=False, settings=pr.get("settings"), jid=q["id"])
+                            finally:
+                                _tl.from_queue = False
+                            job = _jobs.get(jid)
+                            while job and job.status == "running":
+                                time.sleep(2)
+                            supa_req("PATCH", f"queue?id=eq.{q['id']}", data=json.dumps({
+                                "status": job.status if job else "error", "finished_at": datetime.now().astimezone().isoformat()}).encode(),
+                                headers={"Prefer": "return=minimal"})
+                            continue
+        except Exception:
+            log_exc("Черга задач (Mac)")
+            time.sleep(20)
+        time.sleep(4)
+
+
+@app.route("/api/worker")
+def api_worker():
+    return jsonify(worker_status() if supa_on() else {"online": False, "age": None, "nokey": True})
+
+
 @app.route("/api/job/<jid>")
 def api_job_status(jid):
     job = _jobs.get(jid)
@@ -3620,7 +3702,17 @@ def api_job_status(jid):
             snap = dict(r.get("snap") or {})
             age = (datetime.now().astimezone() - datetime.fromisoformat(r["updated_at"])).total_seconds()
             status, err = r.get("status") or "running", r.get("error")
-            if status == "running" and age > 40:
+            if status == "queued":
+                status = "running"
+                if age > 60:
+                    status, err = "error", ("Mac не взяв задачу за хвилину — схоже, програма на Mac не запущена "
+                                            "або в ній немає ключа Supabase. Запусти start.command і спробуй ще раз.")
+                    try:
+                        supa_req("PATCH", f"queue?id=eq.{jid}&status=eq.queued", data=json.dumps({"status": "expired"}).encode(),
+                                 headers={"Prefer": "return=minimal"})
+                    except Exception:
+                        pass
+            elif status == "running" and age > 40:
                 status, err = "error", (f"Екземпляр сервера, де йшла задача ({r.get('inst')}), мовчить уже {int(age)} с — "
                                         "Vercel його приспав. Те, що встигли зібрати, вже в Supabase.")
             snap.update(status=status, error=err, title=r.get("title"), events=[], log=log, remote=True,
@@ -4629,6 +4721,9 @@ if __name__ == "__main__":
     info = db_info()
     print(f"База {DB_FILE.name}: {info.get('count') or 0} товарів, оновлено: {info.get('updated') or 'ще ніколи'}")
     threading.Thread(target=scheduler, daemon=True).start()
+    threading.Thread(target=queue_worker, daemon=True).start()
+    print("Черга задач із сайту: " + ("увімкнена — задачі з адмінки на сайті виконуватимуться тут" if supa_on()
+                                     else "вимкнена — встав секретний ключ Supabase в адмінці"))
     print("Автооновлення бази: щодня о %02d:%02d (поки ця програма запущена)" % AUTO_UPDATE_AT)
     threading.Timer(1.0, lambda: webbrowser.open(f"http://127.0.0.1:{port}")).start()
     print(f"\nСайт:  http://127.0.0.1:{port}")
