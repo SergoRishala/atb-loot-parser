@@ -2976,6 +2976,63 @@ def api_stores():
     return jsonify(STORES)
 
 
+# ─────────── викладання бази на GitHub (звідти Vercel оновлює сайт) ───────────
+GH_REPO = os.environ.get("GITHUB_REPO") or "SergoRishala/atb-loot-parser"
+
+
+def gh_token():
+    return (os.environ.get("GITHUB_TOKEN") or (load_admin().get("site") or {}).get("gh_token") or "").strip()
+
+
+def github_publish(msg):
+    """Кладе в репозиторій public/tovars.json (+ stores.json, promos.json) одним комітом через Git Data API."""
+    import base64
+    tok = gh_token()
+    if not tok:
+        raise RuntimeError("немає GitHub-токена (GITHUB_TOKEN у Vercel або в адмінці на Mac)")
+    H = {"Authorization": f"Bearer {tok}", "Accept": "application/vnd.github+json"}
+    api = f"https://api.github.com/repos/{GH_REPO}"
+
+    def call(method, url, **kw):
+        r = requests.request(method, api + url, headers=H, timeout=120, **kw)
+        if r.status_code >= 300:
+            raise RuntimeError(f"GitHub {r.status_code}: {r.text[:160]}")
+        return r.json()
+    files = {"public/tovars.json": DB_FILE}
+    for name in ("stores.json", "promos.json"):
+        if (DATA / name).exists():
+            files[name] = DATA / name
+    head = call("GET", "/git/ref/heads/main")["object"]["sha"]
+    base_tree = call("GET", f"/git/commits/{head}")["tree"]["sha"]
+    tree = []
+    for path, f in files.items():
+        blob = call("POST", "/git/blobs", json={"content": base64.b64encode(f.read_bytes()).decode(), "encoding": "base64"})
+        tree.append({"path": path, "mode": "100644", "type": "blob", "sha": blob["sha"]})
+    t = call("POST", "/git/trees", json={"base_tree": base_tree, "tree": tree})["sha"]
+    c = call("POST", "/git/commits", json={"message": f"{msg}: {datetime.now():%d.%m.%Y %H:%M}", "tree": t, "parents": [head]})["sha"]
+    call("PATCH", "/git/refs/heads/main", json={"sha": c})
+    n = json.loads(DB_FILE.read_text(encoding="utf-8")).get("count")
+    return f"Викладено на GitHub ({n} товарів) — Vercel оновить сайт за 1–2 хвилини"
+
+
+@app.route("/api/admin/publish", methods=["POST"])
+def api_admin_publish():
+    try:
+        return jsonify({"ok": True, "msg": github_publish("Оновлення бази з адмінки")})
+    except Exception as e:
+        return jsonify({"error": str(e)[:300]}), 502
+
+
+@app.route("/api/admin/gh_token", methods=["POST"])
+def api_admin_gh_token():
+    tok = str((request.get_json(silent=True) or {}).get("token") or "").strip()
+    with _admin_lock:
+        ad = load_admin()
+        ad.setdefault("site", {})["gh_token"] = tok
+        save_admin(ad)
+    return jsonify({"ok": True})
+
+
 # ─────────── пропозиції магазинів від відвідувачів ───────────
 SUGGEST_FILE = DATA / "suggestions.json"
 SUGGEST_KEY = "akcii_store_suggestions"
@@ -3644,6 +3701,12 @@ def start_update(target="main", auto=False, settings=None, save_default=False):
                 ad["progress"] = prog
             ad["runs"] = ([rec] + ad["runs"])[:MAX_RUNS]
             save_admin(ad)
+        if saved and target in ("main", "append") and PUBLIC and gh_token():   # на Vercel база тимчасова — одразу на GitHub
+            try:
+                job.logm("📤 Викладаю базу на GitHub, щоб сайт її показав…")
+                job.logm("✅ " + github_publish("Оновлення бази з адмінки сайту"))
+            except Exception as e:
+                job.logm(f"⚠ Не вдалося викласти на GitHub: {str(e)[:200]}")
 
     jid = start_job(fn, on_done=done, keep=True)
     _update["job"] = jid
@@ -3673,7 +3736,9 @@ def api_admin():
         "auto_settings": auto_settings(), "auto_saved": ad.get("auto_settings") is not None,
         "next_auto": _update["next"].isoformat(timespec="minutes") if _update["next"] else None,
         "runs": ad["runs"], "searches": ad["searches"], "custom": load_custom(),
-        "site": dict(ad["site"], ai_key=("••••" + ad["site"]["ai_key"][-4:]) if ad["site"].get("ai_key") else ""), "db": db_info(),
+        "site": dict(ad["site"], ai_key=("••••" + ad["site"]["ai_key"][-4:]) if ad["site"].get("ai_key") else "",
+                     gh_token=("••••" + gh_token()[-4:]) if gh_token() else ""),
+        "gh_env": bool(os.environ.get("GITHUB_TOKEN")), "public": PUBLIC, "db": db_info(),
         "running": j if job and job.status == "running" else None,
         "stores": [s for s in STORES if s["ready"]],
     })

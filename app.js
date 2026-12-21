@@ -323,6 +323,11 @@ function renderAdmin(){
      <td>${c.selectors?"🤖 селектори ШІ":"🔎 автоаналіз"}${c.js?" · браузер":""}${c.param?` · ?${esc(c.param)}=`:""}</td><td>${fmtDate(c.added)}</td>
      <td><button class="gray sm" onclick="delCustom('${esc(c.key)}','${esc(c.name)}')">🗑</button></td></tr>`).join("")}</tbody></table>`:'<div class="info">Ще немає. Додаються на сайті кнопкою «＋ Додати» в кінці рядка магазинів.</div>'}
   </div>
+  <div class="apanel"><h3>📤 Публікація бази на сайт (GitHub → Vercel)</h3>
+   <div class="srow"><button onclick="publishDb()">📤 Викласти базу на сайт зараз</button><span class="info" id="pubMsg">${(a.site||{}).gh_token?"Токен є ("+esc(a.site.gh_token)+")"+(a.gh_env?" — з налаштувань Vercel":""):"⚠ Немає GitHub-токена — публікація не працюватиме"}</span></div>
+   ${a.gh_env?"":`<div class="srow" style="margin-top:10px"><label>GitHub-токен (Fine-grained, доступ до репозиторію atb-loot-parser, Contents: Read and write):</label>
+    <input id="ghTok" type="password" placeholder="github_pat_…" style="width:320px"><button onclick="saveGh()">💾 Зберегти</button><span class="info" id="ghSaved"></span></div>`}
+   <div class="info" style="margin-top:6px">${a.public?"На Vercel база після оновлення живе лише до перезапуску сервера, тому після кожного оновлення вона сама викладається на GitHub, якщо в Vercel → Settings → Environment Variables додано GITHUB_TOKEN.":"Після оновлення натисни «Викласти базу на сайт» — і через 1–2 хвилини товари з'являться на atb-loot-parser.vercel.app."}</div></div>
   <div class="apanel"><h3>💌 Пропозиції магазинів від відвідувачів <span id="sugN" class="info"></span></h3><div id="sugBox" class="info">Завантажую…</div></div>
   <div class="apanel" id="aBox"><h3>Налаштування щоденного оновлення (00:01) ${a.auto_saved?"":'<small class="info">— ще не збережені, зараз: усі магазини без лімітів</small>'}</h3>
    ${limitsForm(a.auto_settings||{},"a")}
@@ -332,6 +337,10 @@ function renderAdmin(){
  $("admin").querySelectorAll(".hrow").forEach(tr=>tr.onclick=()=>$("hdet"+tr.dataset.i).classList.toggle("hidden"));
  loadSuggestions();
 }
+async function publishDb(){$("pubMsg").textContent="Викладаю… (до хвилини)";
+ try{const r=await fetch("/api/admin/publish",{method:"POST"});const d=await r.json();$("pubMsg").textContent=r.ok?"✅ "+d.msg:"⚠ "+d.error}catch(e){$("pubMsg").textContent="⚠ "+e}}
+async function saveGh(){const t=$("ghTok").value.trim();if(!t){$("ghSaved").textContent="Встав токен";return}
+ await fetch("/api/admin/gh_token",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:t})});$("ghSaved").textContent="✓ Збережено";$("ghTok").value="";loadAdmin()}
 async function loadSuggestions(){
  try{const d=await (await fetch("/api/admin/suggestions")).json();const L=d.items||[];
   $("sugN").textContent=`(${L.length})`;
