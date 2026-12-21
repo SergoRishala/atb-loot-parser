@@ -46,17 +46,28 @@ import shutil
 _ROOT = Path(__file__).resolve().parent
 PUBLIC = bool(os.environ.get("VERCEL") or os.environ.get("PUBLIC_SITE"))
 DATA = Path(os.environ.get("DATA_DIR") or ("/tmp/akcii" if PUBLIC else _ROOT))
+def _supa_configured_early():
+    if os.environ.get("SUPABASE_URL"):
+        return True
+    try:
+        return bool(json.loads((_ROOT / "site.json").read_text(encoding="utf-8")).get("supabase_url"))
+    except Exception:
+        return False
+
+
 if PUBLIC:
     try:
         DATA.mkdir(parents=True, exist_ok=True)
         for src, dst in ((_ROOT / "public" / "tovars.json", DATA / "tovars.json"), (_ROOT / "stores.json", DATA / "stores.json")):
+            if src.name == "tovars.json" and _supa_configured_early():
+                continue                             # база — у Supabase, стару копію не беремо
             if src.exists() and not dst.exists():
                 shutil.copyfile(src, dst)
         if (_ROOT / "logos").is_dir() and not (DATA / "logos").exists():
             shutil.copytree(_ROOT / "logos", DATA / "logos")
     except OSError:
         pass
-    if not (DATA / "tovars.json").exists():          # папка public/ на Vercel — лише для CDN, тож беремо базу звідти
+    if not (DATA / "tovars.json").exists() and not _supa_configured_early():   # папка public/ на Vercel — лише для CDN, тож беремо базу звідти
         try:
             import requests as _rq
             for _h in (os.environ.get("VERCEL_PROJECT_PRODUCTION_URL"), os.environ.get("VERCEL_URL")):
@@ -2797,8 +2808,8 @@ def busy_jobs():
     return any(j.status == "running" for j in list(_jobs.values()))
 
 
-def start_job(fn, on_done=None, keep=False):
-    jid = uuid.uuid4().hex[:10]
+def start_job(fn, on_done=None, keep=False, jid=None):
+    jid = jid if jid and re.fullmatch(r"[a-f0-9]{10}", jid) and jid not in _jobs else uuid.uuid4().hex[:10]
     job = Job()
     job.id = jid
     job.on_done = on_done
@@ -2833,6 +2844,8 @@ def start_job(fn, on_done=None, keep=False):
                   ctx={"title": job.title, "secs": int(time.time() - job.started), "products": job.stats.get("products")})
     log_event("info", "Задача запущена", job=jid, ctx={"fn": getattr(fn, "__name__", "")})
     threading.Thread(target=run, daemon=True).start()
+    if PUBLIC and supa_on():
+        job_heartbeat(job)
     return jid
 
 
@@ -3525,9 +3538,9 @@ def api_job():
         after = after_job("promo")
     elif kind == "update":
         target = d.get("target", "main")
-        return jsonify({"id": start_update(target if target in ("new", "append") else "main", auto=False,
-                                           settings=d.get("settings"),
-                                           save_default=bool(d.get("save_default")))})
+        jid = start_update(target if target in ("new", "append") else "main", auto=False,
+                           settings=d.get("settings"), save_default=bool(d.get("save_default")), jid=d.get("jid"))
+        return hold_job(jid) if d.get("hold") and jid == d.get("jid") else jsonify({"id": jid})
     elif kind == "stores":
         keys = [k for k in (d.get("stores") or []) if k in ADAPTERS]
         if not keys:
@@ -3563,12 +3576,50 @@ def api_job():
         after = after_job("catalog", f"Категорія АТБ: {t}", ["atb"], {"type": "catalog", "url": d.get("url", ""), "title": t})
     else:
         return jsonify({"error": "Невідомий тип"}), 400
-    return jsonify({"id": start_job(fn, on_done=after)})
+    jid = start_job(fn, on_done=after, jid=d.get("jid"))
+    return hold_job(jid) if d.get("hold") else jsonify({"id": jid})
+
+
+HOLD_MAX = int(os.environ.get("JOB_HOLD_SECONDS") or 270)
+
+
+def hold_job(jid):
+    """На Vercel екземпляр живе, поки відкритий запит. Тому запит, що запустив задачу, тримаємо відкритим,
+    доки вона не закінчиться (або майже до ліміту Vercel — тоді зупиняємо зі збереженням зібраного)."""
+    job = _jobs.get(jid)
+    if not PUBLIC or not job:
+        return jsonify({"id": jid})
+    t0 = time.time()
+    while job.status == "running" and time.time() - t0 < HOLD_MAX:
+        time.sleep(0.5)
+    if job.status == "running":
+        job.logm(f"⏱ Минуло {HOLD_MAX} с — це межа сервера Vercel. Зупиняю й зберігаю зібране "
+                 "(повне оновлення всіх магазинів краще запускати на Mac)")
+        job.save_partial, job.cancel = True, True
+        t1 = time.time()
+        while job.status == "running" and time.time() - t1 < 25:
+            time.sleep(0.5)
+    return jsonify({"id": jid, "status": job.status})
 
 
 @app.route("/api/job/<jid>")
 def api_job_status(jid):
     job = _jobs.get(jid)
+    if not job and supa_on():
+        r = remote_job(jid)                     # задача працює на іншому екземплярі — беремо її стан із Supabase
+        if r:
+            l = int(request.args.get("l", 0))
+            lf = r.get("log_from") or 0
+            log = (r.get("log") or [])[max(0, l - lf):] if l >= lf else (r.get("log") or [])
+            snap = dict(r.get("snap") or {})
+            age = (datetime.now().astimezone() - datetime.fromisoformat(r["updated_at"])).total_seconds()
+            status, err = r.get("status") or "running", r.get("error")
+            if status == "running" and age > 40:
+                status, err = "error", (f"Екземпляр сервера, де йшла задача ({r.get('inst')}), мовчить уже {int(age)} с — "
+                                        "Vercel його приспав. Те, що встигли зібрати, вже в Supabase.")
+            snap.update(status=status, error=err, title=r.get("title"), events=[], log=log, remote=True,
+                        result=None, next_l=lf + len(r.get("log") or []))
+            return jsonify(snap)
     if not job:
         return jsonify({"error": job_lost_msg(jid), "lost": True}), 404
     e = int(request.args.get("e", 0))
@@ -3612,6 +3663,11 @@ def api_job_cancel(jid):
 def api_job_stop(jid):
     """Кнопка «Зупинити»: зупиняє будь-яку задачу, включно з оновленням бази."""
     job = _jobs.get(jid)
+    if not job and supa_on() and remote_job(jid):
+        save = bool((request.get_json(silent=True) or {}).get("save"))
+        supa_req("PATCH", f"jobs?id=eq.{jid}", data=json.dumps({"cancel": True, "save": save}).encode(),
+                 headers={"Prefer": "return=minimal"})
+        return jsonify({"ok": True, "remote": True})
     if not job:
         return jsonify({"error": job_lost_msg(jid)}), 404
     if job.status == "running" and not job.cancel:
@@ -3778,7 +3834,7 @@ _update = {"job": None, "next": None, "last_file": None}
 
 
 def db_info(path=DB_FILE):
-    if path == DB_FILE and PUBLIC and supa_read_on():
+    if path == DB_FILE and supa_read_on():
         try:
             return dict(supa_info(), file="Supabase", exists=True, supabase=True)
         except Exception:
@@ -3837,6 +3893,8 @@ def write_db(path, meta, products, sync=True):
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
     os.replace(tmp, path)                    # файл замінюється цілим — сайт ніколи не побачить «половину»
+    if path == DB_FILE:
+        _supa_state["pulled_t"] = time.time()   # локальна копія щойно стала найсвіжішою
     if sync and path == DB_FILE and not _supa_state.get("in_job"):
         supa_push_bg()                       # і одразу в Supabase (у фоні)
 
@@ -3906,7 +3964,8 @@ def merge_db(products, tag=None):
 SUPA_COLS = ("key", "store", "name", "new_price", "old_price", "discount", "image", "url", "volume", "unit_price",
              "unit_label", "promo", "category", "subcategory", "category_url", "subcategory_url", "q", "until", "seen")
 _supa_state = {"pulled": False, "info": None, "info_t": 0, "last": None}
-_supa_lock = threading.Lock()
+_supa_lock = threading.RLock()
+_tl = threading.local()
 
 
 def supa_cfg():
@@ -3994,6 +4053,85 @@ def supa_push(path=None, log=print):
         return msg
 
 
+def supa_upsert_rows(products, run):
+    """Частина товарів → Supabase (без видалення старих) — щоб зібране під час оновлення не губилось."""
+    seen, rows = set(), []
+    for p in products:
+        r = supa_row(p, None, run)
+        if r["key"] and r["key"] not in seen:
+            seen.add(r["key"])
+            r.pop("pop")
+            rows.append(r)
+    for i in range(0, len(rows), 1000):
+        supa_req("POST", "products?on_conflict=key", data=json.dumps(rows[i:i + 1000], ensure_ascii=False).encode(),
+                 headers={"Prefer": "resolution=merge-duplicates,return=minimal"})
+    return len(rows)
+
+
+def job_stream_to_supabase(job, every=4):
+    """Поки йде оновлення, кожні кілька секунд дописує нові товари в Supabase."""
+    run = "live" + job.id
+    sent = {}
+
+    def loop():
+        while True:
+            done = job.status != "running"
+            try:
+                fresh = [p for p in collect_products(job) if sent.get(pkey(p)) != (p.get("new_price"), p.get("promo"))]
+                if fresh:
+                    for p in fresh:
+                        p.setdefault("seen", datetime.now().isoformat(timespec="seconds"))
+                    n = supa_upsert_rows(fresh, run)
+                    for p in fresh:
+                        sent[pkey(p)] = (p.get("new_price"), p.get("promo"))
+                    _supa_state["info"] = None
+                    log_event("info", f"☁️ У Supabase дописано {n} товарів (усього під час оновлення: {len(sent)})", job=job.id)
+            except Exception:
+                log_exc("Дописування товарів у Supabase під час оновлення", job=job.id)
+            if done:
+                return
+            time.sleep(every)
+    threading.Thread(target=loop, daemon=True).start()
+
+
+def job_heartbeat(job):
+    """Стан задачі → таблиця jobs у Supabase: так його бачить будь-який екземпляр сервера на Vercel,
+    а кнопка «Зупинити» спрацює, навіть якщо запит потрапив на інший екземпляр."""
+    def push(final=False):
+        with job.lock:
+            snap = dict(job.snapshot(), status=job.status, error=job.error, title=job.title)
+            lf = max(0, len(job.log) - 400)
+            row = {"id": job.id, "status": job.status, "title": job.title, "snap": snap, "log": job.log[lf:], "log_from": lf,
+                   "error": job.error, "inst": INSTANCE, "src": SRC, "updated_at": datetime.now().astimezone().isoformat()}
+        r = supa_req("POST", "jobs?on_conflict=id", data=json.dumps([row], ensure_ascii=False, default=str).encode(),
+                     headers={"Prefer": "resolution=merge-duplicates,return=representation"}).json()
+        if r and r[0].get("cancel") and job.status == "running" and not job.cancel:
+            job.save_partial = bool(r[0].get("save"))
+            job.cancel = True
+            job.logm("⏹ Зупиняю за запитом з іншого екземпляра сервера" + (" — зібране буде збережено" if job.save_partial else ""))
+
+    def loop():
+        while job.status == "running":
+            try:
+                push()
+            except Exception as e:
+                print("jobs → Supabase:", str(e)[:150])
+            time.sleep(2)
+        try:
+            push(True)
+        except Exception:
+            pass
+    threading.Thread(target=loop, daemon=True).start()
+
+
+def remote_job(jid):
+    try:
+        rows = supa_req("GET", f"jobs?id=eq.{jid}&select=*").json()
+    except Exception:
+        return None
+    return rows[0] if rows else None
+
+
 def supa_push_bg():
     if supa_on():
         threading.Thread(target=lambda: _safe(supa_push), daemon=True).start()
@@ -4012,13 +4150,11 @@ def supa_pull():
     n = int(supa_req("HEAD", "products?select=key", headers={"Prefer": "count=exact", "Range": "0-0"})
             .headers.get("Content-Range", "*/0").split("/")[-1] or 0)
     cols = ",".join(SUPA_COLS)
-    if not n:
-        return 0
 
     def page(a):
         return supa_req("GET", f"products?select={cols}&order=pop.asc", headers={"Range": f"{a}-{a + 999}"}).json()
     with ThreadPoolExecutor(6) as ex:
-        parts = list(ex.map(page, range(0, n, 1000)))
+        parts = list(ex.map(page, range(0, n, 1000))) if n else []
     items = [{k: v for k, v in p.items() if v is not None or k in ("old_price", "unit_price")} for part in parts for p in part]
     for p in items:
         for f in ("promo", "category", "subcategory", "volume", "image", "url", "unit_label"):
@@ -4027,18 +4163,26 @@ def supa_pull():
     return len(items)
 
 
+SUPA_CACHE_TTL = 45          # секунд: локальний файл — лише кеш, справжня база в Supabase
+
+
 def supa_ensure():
-    """На Vercel перед роботою з базою один раз підтягуємо її з Supabase."""
-    if not PUBLIC or _supa_state["pulled"] or not supa_read_on():
+    """Перед роботою з базою беремо свіжу копію з Supabase (інший сервер міг її змінити, наприклад очистити)."""
+    if not supa_read_on() or time.time() - _supa_state.get("pulled_t", 0) < SUPA_CACHE_TTL:
+        return
+    if getattr(_tl, "in_pull", False):
         return
     with _supa_lock:
-        if _supa_state["pulled"]:
+        if time.time() - _supa_state.get("pulled_t", 0) < SUPA_CACHE_TTL:
             return
+        _tl.in_pull = True
         try:
             supa_pull()
         except Exception:
             log_exc("Завантаження бази з Supabase")
-        _supa_state["pulled"] = True
+        finally:
+            _tl.in_pull = False
+            _supa_state["pulled_t"] = time.time()
 
 
 def supa_info():
@@ -4167,7 +4311,7 @@ def run_record(job, path, auto, settings, saved, n_saved):
     }
 
 
-def start_update(target="main", auto=False, settings=None, save_default=False):
+def start_update(target="main", auto=False, settings=None, save_default=False, jid=None):
     """Оновлення бази: вибрані магазини паралельно → tovars.json (або новий файл)."""
     j = _update["job"]
     if j and j in _jobs and _jobs[j].status == "running":
@@ -4183,11 +4327,14 @@ def start_update(target="main", auto=False, settings=None, save_default=False):
     path = DB_FILE if target in ("main", "append") else DATA / f"tovars_{datetime.now():%Y-%m-%d_%H-%M}.json"
     started = time.time()
     run_all = job_stores(keys)
+    dest = "Supabase" if path == DB_FILE and supa_on() else path.name
 
     def fn(job):
         job.keep = True
         _cache.clear()                       # беремо свіжі дані з сайтів, а не з кешу
-        job.title = f"Оновлення бази → {path.name}"
+        job.title = f"Оновлення бази → {dest}"
+        if dest == "Supabase":
+            job_stream_to_supabase(job)      # товари йдуть у Supabase одразу, а не лише в кінці
         job.limits = {store_name(k): v for k, v in settings["limits"].items() if v}
         job.limit_total = settings["total"]
         if append:
@@ -4195,12 +4342,12 @@ def start_update(target="main", auto=False, settings=None, save_default=False):
             job.resume = load_admin().get("progress") or {}
             job.db_keys = {pkey(p) for p in read_db().get("products") or []}
         job.logm(("⏰ Автоматичне щоденне оновлення" if auto else "🔄 Оновлення товарів")
-                 + (f" → доповнюю {path.name} (у базі вже {len(job.db_keys)} товарів, "
-                    f"продовжую з місця зупинки)" if append else f" → {path.name}"))
+                 + (f" → доповнюю {dest} (у базі вже {len(job.db_keys)} товарів, "
+                    f"продовжую з місця зупинки)" if append else f" → {dest}"))
         job.logm("Ліміти: " + ", ".join(f"{store_name(k)} {settings['limits'].get(k) or '∞'}" for k in keys)
                  + f" · всього: {settings['total'] or '∞'}")
         run_all(job)
-        job.title = f"{'Доповнення' if append else 'Оновлення'} бази → {path.name}"
+        job.title = f"{'Доповнення' if append else 'Оновлення'} бази → {dest}"
 
     def done(job):
         _supa_state["in_job"] = True             # у Supabase переносимо один раз — наприкінці
@@ -4212,22 +4359,22 @@ def start_update(target="main", auto=False, settings=None, save_default=False):
     def _done(job):
         saved, n = False, 0
         if job.cancel and not job.save_partial:
-            job.logm(f"⏹ Оновлення зупинено — {path.name} НЕ змінено")
+            job.logm(f"⏹ Оновлення зупинено — {dest} НЕ змінено")
         else:
             products = collect_products(job)
             if append:
                 added, updated = merge_db(products) if products else (0, 0)
                 saved, n = bool(products), added
-                job.logm(f"💾 Доповнено {path.name}: +{added} нових товарів, оновлено {updated}")
+                job.logm(f"💾 Доповнено {dest}: +{added} нових товарів, оновлено {updated}")
             elif not products:
-                job.logm(f"⚠ Не знайдено жодного товару — {path.name} НЕ змінено")
+                job.logm(f"⚠ Не знайдено жодного товару — {dest} НЕ змінено")
             else:
                 kept = save_db(path, products, started, settings)
                 saved, n = True, len(products)
                 if kept:
                     job.logm(f"📌 Залишено в базі {kept} товарів, знайдених раніше пошуком")
                 _update["last_file"] = path.name
-                job.logm(f"💾 Збережено {n} товарів у {path.name}")
+                job.logm(f"💾 Збережено {n} товарів у {dest}")
                 print(f"[{datetime.now():%d.%m %H:%M}] база оновлена: {n} товарів → {path.name}")
         rec = run_record(job, path, auto, settings, saved, n)
         rec["mode"] = "append" if append else target
@@ -4252,7 +4399,7 @@ def start_update(target="main", auto=False, settings=None, save_default=False):
             except Exception as e:
                 job.logm(f"⚠ Не вдалося викласти на GitHub: {str(e)[:200]}")
 
-    jid = start_job(fn, on_done=done, keep=True)
+    jid = start_job(fn, on_done=done, keep=True, jid=jid)
     _update["job"] = jid
     return jid
 

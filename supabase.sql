@@ -25,3 +25,7 @@ create index if not exists logs_t on public.logs (t desc);
 create index if not exists logs_job on public.logs (job, t desc);
 create index if not exists logs_level on public.logs (level, t desc);
 alter table public.logs enable row level security;   -- без політик: лише сервер секретним ключем
+create table if not exists public.jobs (id text primary key, status text, title text, snap jsonb, log jsonb, log_from int default 0,
+  error text, inst text, src text, cancel boolean not null default false, save boolean not null default false,
+  updated_at timestamptz not null default now());
+alter table public.jobs enable row level security;   -- без політик: стан задач бачить лише сервер

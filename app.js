@@ -137,7 +137,7 @@ function showRows(list,{title,stage,log,merge=false,kind="import",src=null}){
  $("stage").textContent=stage;
  if(log)addLog([{t:new Date().toLocaleTimeString("uk-UA"),m:log.replace("{added}",added).replace("{skipped}",list.length-added)}]);
  buildCatFilter();buildStoreFilter();fillCatList();renderStop({status:"done"});updateLive({status:"done"});
- if(rows.length)render();else $("out").innerHTML=`<div class="note">${kind==="db"?"База поки порожня. Натисни «🔄 Оновити всі товари» — програма збере товари з усіх магазинів і збереже їх у tovars.json.":"У файлі немає товарів."}</div>`;
+ if(rows.length)render();else $("out").innerHTML=`<div class="note">${kind==="db"?"База поки порожня. Натисни «🔄 Оновити всі товари» — програма збере товари з усіх магазинів і збереже їх у базі (Supabase).":"У файлі немає товарів."}</div>`;
  return added;
 }
 async function importJson(file){
@@ -174,7 +174,7 @@ async function getDb(){
  if(!dbLoading)dbLoading=api("/api/db").then(d=>{DBP=(d.products||[]).map(normRow);DBP_STAMP=DB.mtime;DBP.meta=d;return DBP}).finally(()=>dbLoading=null);
  return dbLoading;
 }
-function dbStage(n,what){return `🗂 З бази tovars.json: ${fmtN(n)} ${plural(n,"товар","товари","товарів")}${what?" · "+what:""} · оновлено ${fmtDate(DB.updated)}. Сайт не парсився — для свіжих цін натисни «🔄 Завантажити з сайту»`}
+function dbStage(n,what){return `🗂 З бази: ${fmtN(n)} ${plural(n,"товар","товари","товарів")}${what?" · "+what:""} · оновлено ${fmtDate(DB.updated)}. Сайт не парсився — для свіжих цін натисни «🔄 Завантажити з сайту»`}
 // показати з бази, а якщо там нічого нема — парсити сайт
 async function fromDbOr(filter,params,title,what){
  const my=++token;cancelJob();showSec("view");$("reparse").classList.add("hidden");
@@ -231,8 +231,8 @@ async function openUpdateDialog(){
   <p class="info small">Порожнє поле — без ліміту (скільки знайде). Коли магазин набере свій ліміт, програма перестає його парсити.</p>
   <label class="chkline"><input type="checkbox" id="uDefault" checked> Зберегти як налаштування <b>щоденного оновлення о 00:01</b></label>
   <div class="mlabel">Куди зберегти</div>
-  <label class="opt"><input type="radio" name="tgt" value="main" checked><span><b>Перезаписати tovars.json</b><br><small>основна база — її бачать усі, хто заходить на сайт</small></span></label>
-  <label class="opt"><input type="radio" name="tgt" value="append"><span><b>➕ Доповнити tovars.json</b><br><small>старі товари лишаються, додаються нові (напр. ще один магазин). Продовжує з тієї сторінки, де зупинилось минулого разу: перевіряє її і попередні — чи все є в базі, — і йде далі до ліміту</small></span></label>
+  <label class="opt"><input type="radio" name="tgt" value="main" checked><span><b>Оновити базу (Supabase)</b><br><small>основна база — її бачать усі, хто заходить на сайт</small></span></label>
+  <label class="opt"><input type="radio" name="tgt" value="append"><span><b>➕ Доповнити базу</b><br><small>старі товари лишаються, додаються нові (напр. ще один магазин). Продовжує з тієї сторінки, де зупинилось минулого разу: перевіряє її і попередні — чи все є в базі, — і йде далі до ліміту</small></span></label>
   <label class="opt"><input type="radio" name="tgt" value="new"><span><b>У новий файл</b><br><small>tovars_${new Date().toISOString().slice(0,10)}_ГГ-ХХ.json — основна база не зміниться</small></span></label>`}
   <div class="mbtns"><button class="gray" onclick="closeModal()">Скасувати</button>
   <button onclick="startUpdate()">${busy?"Показати прогрес":"Почати оновлення"}</button></div></div>`;
@@ -247,7 +247,7 @@ function startUpdate(){
  const save_default=$("uDefault").checked;
  closeModal();
  const names=settings.stores.map(k=>storeBy(k).name).join(", ");
- runListing({type:"update",target,settings,save_default},`${target==="append"?"Доповнення":"Оновлення"}: ${names} → ${target==="new"?"новий файл":"tovars.json"}`);
+ runListing({type:"update",target,settings,save_default},`${target==="append"?"Доповнення":"Оновлення"}: ${names} → ${target==="new"?"новий файл":"базу"}`);
  setTimeout(dbInfo,1500);
 }
 
@@ -275,7 +275,7 @@ function renderAdmin(){
  const avg={};
  okRuns.slice(0,10).forEach(r=>r.stores.forEach(s=>{if(s.per_sec==null)return;(avg[s.key]=avg[s.key]||[]).push(s.per_sec)}));
  const cards=[
-  ["🗂","База tovars.json",`${fmtN(db.count||0)} тов.`,`оновлено ${fmtDate(db.updated)}${db.size?` · ${(db.size/1048576).toFixed(1)} МБ`:""}`],
+  ["🗂","База (Supabase)",`${fmtN(db.count||0)} тов.`,`оновлено ${fmtDate(db.updated)}${db.size?` · ${(db.size/1048576).toFixed(1)} МБ`:""}`],
   ["🕛","Наступне автооновлення",a.next_auto?fmtDate(a.next_auto):"—",a.running?"⏳ зараз іде оновлення":"щодня о 00:01"],
   ["📦","Останнє оновлення",last?`${fmtN(last.products)} тов.`:"ще не було",last?`${fmtDate(last.finished)} · ${ST_LABEL[last.status]||last.status}`:""],
   ["⏱","Тривалість",last?fmtDur(last.duration_s):"—",last?`${fmtSpeed(last.per_sec)} тов/с у середньому`:""],
@@ -359,7 +359,7 @@ function renderAdmin(){
   <div class="apanel" id="aBox"><h3>Налаштування щоденного оновлення (00:01) ${a.auto_saved?"":'<small class="info">— ще не збережені, зараз: усі магазини без лімітів</small>'}</h3>
    ${limitsForm(a.auto_settings||{},"a")}
    <div class="mbtns"><span class="info" id="aSaved"></span><button onclick="saveAutoSettings()">💾 Зберегти налаштування</button></div></div>
-  <div class="apanel"><h3>Історія пошуку товарів <small class="info">(усе знайдене автоматично додається в tovars.json)</small></h3>${searchHist(a.searches||[])}</div>
+  <div class="apanel"><h3>Історія пошуку товарів <small class="info">(усе знайдене автоматично додається в базу)</small></h3>${searchHist(a.searches||[])}</div>
   <div class="apanel"><h3>Історія оновлень <small class="info">(натисни на рядок — деталі по магазинах)</small></h3>${hist}</div>`;
  $("admin").querySelectorAll(".hrow").forEach(tr=>tr.onclick=()=>$("hdet"+tr.dataset.i).classList.toggle("hidden"));
  loadSuggestions();loadLogs();
@@ -508,10 +508,19 @@ async function runListing(params,title){
  showStats({status:"running",stats:{}},Date.now());
  const t0=Date.now();
  try{
-  const {id}=await api("/api/job",params);curJob=id;
-  let e=0,l=0,lastRender=0,lastFilt=0,dirty=false;
+  // ID задачі задаємо самі й не чекаємо відповіді на запуск: на Vercel цей запит тримає сервер «живим»,
+  // поки задача працює, а стан ми опитуємо окремо (з будь-якого екземпляра сервера — через Supabase)
+  let id=[...crypto.getRandomValues(new Uint8Array(5))].map(b=>b.toString(16).padStart(2,"0")).join("");curJob=id;
+  let startErr=null;
+  api("/api/job",{...params,jid:id,hold:true}).then(r=>{if(r&&r.id&&r.id!==id){id=r.id;curJob=id}}).catch(er=>{startErr=er});
+  let e=0,l=0,lastRender=0,lastFilt=0,dirty=false,tries=0;
   while(true){
-   const d=await api(`/api/job/${id}?e=${e}&l=${l}`);
+   if(startErr)throw startErr;
+   let d;
+   try{d=await api(`/api/job/${id}?e=${e}&l=${l}`)}
+   catch(er){if(++tries<25&&!startErr){await new Promise(r=>setTimeout(r,400));continue}throw er}
+   tries=0;
+   if(d.remote&&!$("remoteNote")){$("out").insertAdjacentHTML("afterbegin",'<div class="note" id="remoteNote">ℹ️ Стан задачі береться з Supabase (запит потрапив на інший екземпляр сервера Vercel). Товари вже записуються в базу, таблиця тут оновиться після завершення.</div>')}
    if(my!==token)return;
    e+=d.events.length;l+=d.log.length;
    for(const ev of d.events){
