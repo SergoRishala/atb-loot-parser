@@ -1,0 +1,3448 @@
+# -*- coding: utf-8 -*-
+"""
+Парсер акцій магазинів: АТБ, Сімі, Аврора, Копійочка, Ева, Брокард, Мейкап.
+
+Файли в одній папці:
+  index.html   — сторінка сайту (розмітка)
+  style.css    — стилі сайту
+  app.js       — логіка сторінки в браузері (таблиця, пошуки, кнопки)
+  server.py    — цей файл: сервер, парсинг магазинів, база, щоденне оновлення
+  tovars.json  — база товарів (оновлюється щодня о 00:01 і кнопкою «Оновити всі товари»)
+  start.command — швидкий запуск на Mac (подвійний клік)
+
+Запуск:  двічі клацни start.command   (або: python3 server.py)
+Сайт:    http://127.0.0.1:8765   (з інших пристроїв у тій самій Wi-Fi мережі — адреса з консолі)
+"""
+import gzip
+import json
+import os
+import re
+import socket
+import sys
+import threading
+import time
+import uuid
+import webbrowser
+from datetime import datetime, timedelta
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+from urllib.parse import urljoin, urlparse, urlunparse, parse_qsl, urlencode, quote, quote_plus
+
+for _s in (sys.stdout, sys.stderr):           # консоль Windows: щоб кирилиця й значки не ламали програму
+    try:
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
+import requests
+from bs4 import BeautifulSoup
+from flask import Flask, jsonify, request, Response, redirect
+
+try:
+    import lxml  # noqa: F401  — швидкий парсер HTML (у 5–10 разів швидший за вбудований)
+    PARSER = "lxml"
+except ImportError:
+    PARSER = "html.parser"
+
+CACHE_TTL = 15 * 60          # кеш сторінок на 15 хвилин
+MAX_WORKERS = 4              # скільки сторінок одного списку качати паралельно
+
+HEADERS = {
+    "User-Agent": ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                   "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15"),
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "uk-UA,uk;q=0.9,ru;q=0.8,en;q=0.7",
+}
+
+_local = threading.local()
+_cache = {}
+_promo_of = {}               # url товару -> {назви акцій}
+_cat_of = {}                 # url товару -> категорія АТБ (з відкритих сторінок каталогу)
+
+
+# ═════════════════════════ ЗАВАНТАЖЕННЯ СТОРІНОК ═════════════════════════
+CFFI_VARIANTS = ["chrome120", "safari15_5", "chrome110", "chrome"]   # під кого «маскуємось»
+
+
+def _backends():
+    """Способи завантаження: від «найбільш схожого на браузер» до звичайного."""
+    out = []
+    try:
+        from curl_cffi import requests as creq
+        for imp in CFFI_VARIANTS:
+            out.append((f"curl_cffi:{imp}", lambda imp=imp: creq.Session(impersonate=imp)))
+    except ImportError:
+        pass
+    try:
+        import cloudscraper
+        out.append(("cloudscraper", cloudscraper.create_scraper))
+    except ImportError:
+        pass
+    out.append(("requests", requests.Session))
+    return out
+
+
+BACKENDS = _backends()
+HAS_CFFI = any(n.startswith("curl_cffi") for n, _ in BACKENDS)
+INSTALL_CMD = f'"{sys.executable}" -m pip install curl_cffi'
+_host_backend = {}           # сайт -> спосіб, який спрацював
+
+
+def _session(i):
+    key = f"s{i}"
+    s = getattr(_local, key, None)
+    if s is None:
+        name, make = BACKENDS[i]
+        s = make()
+        if name.startswith("curl_cffi"):
+            s.headers.update({"Accept-Language": HEADERS["Accept-Language"]})
+        else:
+            s.headers.update(HEADERS)
+        setattr(_local, key, s)
+    return s
+
+
+def get_html(url, tries=2):
+    u = urlparse(url)
+    host = u.netloc
+    referer = f"{u.scheme}://{host}/"
+    last = None
+    for bi in range(_host_backend.get(host, 0), len(BACKENDS)):
+        for i in range(tries):
+            try:
+                r = _session(bi).get(url, timeout=25, headers={"Referer": referer}, allow_redirects=True)
+                if r.status_code == 200:
+                    _host_backend[host] = bi
+                    return r.text
+                last = f"HTTP {r.status_code}"
+                if r.status_code == 404:
+                    raise RuntimeError(f"Сторінку не знайдено (404): {url}")
+                if r.status_code in (401, 403, 429, 503):
+                    break                       # пробуємо інший спосіб
+            except RuntimeError:
+                raise
+            except Exception as e:
+                last = str(e)[:200]
+            time.sleep(1 + i)
+    msg = f"Не вдалося завантажити {url}: {last}"
+    if last and "403" in last:
+        msg += (" — сайт блокує запит. curl_cffi не встановлено для цього Python. Виконай у терміналі: "
+                + INSTALL_CMD + " і перезапусти програму") if not HAS_CFFI else \
+               " — сайт блокує навіть запит «як браузер» (Cloudflare). Спробуй пізніше або з іншої мережі/VPN"
+    raise RuntimeError(msg)
+
+
+def mksoup(html):
+    return BeautifulSoup(html, PARSER)
+
+
+def soup_of(url):
+    return mksoup(get_html(url))
+
+
+def cached(key, fn):
+    hit = _cache.get(key)
+    if hit and time.time() - hit[0] < CACHE_TTL:
+        return hit[1]
+    val = fn()
+    _cache[key] = (time.time(), val)
+    return val
+
+
+# ═════════════════════════ ДОПОМІЖНЕ ═════════════════════════
+def to_float(s):
+    if s is None:
+        return None
+    s = str(s)
+    for ch in ("\xa0", " ", " ", " "):
+        s = s.replace(ch, "")
+    m = re.search(r"\d+(?:[.,]\d+)?", s)
+    return float(m.group().replace(",", ".")) if m else None
+
+
+def img_url(tag, base):
+    if not tag:
+        return ""
+    for k in ("data-src", "data-lazy", "data-original", "src", "data-srcset", "srcset"):
+        v = tag.get(k)
+        if v and not v.startswith("data:"):
+            return urljoin(base, v.split(",")[0].strip().split(" ")[0])
+    return ""
+
+
+def with_page(url, p, param="page"):
+    u = urlparse(url)
+    q = dict(parse_qsl(u.query))
+    q[param] = str(p)
+    return urlunparse(u._replace(query=urlencode(q)))
+
+
+def page_of(url, param="page"):
+    q = dict(parse_qsl(urlparse(url).query))
+    return int(q[param]) if q.get(param, "").isdigit() else None
+
+
+def last_page(soup, sel, param="page"):
+    """Номер останньої сторінки з пагінації: шукаємо ?{param}=N у посиланнях."""
+    pages = [1]
+    rx = re.compile(r"[?&]" + re.escape(param) + r"=(\d+)")
+    for a in soup.select(sel):
+        m = rx.search(a.get("href", ""))
+        if m:
+            pages.append(int(m.group(1)))
+    return max(pages)
+
+
+def detect_pages(soup, sel, par):
+    """Остання сторінка; якщо за параметром магазину нічого — пробуємо інший (?page= / ?p=)."""
+    last = last_page(soup, sel, par)
+    if last == 1:
+        for alt in ("page", "p"):
+            if alt != par:
+                l2 = last_page(soup, sel, alt)
+                if l2 > 1:
+                    return l2, alt
+    return last, par
+
+
+def h1_text(soup):
+    h = soup.select_one("h1")
+    return h.get_text(" ", strip=True) if h else ""
+
+
+# ─────────── об'єм / ціна за одиницю ───────────
+UNIT_RE = re.compile(
+    r"(?:(\d+)\s*[xх×*]\s*)?(\d+(?:[.,]\d+)?)\s*(кг|гр|г|мл|л|шт|kg|ml|g|l)(?![а-яіїєґa-z])",
+    re.IGNORECASE,
+)
+
+
+def parse_volume(text, price_unit="шт"):
+    """-> (текст об'єму, база, підпис 'за ...')"""
+    found = []
+    for m in UNIT_RE.finditer(text or ""):
+        mult = int(m.group(1)) if m.group(1) else 1
+        num = float(m.group(2).replace(",", ".")) * mult
+        u = m.group(3).lower().replace("гр", "г")
+        u = {"kg": "кг", "ml": "мл", "g": "г", "l": "л"}.get(u, u)
+        found.append((m.group(0).strip(), num, u))
+    pick = next((f for f in found if f[2] != "шт"), None) or (found[0] if found else None)
+    if pick is None:
+        if price_unit == "кг":
+            return "1 кг", ("кг", 1.0), "за 100 г"
+        return "1 шт", ("шт", 1.0), "за 1 шт"
+    t, num, unit = pick
+    if num <= 0:
+        return t, None, ""
+    if unit in ("г", "кг"):
+        return t, (unit, num), "за 100 г"
+    if unit in ("мл", "л"):
+        return t, (unit, num), "за 1 л"
+    return t, ("шт", num), "за 1 шт"
+
+
+def price_per_unit(price, base):
+    if price is None or not base:
+        return None
+    unit, num = base
+    if unit == "г":
+        val = price / num * 100
+    elif unit == "кг":
+        val = price / (num * 1000) * 100
+    elif unit == "мл":
+        val = price / num * 1000
+    else:
+        val = price / num
+    return round(val, 2)
+
+
+def make_row(store, name, url, image, old_price, new_price, discount=None, price_unit="шт"):
+    if new_price is None and old_price is not None:
+        new_price, old_price = old_price, None
+    if old_price is not None and new_price is not None and old_price <= new_price:
+        old_price = None
+    if discount is None and old_price and new_price:
+        discount = round((old_price - new_price) / old_price * 100)
+    vol, base, label = parse_volume(name, price_unit)
+    return {"image": image, "name": name, "url": url,
+            "old_price": old_price, "new_price": new_price, "discount": discount,
+            "volume": vol, "unit_price": price_per_unit(new_price, base), "unit_label": label,
+            "promo": "", "store": store,
+            "category": "", "category_url": "", "subcategory": "", "subcategory_url": ""}
+
+
+def discount_in(text):
+    m = re.search(r"-\s?(\d{1,2})\s?%", text or "")
+    return int(m.group(1)) if m else None
+
+
+# ═════════════════════════ АТБ ═════════════════════════
+ATB = "https://www.atbmarket.com"
+ATB_LOCATION = "1154"        # номер магазину для пошуку (/sch?location=1154)
+
+
+def parse_atb(soup):
+    rows = []
+    for art in soup.select("article.catalog-item"):
+        t = art.select_one(".catalog-item__title a") or art.select_one(".catalog-item__title")
+        if not t:
+            continue
+        href = t.get("href") if t.name == "a" else ""
+        if not href:
+            link = art.select_one("a.catalog-item__photo-link[href]")
+            href = link["href"] if link else ""
+        photo = art.select_one(".catalog-item__photo")
+        image = (img_url(photo.select_one("img"), ATB) or img_url(photo.select_one("source"), ATB)) if photo else ""
+
+        new_tag = art.select_one("data.product-price__top")
+        old_tag = art.select_one("data.product-price__bottom")
+        new = to_float(new_tag.get("value") if new_tag else None) or (to_float(new_tag.get_text()) if new_tag else None)
+        old = to_float(old_tag.get("value") if old_tag else None) or (to_float(old_tag.get_text()) if old_tag else None)
+
+        label = art.select_one(".custom-product-label")
+        bottom = art.select_one(".catalog-item__bottom")
+        unit = "кг" if bottom and "/кг" in bottom.get_text(" ", strip=True).lower() else "шт"
+        rows.append(make_row("АТБ", t.get_text(" ", strip=True), urljoin(ATB, href) if href else "",
+                             image, old, new, discount_in(label.get_text(" ", strip=True)) if label else None, unit))
+    return rows
+
+
+def parse_atb_promos(soup):
+    promos = []
+    for item in soup.select(".actions-list__item"):
+        a = item.select_one("a.actions-list__img[href]") or item.select_one("a[href*='/promo/']")
+        if not a:
+            continue
+        content = item.select_one(".actions-list__content") or item
+        t = content.select_one("[class*='title']") or content.select_one("h2, h3, h4") or content.select_one("a")
+        img = a.select_one("img")
+        title = (t.get_text(" ", strip=True) if t else "") or (img.get("alt", "") if img else "")
+        url = urljoin(ATB, a["href"]).split("?")[0]
+        promos.append({"title": title or url.rsplit("/", 1)[-1], "url": url,
+                       "image": img_url(img, ATB) or img_url(a.select_one("source"), ATB)})
+    return promos
+
+
+def get_atb_categories():
+    """Дерево категорій з меню «Каталог товарів» АТБ."""
+    def load():
+        soup = soup_of(ATB + "/promo/all")
+        nav = soup.select_one("nav.catalog-category") or soup
+        out, seen = [], set()
+        for a in nav.select("a[href*='/catalog/']"):
+            name = a.get_text(" ", strip=True)
+            url = urljoin(ATB, a["href"].split("?")[0])
+            if not name or url in seen or name.lower().startswith("дивитись"):
+                continue
+            seen.add(url)
+            out.append({"name": name, "url": url, "depth": len(a.find_parents(["ul", "ol"]))})
+        if out:
+            m = min(o["depth"] for o in out)
+            stack = []
+            for o in out:
+                o["depth"] -= m
+                while stack and stack[-1]["depth"] >= o["depth"]:
+                    stack.pop()
+                o["parent"] = stack[-1]["name"] if stack else ""
+                stack.append(o)
+        return out
+    return cached("cats", load)
+
+
+def atb_category_fields(url, title):
+    url = url.split("?")[0]
+    cats = _cache.get("cats", (0, []))[1]
+    me = next((c for c in cats if c["url"] == url), None)
+    parent = next((c for c in cats if me and c["name"] == me.get("parent")), None)
+    if parent:
+        return {"category": parent["name"], "category_url": parent["url"],
+                "subcategory": me["name"], "subcategory_url": url}
+    return {"category": (me or {}).get("name") or title, "category_url": url,
+            "subcategory": "", "subcategory_url": ""}
+
+
+# ═════════════════════════ АВРОРА (CS-Cart) ═════════════════════════
+AVRORA = "https://avrora.ua/"
+
+
+def parse_avrora(soup):
+    rows = []
+    for it in soup.select(".ty-grid-list__item, .ty-product-list, .ty-compact-list__item"):
+        a = it.select_one("a.product-title")
+        img = it.select_one("img.ty-pict") or it.select_one(".ty-grid-list__image img") or it.select_one("img")
+        name = ((a.get("title") or a.get_text(" ", strip=True)) if a else "") or (img.get("alt", "") if img else "")
+        name = " ".join(name.split())
+        if not name:
+            continue
+        if a is None:
+            a = it.select_one("a[href]") or {}
+        image = ""
+        if img is not None:
+            image = img.get("data-src") or ""
+            if not image:
+                gal = it.select_one("[data-imggallery]")
+                image = gal.get("data-imggallery", "") if gal else ""
+            if not image and img.get("src") and "lazyimage" not in img["src"] and not img["src"].startswith("data:"):
+                image = img["src"]
+            image = image or img.get("data-lazy-src") or (img.get("srcset") or "").split(" ")[0]
+            image = urljoin(AVRORA, image) if image else ""
+        old_el = (it.select_one("[id^='sec_list_price_']") or it.select_one("[id^='sec_old_price_']")
+                  or it.select_one(".ty-strike") or it.select_one(".ty-list-price"))
+        new_el = (it.select_one("[id^='sec_discounted_price_']") or it.select_one(".ty-price .ty-price-num")
+                  or it.select_one(".ty-price"))
+        lab = it.select_one(".ty-product-labels__item--discount") or it.select_one(".ty-product-labels__content")
+        rows.append(make_row("Аврора", name, urljoin(AVRORA, a.get("href", "")), image,
+                             to_float(old_el.get_text(" ", strip=True)) if old_el else None,
+                             to_float(new_el.get_text(" ", strip=True)) if new_el else None,
+                             discount_in(lab.get_text(" ", strip=True)) if lab else None))
+    return rows or parse_generic(soup, AVRORA, "Аврора")
+
+
+# ═════════════════════════ ЕВА (Nuxt) ═════════════════════════
+EVA = "https://eva.ua"
+
+
+def parse_eva(soup):
+    rows = []
+    for card in soup.select('[data-testid="product-card-simple"], [data-testid="o-listing-product"]'):
+        a = card.select_one('[data-testid="product-name"]') or card.select_one("a.product__title")
+        if not a:
+            continue
+        name = (a.get("title") or a.get_text(" ", strip=True)).strip()
+        img = card.select_one("picture img") or card.select_one("img")
+        image = img_url(img, EVA) or img_url(card.select_one("picture source"), EVA)
+        old_el = card.select_one('[data-testid="product-price"]')
+        new_el = card.select_one('[data-testid="product-final-price"]')
+        dis_el = card.select_one('[data-testid="product-discount-percent"]')
+        rows.append(make_row("Ева", name, urljoin(EVA, a.get("href", "")), image,
+                             to_float(old_el.get_text()) if old_el else None,
+                             to_float(new_el.get_text()) if new_el else None,
+                             discount_in(dis_el.get_text()) if dis_el else None))
+    return rows or parse_generic(soup, EVA, "Ева")
+
+
+_EVA_SKIP = re.compile(r"^(на сайті|в магазинах|діє до|подарунок|\d+\s*дн|\d{1,2}:\d{2}|до\s*$|-?\d+\s*%)", re.I)
+
+
+def parse_eva_promos(soup):
+    """Картки акцій на /ua/promotion/ — тільки ті, що мають картинку (меню і пагінацію пропускаємо)."""
+    root = soup.select_one('[data-testid="promotion-page-root"]') or soup
+    out, seen = [], set()
+    for a in root.select("a[href*='/promotion/']"):
+        if not (a.select_one("img") or a.select_one("picture")):
+            continue
+        url = urljoin(EVA, a["href"]).split("?")[0].rstrip("/") + "/"
+        path = urlparse(url).path.rstrip("/")
+        if path.endswith("/promotion") or url in seen:
+            continue
+        seen.add(url)
+        texts = [t for t in a.stripped_strings if len(t) > 3 and not _EVA_SKIP.match(t)]
+        title = max(texts, key=len) if texts else path.rsplit("/", 1)[-1]
+        img = a.select_one("img")
+        out.append({"title": title, "url": url,
+                    "image": img_url(img, EVA) or img_url(a.select_one("source"), EVA)})
+    return out
+
+
+# ═════════════════════════ УНІВЕРСАЛЬНИЙ ПАРСЕР ═════════════════════════
+# Шукає картки товарів за структурою: ціна «119 грн / 119 ₴», перекреслена стара ціна,
+# «-20%», фото і назва. Працює на багатьох сайтах, але точні парсери вище надійніші.
+_CUR = r"(?:грн|₴|uah|гривень|гривні)"
+_PRICE_FULL = re.compile(r"^(?:" + _CUR + r"\.?\s*)?(\d[\d\s\u00a0\u2009\u202f]*(?:[.,]\d{1,2})?)\s*(?:" + _CUR + r"\.?)?$", re.I)
+_HAS_CUR = re.compile(_CUR, re.I)
+_OLD_CLS = re.compile(r"old|cross|prev|strike|through|regular|before", re.I)
+_TITLE_CLS = re.compile(r"name|title", re.I)
+_SKIP_IMG = re.compile(r"badge|icon|label|cashback|sticker|logo|\.svg", re.I)
+
+
+def _cls(el):
+    return " ".join(el.get("class") or [])
+
+
+def _is_price_el(el):
+    t = el.get_text(" ", strip=True)
+    return len(t) <= 22 and bool(_HAS_CUR.search(t)) and bool(_PRICE_FULL.match(t))
+
+
+def _price_elements(root):
+    return [el for el in root.find_all(True)
+            if el.name not in ("script", "style") and _is_price_el(el)
+            and not any(_is_price_el(ch) for ch in el.find_all(True))]
+
+
+def _has_title(el):
+    for t in el.find_all(["a", "div", "span", "p", "h2", "h3", "h4"]):
+        txt = t.get_text(" ", strip=True)
+        if len(txt) >= 10 and not _HAS_CUR.search(txt) and not t.find(["div", "p"]):
+            return True
+    return False
+
+
+def _card_of(el):
+    p = el.parent
+    while p is not None and p.name not in ("body", "html", "[document]"):
+        if p.find("img") and _has_title(p):
+            return p
+        p = p.parent
+    return None
+
+
+def _attrs_txt(el):
+    return _cls(el) + " " + " ".join(str(v) for k, v in el.attrs.items() if k.startswith(("data-", "itemprop", "aria")))
+
+
+def _is_old(el, card):
+    p = el
+    while p is not None and p is not card:
+        if p.name in ("s", "del", "strike") or _OLD_CLS.search(_attrs_txt(p)) \
+                or "line-through" in (p.get("style") or "") + _cls(p):
+            return True
+        p = p.parent
+    return False
+
+
+def parse_generic(soup, base, store):
+    cards, seen = [], set()
+    for pe in _price_elements(soup):
+        c = _card_of(pe)
+        if c is not None and id(c) not in seen:
+            seen.add(id(c))
+            cards.append(c)
+    ids = {id(c) for c in cards}
+    cards = [c for c in cards if not any(id(d) in ids for d in c.find_all(True))]
+
+    rows = []
+    for card in cards:
+        title_el = next((t for t in card.find_all(True) if _TITLE_CLS.search(_attrs_txt(t))
+                         and len(t.get_text(" ", strip=True)) >= 5
+                         and not _HAS_CUR.search(t.get_text())), None)
+        if title_el is None:
+            links = [a for a in card.find_all("a") if not _HAS_CUR.search(a.get_text())]
+            title_el = max(links, key=lambda a: len(a.get_text(strip=True)), default=None)
+        name = (title_el.get("title") or title_el.get_text(" ", strip=True)) if title_el else ""
+        if not name:
+            im = card.find("img", alt=True)
+            name = im["alt"].strip() if im else ""
+        if not name:
+            continue
+        a = title_el if title_el is not None and title_el.name == "a" else None
+        if a is None and title_el is not None:
+            a = title_el.find_parent("a") or title_el.find("a", href=True)
+        if a is None or not a.get("href") or a["href"].startswith(("#", "javascript")):
+            a = next((x for x in card.find_all("a", href=True)
+                      if not x["href"].startswith(("#", "javascript"))), None)
+        imgs = [i for i in card.find_all("img") if not _SKIP_IMG.search(img_url(i, base) + " " + _cls(i))]
+        words = set(name.lower().split()[:3])
+        best = next((i for i in imgs if words & set((i.get("alt") or "").lower().split())), imgs[0] if imgs else None)
+
+        old_vals, new_vals = [], []
+        for pe in _price_elements(card):
+            v = to_float(_PRICE_FULL.match(pe.get_text(" ", strip=True)).group(1))
+            if v is not None:
+                (old_vals if _is_old(pe, card) else new_vals).append(v)
+        if not old_vals:                         # «<del>33.99</del>» без «грн» — теж стара ціна
+            for el in card.find_all(["del", "s", "strike"]) + card.find_all(class_=_OLD_CLS):
+                t = el.get_text(" ", strip=True)
+                if len(t) <= 14 and re.fullmatch(r"\d[\d\s]*(?:[.,]\d{1,2})?", t):
+                    old_vals.append(to_float(t))
+                    break
+        new = min(new_vals) if new_vals else (min(old_vals) if len(old_vals) >= 2 else None)
+        old = max(old_vals) if old_vals else (max(new_vals) if len(new_vals) >= 2 else None)
+        rows.append(make_row(store, name, urljoin(base, a["href"]) if a else "", img_url(best, base),
+                             old, new, discount_in(card.get_text(" ", strip=True))))
+    return rows
+
+
+def parse_ld(soup, base, store):
+    """Товари з schema.org JSON-LD (ItemList / Product) — багато магазинів кладуть їх у код сторінки."""
+    out = []
+
+    def walk(o):
+        if isinstance(o, list):
+            for x in o:
+                walk(x)
+        elif isinstance(o, dict):
+            t = o.get("@type")
+            t = " ".join(t) if isinstance(t, list) else str(t or "")
+            if "Product" in t and o.get("name"):
+                of = o.get("offers") or {}
+                of = of[0] if isinstance(of, list) and of else of
+                if isinstance(of, dict):
+                    new = to_float(of.get("price") or of.get("lowPrice"))
+                    old = to_float(of.get("highPrice")) if of.get("lowPrice") else None
+                    img = o.get("image")
+                    img = (img[0] if isinstance(img, list) and img else img) or ""
+                    img = img.get("url", "") if isinstance(img, dict) else img
+                    out.append(make_row(store, str(o["name"]), urljoin(base, o.get("url") or of.get("url") or ""),
+                                        urljoin(base, str(img)) if img else "", old if old and new and old > new else None, new, None))
+                return
+            for k in ("itemListElement", "item", "@graph", "mainEntity"):
+                if k in o:
+                    walk(o[k])
+    for sc in soup.find_all("script", type="application/ld+json"):
+        try:
+            walk(json.loads(sc.string or ""))
+        except Exception:
+            pass
+    return out
+
+
+def parse_best(soup, base, store):
+    rows = parse_generic(soup, base, store)
+    if len(rows) < 4:
+        ld = parse_ld(soup, base, store)
+        if len(ld) > len(rows):
+            return ld
+    return rows
+
+
+# ═════════════════════════ КОПІЙОЧКА (WordPress + JetEngine) ═════════════════════════
+KOP = "https://www.kopiyochka.ua/"
+_KOP_PRICE = re.compile(r"(\d{1,5})\s*[,.]\s*(\d{2})(?!\d)")
+
+
+def _kop_img(img):
+    if img is None:
+        return ""
+    for k in ("data-src", "src", "data-lazy-src"):
+        v = img.get(k) or ""
+        if v and not v.startswith("data:"):
+            return urljoin(KOP, v)
+    return ""
+
+
+def _kop_prices(text):
+    return [float(f"{a}.{b}") for a, b in _KOP_PRICE.findall(text or "")]
+
+
+def parse_kopiyochka(soup):
+    rows, seen = [], set()
+    # 1) пошук і каталог: #catalog-results > .listing-item
+    for it in soup.select(".listing-item"):
+        a = it.select_one("a.listing-item-main-link") or it.select_one("a[href]")
+        name = (a.get("aria-label") if a else "") or ""
+        if not name:
+            det = it.select_one(".item-details")
+            if det:
+                cand = [t for t in det.stripped_strings if len(t) > 4 and not t.lower().startswith("артикул")]
+                name = cand[0] if cand else ""
+        name = " ".join(name.split())
+        if not name:
+            continue
+        url = urljoin(KOP, a["href"]) if a and a.get("href") else ""
+        if url in seen:
+            continue
+        seen.add(url)
+        price_el = it.select_one(".item-price-section") or it
+        prices = _kop_prices(price_el.get_text(" ", strip=True))
+        dis_el = it.select_one(".kopiyochka-discount-percent")
+        img = it.select_one(".item-image-wrapper img") or it.select_one("img")
+        rows.append(make_row("Копійочка", name, url, _kop_img(img),
+                             max(prices) if len(prices) >= 2 else None, min(prices) if prices else None,
+                             discount_in(dis_el.get_text()) if dis_el else None))
+    # 2) сторінки акцій (Імба ціна): .jet-listing-grid__item
+    for it in soup.select(".jet-listing-grid__item"):
+        if "swiper-slide" in _cls(it):          # банери «Акції дня», не товари
+            continue
+        link = it.select_one("a[href*='/catalog/']") or it.select_one("a[href]")
+        url = urljoin(KOP, link["href"]) if link else ""
+        if url and url in seen:
+            continue
+        texts = []
+        for el in it.select(".elementor-heading-title, .jet-listing-dynamic-field__content, h1, h2, h3, h4"):
+            t = " ".join(el.get_text(" ", strip=True).split())
+            if len(t) > 4 and not t.lower().startswith("артикул") and not re.fullmatch(r"[-\d\s,.%₴грн]+", t):
+                texts.append(t)
+        name = max(texts, key=len) if texts else ""
+        if not name:
+            continue
+        seen.add(url)
+        dis_el = it.select_one(".kopiyochka-discount-percent")
+        txt = it.get_text(" ", strip=True).replace(name, " ")
+        txt = re.sub(r"Артикул:?\s*\d+", " ", txt, flags=re.I)
+        txt = re.sub(r"-\s?\d{1,2}\s?%", " ", txt)
+        prices = _kop_prices(txt)
+        img = it.select_one("img.jet-listing-dynamic-image__img") or it.select_one("img")
+        rows.append(make_row("Копійочка", name, url, _kop_img(img),
+                             max(prices) if len(prices) >= 2 else None, min(prices) if prices else None,
+                             discount_in(dis_el.get_text()) if dis_el else None))
+    return rows or parse_generic(soup, KOP, "Копійочка")
+
+
+def parse_kop_promos(soup):
+    """Акції Копійочки: пункти меню /akcziyi/… + банери «Акції дня» (ведуть на каталог або пошук)."""
+    out, seen = [], set()
+    for a in soup.select("a[href*='/akcziyi/']"):
+        url = urljoin(KOP, a["href"]).split("?")[0].rstrip("/") + "/"
+        if urlparse(url).path.strip("/").count("/") < 1 or url in seen:
+            continue
+        title = " ".join(a.get_text(" ", strip=True).split())
+        if len(title) < 3:
+            continue
+        seen.add(url)
+        out.append({"title": title, "url": url, "image": ""})
+    for it in soup.select(".jet-listing-grid__item.swiper-slide"):
+        if "swiper-slide-duplicate" in _cls(it):
+            continue
+        a = it.select_one("a[href]")
+        if not a:
+            continue
+        url = urljoin(KOP, a["href"])
+        if url in seen:
+            continue
+        seen.add(url)
+        q = dict(parse_qsl(urlparse(url).query))
+        slug = q.get("phrase") or urlparse(url).path.strip("/").rsplit("/", 1)[-1].replace("-", " ")
+        img = it.select_one("img")
+        title = (img.get("alt") if img else "") or f"Акція дня: {slug}"
+        out.append({"title": title, "url": url, "image": _kop_img(img)})
+    imba = KOP + "akcziyi/imba-czina/"
+    if imba not in seen:
+        out.insert(0, {"title": "Імба ціна", "url": imba, "image": ""})
+    return out
+
+
+# ═════════════════════════ СІМІ (simi.ua, колишня Сім 23) ═════════════════════════
+SIMI = "https://simi.ua/"
+
+
+def _simi_price(p):
+    nums = re.findall(r"\d+", p.get_text(" ", strip=True))
+    if not nums:
+        return None
+    return float(f"{nums[0]}.{nums[1]}") if len(nums) >= 2 and len(nums[1]) == 2 else float(nums[0])
+
+
+def parse_simi(soup):
+    rows, seen = [], set()
+    for it in soup.select(".promo-item"):
+        if "splide__slide--clone" in _cls(it):
+            continue
+        pid = it.get("data-id") or ""
+        if pid in seen:
+            continue
+        seen.add(pid)
+        h = it.select_one(".promo-text h4") or it.select_one("h4, h3")
+        name = " ".join(h.get_text(" ", strip=True).split()) if h else ""
+        if not name:
+            continue
+        img = it.select_one(".img-wrap img") or it.select_one("img")
+        image = ""
+        if img is not None:
+            image = img.get("data-src") or img.get("src") or ""
+            image = "" if image.startswith("data:") else urljoin(SIMI, image)
+        ps = [v for v in (_simi_price(p) for p in it.select(".price-label p")) if v]
+        lab = it.select_one(".promo-label")
+        row = make_row("Сімі", name, SIMI + "promo/#" + pid if pid else SIMI + "promo/", image,
+                       max(ps) if len(ps) >= 2 else None, min(ps) if ps else None,
+                       discount_in(lab.get_text()) if lab else None)
+        cat = it.get("parent-name") or ""
+        if cat:
+            row["category"] = cat
+        until = it.select_one(".promo-add .prop span")
+        if until:
+            row["until"] = until.get_text(strip=True)
+        rows.append(row)
+    return rows or parse_generic(soup, SIMI, "Сімі")
+
+
+# ═════════════════════════ БРОКАРД (Magento) ═════════════════════════
+BRO = "https://www.brocard.ua/"
+
+
+def parse_brocard(soup):
+    rows, seen = [], set()
+    for it in soup.select(".product-list-item, .product-item-info"):
+        if it.find_parent(class_="product-list-item") is not None and "product-item-info" in _cls(it):
+            continue                                # картку вже взяли як .product-list-item
+        a = it.select_one("a[href*='/product/']") or it.select_one("a[href]")
+        url = urljoin(BRO, a["href"]) if a and a.get("href") else ""
+        if url and url in seen:
+            continue
+        brand = it.select_one(".product-brand")
+        pname = it.select_one(".product-name")
+        ptype = it.select_one(".product-type")
+        parts = [x.get_text(" ", strip=True) for x in (brand, pname) if x]
+        name = " ".join(" ".join(parts).split())
+        if not name:
+            img = it.select_one("img[alt]")
+            name = img["alt"].strip() if img else ""
+        if not name:
+            continue
+        seen.add(url)
+        sw = it.select_one(".swatch-label") or it.select_one(".swatch")
+        vol = " ".join(sw.get_text(" ", strip=True).replace("Вибір", "").split()) if sw else ""
+        full = f"{name}, {vol}" if vol and vol.lower() not in name.lower() else name
+        if ptype:
+            full = f"{name} ({ptype.get_text(' ', strip=True)})" + (f", {vol}" if vol else "")
+        old_el = it.select_one(".old-price")
+        new_el = it.select_one(".special-price") or it.select_one(".price-format .price") or it.select_one(".price")
+        img = it.select_one("picture img") or it.select_one("img")
+        image = img_url(img, BRO) or img_url(it.select_one("picture source"), BRO)
+        row = make_row("Брокард", full, url, image,
+                       to_float(old_el.get_text(" ", strip=True)) if old_el else None,
+                       to_float(new_el.get_text(" ", strip=True)) if new_el else None)
+        if ptype:
+            row["category"] = ptype.get_text(" ", strip=True)
+        rows.append(row)
+    return rows
+
+
+def parse_brocard_promos(soup):
+    out, seen = [], set()
+    for it in soup.select(".promotion-item"):
+        a = it.select_one("a.promotion-img[href]") or it.select_one("a[href*='/promotion/']")
+        if not a:
+            continue
+        url = urljoin(BRO, a["href"]).split("?")[0]
+        if url in seen:
+            continue
+        seen.add(url)
+        content = it.select_one(".promotion-content")
+        texts = list(content.stripped_strings) if content else []
+        title = texts[0] if texts else urlparse(url).path.rsplit("/", 1)[-1]
+        dates = next((t for t in texts[1:] if re.search(r"\d{4}|листопад|жовтн|груд|по\s", t)), "")
+        img = a.select_one("img")
+        out.append({"title": title, "url": url, "image": img_url(img, BRO) or img_url(a.select_one("source"), BRO),
+                    "dates": dates})
+    return out
+
+
+# ═════════════════════════ MAKEUP (React, класи з «хвостиками» — шукаємо за початком назви) ═════════════════════════
+MKP = "https://makeup.com.ua/"
+_ML_RE = re.compile(r"^\s*\d+(?:[.,]\d+)?\s*(ml|мл|g|г|гр|шт|pcs)\s*$", re.I)
+
+
+def parse_makeup(soup):
+    rows, seen = [], set()
+    for card in soup.select('[class*="ProductCard__cardContainer"], [class*="ProductCard__card "]'):
+        t = card.select_one('a[class*="ProductCard__title"]')
+        if not t:
+            continue
+        url = urljoin(MKP, t.get("href", ""))
+        if url in seen:
+            continue
+        seen.add(url)
+        title = " ".join(t.get_text(" ", strip=True).split())
+        sub = card.select_one('[class*="ProductCard__subTitle"]')
+        subt = " ".join(sub.get_text(" ", strip=True).split()) if sub else ""
+        vol = next((x.strip() for x in card.stripped_strings if _ML_RE.match(x)), "")
+        name = title + (f" — {subt}" if subt and subt.lower() not in title.lower() else "") + (f", {vol}" if vol else "")
+        img = card.select_one('img[class*="Image__image"]') or card.select_one("img")
+        new_el = card.select_one('[class*="Price__priceCurrent"]')
+        old_el = card.select_one('[class*="Price__priceOld"]')
+        rows.append(make_row("Мейкап", name, url, img_url(img, MKP) or img_url(card.select_one("source"), MKP),
+                             to_float(old_el.get_text(" ", strip=True)) if old_el else None,
+                             to_float(new_el.get_text(" ", strip=True)) if new_el else None))
+    return rows
+
+
+def parse_makeup_promos(soup):
+    out, seen = [], set()
+    for card in soup.select('[class*="ActionCard__card"]'):
+        a = card.select_one('a[class*="ActionCard__link"]') or card.select_one("a[href*='/news/']")
+        if not a or not a.get("href"):
+            continue
+        url = urljoin(MKP, a["href"]).split("#")[0]
+        if url in seen:
+            continue
+        seen.add(url)
+        img = a.select_one("img")
+        title = (a.get("aria-label") or (img.get("alt") if img else "") or "").strip()
+        title = re.sub(r"\s*Ціни на сайті вказані.*$", "", title).rstrip(" .") or urlparse(url).path
+        desc = card.select_one('[class*="ActionCard__description"]')
+        out.append({"title": title, "url": url, "image": img_url(img, MKP) or img_url(a.select_one("source"), MKP),
+                    "dates": " ".join(desc.get_text(" ", strip=True).split()) if desc else ""})
+    return out
+
+
+def makeup_pages(soup, url, n_on_page):
+    """Пагінація Makeup — кнопки 1…N, а сторінки мають адреси …/offset-36/, …/offset-72/ (36 товарів на сторінці)."""
+    nums = [int(b.get_text(strip=True)) for b in soup.find_all(class_=True)
+            if "Pagination__page" in b["class"] and b.get_text(strip=True).isdigit()]
+    last = max(nums) if nums else 1
+    if last <= 1:
+        return 1, None
+    base, step = None, None
+    for a in soup.select("a[href*='offset-']"):
+        m = re.search(r"^(.*?/)offset-(\d+)/?", urljoin(MKP, a["href"]))
+        txt = a.get_text(strip=True)
+        if m and txt.isdigit() and int(txt) > 1:
+            base, step = m.group(1), int(m.group(2)) // (int(txt) - 1)
+            break
+    if base is None:
+        u = urlparse(url)
+        m = re.search(r"/news/(\d+)", u.path)
+        base = f"{MKP}ua/categorys/{m.group(1)}/" if m else url.split("?")[0].split("#")[0].rstrip("/") + "/"
+        step = n_on_page or 36
+    if "?" in url and "offset-" not in base:            # пошук: ?q=…&offset=N
+        return last, lambda p: with_page(url, (p - 1) * step, "offset")
+    return last, lambda p: f"{base}offset-{(p - 1) * step}/"
+
+
+MKP_ACTIONS = MKP + "ua/actions/"
+MKP_ACTIONS_STEP = 24                    # 24 акції на сторінці: #offset=24 — 2-га, #offset=264 — 12-та
+
+
+def _mkp_action_cards(soup):
+    """Тільки основна сітка акцій (без каруселі зверху, яка однакова на всіх сторінках)."""
+    sec = soup.select_one('[class*="ActionsPage__cards"]')
+    return parse_makeup_promos(sec) if sec is not None else []
+
+
+def _mkp_last(soup):
+    nums = [int(b.get_text(strip=True)) for b in soup.find_all(class_=True)
+            if "Pagination__page" in b["class"] and b.get_text(strip=True).isdigit()]
+    return max(nums) if nums else 1
+
+
+def makeup_promos_load():
+    """Список акцій Makeup з усіх сторінок.
+    На сайті сторінки мають вигляд /ua/actions/#offset=24, але «#…» обробляє лише JavaScript у браузері —
+    сервер на такий запит віддає першу сторінку. Тому пробуємо кілька способів і беремо той, що дає НОВІ акції:
+    /actions/offset-24/  →  /actions/?offset=24  →  справжній браузер з #offset=24 (Playwright)."""
+    first = soup_of(MKP_ACTIONS)
+    last = _mkp_last(first)
+    if last <= 1 and HAS_PW:                    # пагінацію малює JavaScript — дивимось у браузері
+        try:
+            first = mksoup(rendered_html(MKP_ACTIONS))
+            last = _mkp_last(first)
+        except Exception:
+            pass
+    promos = parse_makeup_promos(first)
+    seen = {p["url"] for p in promos}
+    print(f"[Мейкап] акції: сторінка 1 — {len(promos)}, усього сторінок: {last}")
+    if last <= 1:
+        return promos
+
+    variants = [
+        ("адреса offset-N", lambda off: soup_of(f"{MKP_ACTIONS}offset-{off}/")),
+        ("параметр ?offset=N", lambda off: soup_of(f"{MKP_ACTIONS}?offset={off}")),
+    ]
+    if HAS_PW:
+        variants.append(("браузер #offset=N", lambda off: mksoup(rendered_html(f"{MKP_ACTIONS}#offset={off}"))))
+
+    def try_get(fn, off):
+        try:
+            return _mkp_action_cards(fn(off)) or parse_makeup_promos(fn(off))
+        except Exception:
+            return []
+
+    # 1) на 2-й сторінці з'ясовуємо, який спосіб працює
+    chosen = None
+    for vname, fn in variants:
+        cards = try_get(fn, MKP_ACTIONS_STEP)
+        new = [c for c in cards if c["url"] not in seen]
+        if new:
+            chosen = (vname, fn)
+            promos += new
+            seen.update(c["url"] for c in new)
+            break
+    if not chosen:
+        print("[Мейкап] ⚠ не вдалося відкрити 2-гу сторінку акцій"
+              + ("" if HAS_PW else " — встанови Playwright, сайт перемикає сторінки через JavaScript"))
+        return promos
+    print(f"[Мейкап] сторінки акцій вантажу так: {chosen[0]}")
+
+    # 2) решту сторінок — паралельно (браузер — не більше 2 одночасно)
+    offs = [(p - 1) * MKP_ACTIONS_STEP for p in range(3, last + 1)]
+    with ThreadPoolExecutor(2 if chosen[0].startswith("браузер") else MAX_WORKERS) as ex:
+        results = list(ex.map(lambda off: try_get(chosen[1], off), offs))
+    for cards in results:
+        for c in cards:
+            if c["url"] not in seen:
+                seen.add(c["url"])
+                promos.append(c)
+    print(f"[Мейкап] усього акцій: {len(promos)}")
+    return promos
+
+
+def makeup_normalize(url):
+    """…/news/120326/#offset=180 → …/categorys/120326/offset-180/ (одна конкретна сторінка)."""
+    m = re.search(r"/news/(\d+)/?#offset=(\d+)", url) or re.search(r"/categorys/(\d+)/offset-(\d+)", url)
+    if m and int(m.group(2)) > 0:
+        return f"{MKP}ua/categorys/{m.group(1)}/offset-{m.group(2)}/", True
+    return url.split("#")[0], False
+
+
+# ═════════════════════════ МАГАЗИНИ ═════════════════════════
+STORES = [
+    {"key": "atb", "name": "АТБ", "emoji": "🔴", "color": "#e2231a", "host": "atbmarket.com", "ready": True},
+    {"key": "silpo", "name": "Сільпо", "emoji": "🟠", "color": "#ff7a00", "host": "silpo.ua", "ready": True},
+    {"key": "simi", "name": "Сімі", "emoji": "🟣", "color": "#5b2bd6", "host": "simi.ua", "ready": True},
+    {"key": "avrora", "name": "Аврора", "emoji": "🟡", "color": "#e0b000", "host": "avrora.ua", "ready": True},
+    {"key": "kopiyochka", "name": "Копійочка", "emoji": "🟤", "color": "#e0531f", "host": "kopiyochka", "ready": True},
+    {"key": "eva", "name": "Ева", "emoji": "🟢", "color": "#2e9d4a", "host": "eva.ua", "ready": True},
+    {"key": "brocard", "name": "Брокард", "emoji": "🔵", "color": "#1e7f8f", "host": "brocard.ua", "ready": True},
+    {"key": "makeup", "name": "Мейкап", "emoji": "⚫️", "color": "#222222", "host": "makeup.com.ua", "ready": True},
+    {"key": "jysk", "name": "JYSK", "emoji": "🔷", "color": "#143c8a", "host": "jysk.ua", "ready": True},
+]
+STORE = {s["key"]: s for s in STORES}
+NAME2KEY = {s["name"]: s["key"] for s in STORES}
+
+# ───────────── Сільпо — без HTML і без браузера: напряму через їхній API (JSON) ─────────────
+# Ціни й наявність залежать від магазину. Інші ID магазинів — у «Парсінг Сільпо/silpo_api.py» (CITIES_BRANCHES).
+SILPO_BRANCH = "1edb735f-9da6-606c-8fe5-51c4e9ef1e54"     # Дніпро, вул. Європейська, 18А
+SILPO_API = f"https://sf-ecom-api.silpo.ua/v1/uk/branches/{SILPO_BRANCH}/products"
+SILPO_PAGE = 48                                            # товарів за один запит
+SILPO_PROMOS = {"cinotyzhyky": "Цінотижики", "cinodidjiky": "Цінодіджики", "znyzhkonyky": "Знижконики",
+                "akciyi-vlasnogo-importu": "Власний імпорт", "vlasny-import": "Власний імпорт",
+                "melkoopt": "Гуртом дешевше", "harbuzyky": "Гарбузики", "only_online": "Тільки онлайн",
+                "kupuy-zaoshchadzhuy": "Купуй та заощаджуй", "pakunok-shkolyara": "Пакунок школяра",
+                "dobri-promo": "Добрі промо"}
+
+
+def silpo_url(**q):
+    q = dict({"limit": SILPO_PAGE, "offset": 0, "sortBy": "popularity", "sortDirection": "desc"}, **q)
+    return SILPO_API + "?" + urlencode(q)
+
+
+def silpo_json(url):
+    hdr = {"Accept": "application/json", "Origin": "https://silpo.ua", "Referer": "https://silpo.ua/"}
+    last = None
+    for bi in range(len(BACKENDS)):
+        for i in range(2):
+            try:
+                r = _session(bi).get(url, timeout=25, headers=hdr)
+                if r.status_code == 200:
+                    return r.json()
+                last = f"HTTP {r.status_code}"
+                if r.status_code in (401, 403, 429, 503):
+                    break
+            except Exception as e:
+                last = str(e)[:200]
+            time.sleep(1 + i)
+    raise RuntimeError(f"Сільпо API не відповідає: {last}")
+
+
+def silpo_promo_name(pr):
+    if not isinstance(pr, dict):
+        return ""
+    return SILPO_PROMOS.get(pr.get("id")) or pr.get("title") or pr.get("name") or ""
+
+
+def silpo_rows(data):
+    rows = []
+    for it in data.get("items") or []:
+        title = (it.get("title") or "").strip()
+        if not title:
+            continue
+        price, old = it.get("price"), it.get("oldPrice")
+        slug, icon = it.get("slug") or "", it.get("icon")
+        ratio = (it.get("displayRatio") or "").strip()
+        r = make_row("Сільпо", title, f"https://silpo.ua/product/{slug}" if slug else "",
+                     f"https://images.silpo.ua/products/300x300/webp/{icon}" if icon else "",
+                     float(old) if old else None, float(price) if price is not None else None,
+                     price_unit="кг" if (it.get("ratio") or "") == "кг" else "шт")
+        if ratio and r["volume"] in ("1 шт", "1 кг"):          # вага/об'єм з окремого поля API
+            vol, base, label = parse_volume(f"{title} {ratio}")
+            r.update(volume=vol, unit_price=price_per_unit(r["new_price"], base), unit_label=label)
+        names = []
+        for pr in it.get("promotions") or []:
+            n = silpo_promo_name(pr)
+            if n and n not in names:
+                names.append(n)
+        r["promo"] = ", ".join(names)
+        rows.append(r)
+    return rows
+
+
+def silpo_api_page(url):
+    """-> (дані, товари). Для fetch_listing: url уже з потрібним offset."""
+    data = silpo_json(url)
+    return data, silpo_rows(data)
+
+
+def silpo_pages(data, url, n_on_page):
+    total = data.get("total") or 0
+    q = dict(parse_qsl(urlparse(url).query))
+    lim = int(q.get("limit") or SILPO_PAGE)
+    last = max(1, -(-int(total) // lim))
+    return last, lambda p: with_page(url, (p - 1) * lim, "offset")
+
+
+def silpo_normalize(url):
+    """Посилання з сайту silpo.ua (пошук) → запит до API."""
+    u = urlparse(url)
+    if "sf-ecom-api" in u.netloc:
+        return url, False
+    q = dict(parse_qsl(u.query))
+    text = q.get("find") or q.get("search") or q.get("q") or q.get("query")
+    if text:
+        return silpo_url(search=text), False
+    return silpo_url(mustHavePromotion="true"), False
+
+
+# ───────────── JYSK (jysk.ua) ─────────────
+JYSK = "https://jysk.ua"
+_jysk_pg = {}                # як сайт рахує сторінки: {"base": 0 або 1}
+
+
+def parse_jysk(soup):
+    rows, seen = [], set()
+    for it in soup.select("[data-search-product-id], .product-card-wrapper, .product-teaser"):
+        if it.find_parent(attrs={"data-search-product-id": True}) is not None and not it.has_attr("data-search-product-id"):
+            continue                                # уже взяли зовнішню картку
+        body = it.select_one(".product-teaser-body a[href]") or it.select_one("a[href]")
+        url = urljoin(JYSK, body["href"].split("#")[0]) if body and body.get("href") else ""
+        if not url or url in seen:
+            continue
+        ser = it.select_one(".product-teaser-title__series")
+        nm = it.select_one(".product-teaser-title__name") or it.select_one(".product-teaser-title")
+        parts = [x.get_text(" ", strip=True) for x in (ser, nm) if x]
+        name = " ".join(" ".join(parts).split())
+        if ser and nm and ser.get_text(strip=True).lower() in nm.get_text(" ", strip=True).lower():
+            name = " ".join(nm.get_text(" ", strip=True).split())     # серія вже є в назві
+        if not name:
+            continue
+        seen.add(url)
+        new_el = it.select_one(".discountprice .product-price-value") or it.select_one(".product-price-value")
+        old_el = it.select_one(".price-before") or it.select_one(".beforeprice") or it.select_one("[class*='before']")
+        unit = it.select_one(".product-price-unit")
+        img = it.select_one(".product-teaser-header img") or it.select_one("img")
+        sticker = it.select_one(".w3-product-sticker")
+        row = make_row("JYSK", name, url, img_url(img, JYSK),
+                       to_float(old_el.get_text(" ", strip=True)) if old_el else None,
+                       to_float(new_el.get_text(" ", strip=True)) if new_el else None,
+                       discount_in(sticker.get_text(" ", strip=True)) if sticker else None,
+                       price_unit="шт" if not unit or "шт" in unit.get_text() else unit.get_text(strip=True).strip("/ "))
+        rows.append(row)
+    return rows
+
+
+def jysk_pages(soup, url, n_on_page):
+    """Пагінація на JYSK — кнопки «Сторінка N». Яке число в ?page= — з нуля чи з одиниці — перевіряємо один раз."""
+    nums = [1]
+    for a in soup.select("[aria-label^='Сторінка'], .pagination .page-link"):
+        m = re.search(r"(\d+)", a.get("aria-label", "") or a.get_text(" ", strip=True))
+        if m:
+            nums.append(int(m.group(1)))
+    last = max(nums)
+    if last <= 1:
+        return 1, None
+    if "base" not in _jysk_pg:
+        first = {r["url"] for r in parse_jysk(soup)}
+        for base in (0, 1):                          # ?page=1 — це друга сторінка (з нуля) чи перша?
+            try:
+                rows = parse_jysk(soup_of(with_page(url, 2 - base, "page")))
+            except Exception:
+                rows = []
+            if rows and {r["url"] for r in rows} != first:
+                _jysk_pg["base"] = base
+                break
+        else:
+            _jysk_pg["base"] = 0
+    base = _jysk_pg["base"]
+    return last, (lambda p: with_page(url, p - 1 + base, "page"))
+
+
+# як завантажувати товари кожного магазину:
+#   param  — як називається номер сторінки в адресі (?page=N, у Еви ?p=N)
+#   pager  — де шукати посилання пагінації
+#   more   — кнопка «Завантажити ще» замість сторінок (натискаємо її у браузері)
+#   search — адреса пошуку на сайті
+ADAPTERS = {
+    "atb":    {"base": ATB, "parser": parse_atb, "pager": ".product-pagination a[href]", "param": "page",
+               "promos_url": ATB + "/promo/all", "promos_parser": parse_atb_promos,
+               "search": lambda q: f"{ATB}/sch?lang=uk&location={ATB_LOCATION}&query={quote(q)}"},
+    "silpo":  {"base": "https://silpo.ua/", "api": silpo_api_page, "pages": silpo_pages, "normalize": silpo_normalize,
+               "parser": lambda soup: [], "pager": ".nothing", "param": "offset",
+               "promos_static": [{"title": "Усі акції Сільпо", "url": silpo_url(mustHavePromotion="true"), "image": ""}],
+               "search": lambda q: silpo_url(search=q)},
+    "simi":   {"base": SIMI, "parser": parse_simi, "pager": ".nothing", "param": "page",
+               "promos_static": [{"title": "Промо", "url": SIMI + "promo/", "image": ""}]},
+    "avrora": {"base": AVRORA, "parser": parse_avrora, "pager": "a[href]", "param": "page",
+               "promos_static": [{"title": "Суперпропозиція", "url": AVRORA + "?page=1", "image": ""}],
+               "search": lambda q: (AVRORA + "?subcats=Y&status=A&pshort=Y&pfull=Y&pname=Y&pkeywords=Y"
+                                    f"&pcode_from_q=Y&search_performed=Y&q={quote_plus(q)}&dispatch=products.search")},
+    "kopiyochka": {"base": KOP, "parser": parse_kopiyochka, "pager": "a[href]", "param": "page",
+                   "more": "#load-more, .jet-listing-grid__loadmore, .jet-listing-grid__load-more, .load-more",
+                   "items": "#catalog-results .listing-item, .jet-listing-grid__item:not(.swiper-slide)",
+                   "promos_url": KOP + "akcziyi/", "promos_parser": parse_kop_promos,
+                   "search": lambda q: f"{KOP}search/?phrase={quote_plus(q)}"},
+    "brocard": {"base": BRO, "parser": parse_brocard, "pager": "a[href]", "param": "p", "js": True,
+                "promos_url": BRO + "ua/promotion", "promos_parser": parse_brocard_promos,
+                "search": lambda q: f"{BRO}ua/multisearch/results/index/?q={quote(q)}"},
+    "makeup": {"base": MKP, "parser": parse_makeup, "pager": "a[href]", "param": "page", "js": True,
+               "pages": makeup_pages, "normalize": makeup_normalize,
+               "promos_url": MKP + "ua/actions/", "promos_parser": parse_makeup_promos,
+               "promos_loader": makeup_promos_load,
+               "search": lambda q: f"{MKP}search?q={quote_plus(q)}"},
+    "jysk":   {"base": JYSK + "/", "parser": parse_jysk, "pager": ".pagination a", "param": "page", "js": True,
+               "pages": jysk_pages,
+               "promos_static": [{"title": "Акції JYSK", "url": JYSK + "/campaigns", "image": ""}],
+               "search": lambda q: f"{JYSK}/search?query={quote(q)}"},
+    "eva":    {"base": EVA, "parser": parse_eva, "pager": "a[href]", "param": "p",
+               "promos_url": EVA + "/ua/promotion/", "promos_parser": parse_eva_promos,
+               "search": lambda q: f"{EVA}/ua/search/?q={quote_plus(q)}"},
+}
+
+
+def detect_store(url):
+    host = urlparse(url).netloc.lower()
+    if "sim23" in host:
+        return "simi"
+    return next((s["key"] for s in STORES if s["host"] in host), None)
+
+
+def store_name(key, url=""):
+    return STORE[key]["name"] if key in STORE else (urlparse(url).netloc.replace("www.", "") or "Сайт")
+
+
+def adapter(key, url=""):
+    if key in ADAPTERS:
+        return ADAPTERS[key]
+    u = urlparse(url)
+    base = f"{u.scheme}://{u.netloc}/"
+    name = store_name(key, url)
+    return {"base": base, "parser": lambda s: parse_generic(s, base, name), "pager": "a[href]", "param": "page"}
+
+
+def get_store_promos(key):
+    ad = ADAPTERS.get(key)
+    if not ad:
+        raise RuntimeError(f"{store_name(key)} ще не підключено")
+    if "promos_static" in ad:
+        return ad["promos_static"]
+    if "promos_loader" in ad:
+        return cached("promos:" + key, ad["promos_loader"])
+
+    def load():
+        first, promos = page_rows(ad, ad["promos_url"], ad["promos_parser"])
+        if ad.get("pages"):
+            last, purl = ad["pages"](first, ad["promos_url"], len(promos))
+        else:
+            last, par = detect_pages(first, ad["pager"], ad.get("param", "page"))
+            purl = lambda p: with_page(ad["promos_url"], p, par)
+        for p in range(2, last + 1):
+            try:
+                got = page_rows(ad, purl(p), ad["promos_parser"])[1]
+            except Exception:
+                break
+            if not got or all(g["url"] in {x["url"] for x in promos} for g in got):
+                break                                   # сторінка повторює попередню — далі нема сенсу
+            promos += got
+        seen, uniq = set(), []
+        for p in promos:
+            if p["url"] not in seen:
+                seen.add(p["url"])
+                uniq.append(p)
+        return uniq
+    return cached("promos:" + key, load)
+
+
+# ═════════════════════════ БРАУЗЕР (натискання «Завантажити ще») ═════════════════════════
+try:
+    import playwright  # noqa: F401
+    HAS_PW = True
+except ImportError:
+    HAS_PW = False
+_browser_slots = threading.Semaphore(2)     # не більше 2 браузерів одночасно
+
+
+def browser_listing(job, url, label, name, ad, on_batch):
+    """Відкриває сторінку в невидимому Chrome (Playwright) і натискає «Завантажити ще»,
+    поки кнопка не зникне. Після кожного натискання нові товари одразу йдуть у таблицю."""
+    from playwright.sync_api import sync_playwright
+    with _browser_slots, sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        try:
+            page = browser.new_page(locale="uk-UA", user_agent=HEADERS["User-Agent"])
+            page.goto(url, wait_until="domcontentloaded", timeout=60000)
+            page.wait_for_timeout(1500)
+            clicks, stale = 0, 0
+            on_batch(page.content(), clicks)
+            while clicks < 300 and not job.halted(name):
+                n = page.locator(ad["items"]).count()
+                btn = page.locator(ad["more"]).first
+                try:
+                    if btn.count() == 0 or not btn.is_visible():
+                        break
+                    btn.scroll_into_view_if_needed(timeout=5000)
+                    btn.click(timeout=5000)
+                except Exception:
+                    break
+                clicks += 1
+                job.cur(name, f"«Завантажити ще» ×{clicks} · {label}")
+                for _ in range(40):                        # чекаємо нові товари до 10 с
+                    page.wait_for_timeout(250)
+                    if page.locator(ad["items"]).count() > n:
+                        break
+                if page.locator(ad["items"]).count() <= n:
+                    stale += 1
+                    if stale >= 2:
+                        break
+                    continue
+                stale = 0
+                page.wait_for_timeout(300)
+                on_batch(page.content(), clicks)
+        finally:
+            browser.close()
+
+
+def rendered_html(url):
+    """Сторінка, яку збирає JavaScript: відкриваємо в невидимому Chrome і беремо готовий HTML."""
+    from playwright.sync_api import sync_playwright
+    with _browser_slots, sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        try:
+            page = browser.new_page(locale="uk-UA", user_agent=HEADERS["User-Agent"])
+            page.goto(url, wait_until="networkidle", timeout=60000)
+            page.wait_for_timeout(800)
+            return page.content()
+        finally:
+            browser.close()
+
+
+# ─────────── «розумний» режим: сайт на JavaScript бере товари зі свого API — знаходимо це API ───────────
+_SNIFF = {}                                          # url сторінки -> [(method, url, body, json)] з останнього рендеру
+_NAME_KEYS = ("name", "title", "productName", "product_name", "fullName", "full_name", "displayName")
+_PRICE_KEY = re.compile(r"price|cost|amount|ціна|цена", re.I)
+_PRICE_BAD = re.compile(r"discount|percent|per_?100|unit|qty|count|threshold|wholesale|date|from|to_|type|bonus|cashback|"
+                        r"delivery|shipping|min|max_?qty|step|currency|label", re.I)
+_DISC_KEY = re.compile(r"discount|sale_?percent|percent", re.I)
+_PG_OFFSET = ("from", "offset", "start", "skip")
+_PG_PAGE = ("page", "p", "pageNumber", "page_number", "pageNum", "currentPage")
+
+
+def rendered_capture(url):
+    """Як rendered_html, але ще й запам'ятовує JSON-відповіді, які сторінка отримала від свого сервера."""
+    from playwright.sync_api import sync_playwright
+    with _browser_slots, sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        try:
+            page = browser.new_page(locale="uk-UA", user_agent=HEADERS["User-Agent"])
+            resp = []
+            page.on("response", lambda r: resp.append(r) if r.request.resource_type in ("xhr", "fetch") else None)
+            page.goto(url, wait_until="networkidle", timeout=60000)
+            page.wait_for_timeout(1200)
+            html = page.content()
+            got = []
+            for r in resp:
+                try:
+                    if "json" not in (r.headers.get("content-type") or "") or r.status != 200:
+                        continue
+                    got.append((r.request.method, r.url, r.request.post_data, r.json()))
+                except Exception:
+                    pass
+            return html, got
+        finally:
+            browser.close()
+
+
+def _flat(o, pre="", d=0, out=None):
+    out = {} if out is None else out
+    if d > 3:
+        return out
+    if isinstance(o, dict):
+        for k, v in o.items():
+            _flat(v, f"{pre}{k}" if not pre else f"{pre}.{k}", d + 1, out)
+    elif not isinstance(o, list):
+        out[pre] = o
+    return out
+
+
+def _num(v):
+    if isinstance(v, bool) or v is None:
+        return None
+    if isinstance(v, (int, float)):
+        return float(v)
+    if isinstance(v, str) and re.fullmatch(r"\s*\d+(?:[.,]\d+)?\s*", v):
+        return float(v.replace(",", "."))
+    return None
+
+
+def _get(o, path):
+    for k in path.split("."):
+        if isinstance(o, dict):
+            o = o.get(k)
+        elif isinstance(o, list) and k.isdigit() and int(k) < len(o):
+            o = o[int(k)]
+        else:
+            return None
+    return o
+
+
+def _product_lists(data):
+    """Списки об'єктів, схожих на товари: є назва і хоч одна ціна."""
+    found = []
+
+    def walk(o, path, d):
+        if d > 6:
+            return
+        if isinstance(o, list):
+            items = [x for x in o if isinstance(x, dict)]
+            if len(items) >= 4:
+                good = 0
+                for it in items[:10]:
+                    f = _flat(it)
+                    has_name = any(isinstance(it.get(k), str) and len(it.get(k)) > 3 for k in _NAME_KEYS)
+                    has_price = any(_PRICE_KEY.search(k.split(".")[-1]) and not _PRICE_BAD.search(k.split(".")[-1])
+                                    and (_num(v) or 0) > 0 for k, v in f.items())
+                    good += has_name and has_price
+                if good >= min(4, len(items[:10])) * .7:
+                    found.append((path, len(items)))
+                    return
+            for i, x in enumerate(o[:3]):
+                walk(x, f"{path}.{i}" if path else str(i), d + 1)
+        elif isinstance(o, dict):
+            for k, v in o.items():
+                walk(v, f"{path}.{k}" if path else k, d + 1)
+    walk(data, "", 0)
+    return found
+
+
+def _template(items, field_vals, candidates):
+    """Шаблон посилання/картинки: шукаємо в готовій сторінці src/href, де є значення якогось поля товару."""
+    for it in items[:4]:
+        f = {k: str(v) for k, v in _flat(it).items() if isinstance(v, (str, int)) and not isinstance(v, bool) and len(str(v)) >= 4}
+        keys = sorted(f, key=lambda k: -len(f[k]))
+        for c in candidates:
+            hit = [k for k in keys if f[k] in c]
+            if not hit:
+                continue
+            t = c
+            for k in hit:
+                if f[k] in t:
+                    t = t.replace(f[k], "{" + k + "}")
+            return t
+    return ""
+
+
+def _fill(t, it):
+    f = _flat(it)
+    ok = True
+
+    def rep(m):
+        nonlocal ok
+        v = f.get(m.group(1))
+        if v is None:
+            ok = False
+            return ""
+        return str(v)
+    s = re.sub(r"\{([^{}]+)\}", rep, t)
+    return s if ok else ""
+
+
+def api_config(page_url, html, captures):
+    """З рендеру сторінки: яке API повертає товари, які поля — назва/ціни/фото/посилання, як гортати сторінки."""
+    soup = mksoup(html)
+    base = f"{urlparse(page_url).scheme}://{urlparse(page_url).netloc}/"
+    dom_names = {norm_text(x["name"]) for x in parse_best(soup, base, "x")}
+    best = None
+    for method, url, body, data in captures:
+        for path, n in _product_lists(data):
+            items = [x for x in (_get(data, path) if path else data) if isinstance(x, dict)]
+            nk = next((k for k in _NAME_KEYS if isinstance(items[0].get(k), str)), None)
+            if not nk:
+                continue
+            seen = sum(1 for x in items if norm_text(str(x.get(nk, ""))) in dom_names)
+            score = n + seen * 5
+            if best is None or score > best[0]:
+                best = (score, method, url, body, data, path, items, nk, seen)
+    if not best:
+        return None
+    _, method, url, body, data, path, items, nk, seen = best
+    flat0 = [_flat(x) for x in items[:10]]
+    price_keys = sorted({k for f in flat0 for k, v in f.items()
+                         if _PRICE_KEY.search(k.split(".")[-1]) and not _PRICE_BAD.search(k.split(".")[-1]) and (_num(v) or 0) > 0})
+    disc_key = next((k for k in sorted(flat0[0]) if _DISC_KEY.search(k.split(".")[-1]) and 0 < (_num(flat0[0][k]) or 0) < 100), "")
+    imgs = [img_url(i, base) for i in soup.find_all("img")]
+    imgs = [x for x in imgs if x and not _SKIP_IMG.search(x)]
+    hrefs = [urljoin(base, a["href"]) for a in soup.find_all("a", href=True)]
+    img_t = _template(items, None, imgs)
+    if not img_t:
+        k = next((k for k in flat0[0] if re.search(r"image|img|photo|picture|thumb", k, re.I) and isinstance(flat0[0][k], str)), "")
+        img_t = "{" + k + "}" if k else ""
+    url_t = _template(items, None, [h for h in hrefs if urlparse(h).path.strip("/")])
+    if not url_t:
+        k = next((k for k in ("url", "link", "href", "slug", "url_key", "url_path", "path") if isinstance(flat0[0].get(k), str)), "")
+        url_t = "{" + k + "}" if k else ""
+    # гортання: offset/page у параметрах адреси або в тілі POST-запиту
+    q = dict(parse_qsl(urlparse(url).query, keep_blank_values=True))
+    try:
+        jb = json.loads(body) if body else None
+    except Exception:
+        jb = None
+    pg = None
+    for where, src in (("q", q), ("body", jb if isinstance(jb, dict) else {})):
+        for k in list(src):
+            if k in _PG_OFFSET and _num(src[k]) is not None:
+                pg = {"where": where, "param": k, "kind": "offset", "start": int(_num(src[k]))}
+                break
+            if k in _PG_PAGE and _num(src[k]) is not None:
+                pg = {"where": where, "param": k, "kind": "page", "start": int(_num(src[k]))}
+                break
+        if pg:
+            break
+    if pg and pg["kind"] == "offset":                  # «from=40» на 2-й сторінці → повертаємось до нуля
+        pg["start"] = pg["start"] % max(1, len(items))
+    total_key = next((k for k in ("total", "total.value", "totalCount", "total_count", "count", "nbHits", "totalItems",
+                                  "pagination.total", "meta.total", "data.total")
+                      if _num(_get(data, k)) is not None), "")
+    return {"method": method, "url": url, "body": body if method == "POST" else None, "list": path, "name": nk,
+            "prices": price_keys, "disc": disc_key, "img": img_t, "link": url_t, "page": pg, "per": len(items),
+            "total": total_key, "matched": seen}
+
+
+def api_fetch(cfg, p):
+    """Сторінка p (з 1) з API магазину -> (json, елементи)."""
+    url, body = cfg["url"], cfg.get("body")
+    pg = cfg.get("page")
+    if pg and p > 1 or pg and pg["kind"] == "offset":
+        v = pg["start"] + ((p - 1) * cfg["per"] if pg["kind"] == "offset" else p - 1)
+        if pg["where"] == "q":
+            url = with_page(url, v, pg["param"])
+        else:
+            jb = json.loads(body)
+            jb[pg["param"]] = v
+            body = json.dumps(jb, ensure_ascii=False)
+    host = urlparse(url)
+    hd = dict(HEADERS, Referer=f"{host.scheme}://{host.netloc}/", Accept="application/json, text/plain, */*")
+    if cfg.get("method") == "POST":
+        r = requests.post(url, data=(body or "").encode("utf-8"), timeout=30,
+                          headers=dict(hd, **{"Content-Type": "application/json"}))
+        if r.status_code != 200:
+            raise RuntimeError(f"API {r.status_code}")
+        data = r.json()
+    else:
+        data = json.loads(get_html(url))
+    lst = _get(data, cfg["list"]) if cfg["list"] else data
+    return data, [x for x in (lst or []) if isinstance(x, dict)]
+
+
+def api_rows(cfg, items, store, base):
+    rows = []
+    for it in items:
+        f = _flat(it)
+        name = str(it.get(cfg["name"]) or "").strip()
+        if not name:
+            continue
+        vals = [v for v in (_num(f.get(k)) for k in cfg["prices"]) if v and v > 0]
+        new = min(vals) if vals else None
+        old = max(vals) if vals and max(vals) > new * 1.001 else None
+        link = _fill(cfg["link"], it) if cfg.get("link") else ""
+        img = _fill(cfg["img"], it) if cfg.get("img") else ""
+        disc = _num(f.get(cfg["disc"])) if cfg.get("disc") else None
+        rows.append(make_row(store, name, urljoin(base, link) if link else "", urljoin(base, img) if img else "",
+                             old, new, int(disc) if disc and old else None))
+    return rows
+
+
+def _probe_last(ok, lo, cap):
+    """Остання сторінка, коли загальна кількість невідома: стрибки ×2, потім поділ навпіл."""
+    hi, p = None, max(lo * 2, 2)
+    while p <= cap:
+        if ok(p):
+            lo, p = p, p * 2
+        else:
+            hi = p
+            break
+    if hi is None:
+        if lo < cap and ok(cap):
+            return cap
+        hi = cap
+    while hi - lo > 1:
+        m = (lo + hi) // 2
+        lo, hi = (m, hi) if ok(m) else (lo, m)
+    return lo
+
+
+def page_rows(ad, url, parser=None):
+    """Завантажити сторінку й розібрати. Для сайтів на JavaScript (js=True), якщо в HTML порожньо, — через браузер."""
+    parser = parser or ad["parser"]
+    soup = soup_of(url)
+    rows = parser(soup)
+    if not rows and ad.get("js") and HAS_PW:
+        soup = mksoup(rendered_html(url))
+        rows = parser(soup)
+    return soup, rows
+
+
+# ═════════════════════════ МАГАЗИНИ КОРИСТУВАЧІВ (додаються з сайту, ШІ/автоаналіз) ═════════════════════════
+CUSTOM_FILE = Path(__file__).resolve().parent / "stores.json"
+_custom_lock = threading.Lock()
+_PROMO_WORDS = [("акці", 6), ("знижк", 6), ("розпродаж", 6), ("sale", 5), ("promo", 5), ("aktsi", 5), ("akci", 5),
+                ("akcii", 5), ("rozprodazh", 5), ("znyzhk", 5), ("discount", 4), ("outlet", 3), ("campaign", 4),
+                ("special", 3), ("offer", 3), ("спецпропоз", 5), ("вигідн", 3), ("ціна тижня", 4), ("hot", 1),
+                ("black", 2), ("superprice", 3), ("економ", 3), ("уцін", 4), ("best-price", 3), ("deals", 3)]
+
+
+def load_custom():
+    try:
+        with open(CUSTOM_FILE, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, list) else []
+    except Exception:
+        return []
+
+
+def save_custom(lst):
+    tmp = CUSTOM_FILE.with_suffix(".tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(lst, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, CUSTOM_FILE)
+
+
+def check_public_url(url):
+    """Пускаємо тільки звичайні сайти в інтернеті — не роутер і не комп'ютери в домашній мережі."""
+    import ipaddress
+    u = urlparse(url)
+    if u.scheme not in ("http", "https") or not u.hostname:
+        raise RuntimeError("Потрібне посилання на сайт, напр. https://shop.ua")
+    try:
+        infos = socket.getaddrinfo(u.hostname, None)
+    except OSError:
+        raise RuntimeError(f"Сайт {u.hostname} не знайдено — перевір адресу")
+    for inf in infos:
+        ip = ipaddress.ip_address(inf[4][0])
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
+            raise RuntimeError("Це адреса в локальній мережі — так не можна")
+
+
+def selector_parse(soup, c):
+    """Парсер за селекторами, які знайшов ШІ (або автоаналіз)."""
+    s, base, rows = c.get("selectors") or {}, c["base"], []
+    for card in soup.select(s["item"]):
+        def pick(sel):
+            return card.select_one(sel) if sel else None
+        nm = pick(s.get("name"))
+        name = " ".join((nm.get("title") or nm.get_text(" ", strip=True)).split()) if nm else ""
+        if not name:
+            continue
+        a = pick(s.get("link")) or (nm if nm is not None and nm.name == "a" else None) or card.find("a", href=True)
+        if a is not None and a.name != "a":
+            a = a.find("a", href=True) or a.find_parent("a")
+        img = pick(s.get("image")) or card.find("img")
+        if img is not None and img.name != "img":
+            img = img.find("img") or img
+        pn, po = pick(s.get("price")), pick(s.get("old_price"))
+        new = to_float(pn.get_text(" ", strip=True)) if pn else None
+        old = to_float(po.get_text(" ", strip=True)) if po else None
+        rows.append(make_row(c["name"], name, urljoin(base, a["href"]) if a is not None and a.get("href") else "",
+                             img_url(img, base), old, new, discount_in(card.get_text(" ", strip=True))))
+    return rows
+
+
+def custom_parse(soup, c):
+    if (c.get("selectors") or {}).get("item"):
+        try:
+            rows = selector_parse(soup, c)
+            if rows:
+                return rows
+        except Exception:
+            pass
+    return parse_best(soup, c["base"], c["name"])
+
+
+LOGO_DIR = Path(__file__).resolve().parent / "logos"
+CUSTOM_LIMIT = 2000                                  # скільки товарів максимум брати з магазину користувача
+
+
+def custom_pages(c):
+    """Скільки сторінок. Якщо видно лише «наступна / більше товарів» (?page=2) — шукаємо кінець стрибками 4, 8, 16…
+    і поділом навпіл, але не далі, ніж треба для ліміту товарів."""
+    def fn(first, url, n1):
+        par = c.get("param") or "page"
+        last, par2 = detect_pages(first, "a[href]", par)
+        page_url = (lambda p, par2=par2: with_page(url, p, par2))
+        if last != 2 or not n1:
+            return last, page_url
+        cap = max(2, min(300, -(-int(c.get("limit") or CUSTOM_LIMIT) // n1)))
+        seen1 = {r["url"] or r["name"] for r in custom_parse(first, c)}
+        cache = {}
+
+        def ok(p):
+            if p not in cache:
+                try:
+                    rows = custom_parse(soup_of(page_url(p)), c)
+                except Exception:
+                    rows = []
+                keys = {r["url"] or r["name"] for r in rows}
+                cache[p] = bool(keys) and not keys <= seen1
+            return cache[p]
+        lo, hi, p = 2, None, 4
+        while p <= cap:
+            if ok(p):
+                lo, p = p, p * 2
+            else:
+                hi = p
+                break
+        if hi is None:
+            if lo < cap and ok(cap):
+                return cap, page_url
+            hi = cap
+        while hi - lo > 1:
+            m = (lo + hi) // 2
+            lo, hi = (m, hi) if ok(m) else (lo, m)
+        return lo, page_url
+    return fn
+
+
+def register_custom(c):
+    key = c["key"]
+    ad = {"base": c["base"], "parser": (lambda soup, c=c: custom_parse(soup, c)), "pager": "a[href]",
+          "param": c.get("param") or "page", "js": bool(c.get("js")),
+          "promos_static": [{"title": c.get("promo_title") or f"Акції {c['name']}", "url": c["promo_url"], "image": ""}]}
+    if c.get("api"):
+        cfg = c["api"]
+
+        def api_page(u, cfg=cfg, c=c):
+            m = re.search(r"#api=(\d+)$", u)
+            data, items = api_fetch(cfg, int(m.group(1)) if m else 1)
+            tk = _num(_get(data, cfg["total"])) if cfg.get("total") else None
+            return {"total": int(tk) if tk else None}, api_rows(cfg, items, c["name"], c["base"])
+
+        def api_pages(first, url, n1, cfg=cfg, c=c):
+            per = cfg.get("per") or n1 or 1
+            cap = max(1, -(-int(c.get("limit") or CUSTOM_LIMIT) // per))
+            pu = (lambda p, url=url: url.split("#")[0] + f"#api={p}")
+            if not cfg.get("page") or not n1:
+                return 1, pu
+            if first.get("total"):
+                return max(1, min(cap, -(-first["total"] // per))), pu
+            k1 = None
+
+            def ok(p):
+                rows = api_page(pu(p))[1]
+                return bool(rows) and rows[0]["url"] != k1
+            k1 = api_page(url)[1][0]["url"] if n1 else None
+            return _probe_last(ok, 1, cap), pu
+        ad["api"], ad["pages"], ad["js"] = api_page, api_pages, False
+    elif not c.get("more"):
+        ad["pages"] = custom_pages(c)
+    if c.get("more"):
+        ad["more"] = c["more"]
+        ad["items"] = (c.get("selectors") or {}).get("item") or "a[href] img"
+    if c.get("search"):
+        ad["search"] = lambda q, t=c["search"]: t.replace("{q}", quote_plus(q))
+    ADAPTERS[key] = ad
+    st = {"key": key, "name": c["name"], "emoji": "🛍", "color": c.get("color") or "#555555", "host": c["host"],
+          "ready": True, "custom": True, "group": c.get("group") or "home", "logo": c.get("logo") or "",
+          "search": bool(c.get("search")), "limit": int(c.get("limit") or CUSTOM_LIMIT)}
+    for i, s in enumerate(STORES):
+        if s["key"] == key:
+            STORES[i] = st
+            break
+    else:
+        STORES.append(st)
+    STORE[key] = st
+
+
+def unregister_custom(key):
+    ADAPTERS.pop(key, None)
+    STORE.pop(key, None)
+    STORES[:] = [s for s in STORES if s["key"] != key]
+
+
+def _soup_any(url, allow_js=True):
+    """HTML сторінки; якщо там майже порожньо (сайт на JavaScript) — через невидимий браузер."""
+    soup, js = None, False
+    try:
+        soup = soup_of(url)
+    except Exception:
+        soup = None
+    if (soup is None or len(parse_best(soup, url, "x")) < 3) and allow_js and HAS_PW:
+        try:
+            html2, got = rendered_capture(url)
+            _SNIFF[url] = got
+            soup2 = mksoup(html2)
+            if soup is None or len(parse_best(soup2, url, "x")) > len(parse_best(soup, url, "x")):
+                soup, js = soup2, True
+        except Exception:
+            pass
+    if soup is None:
+        raise RuntimeError("Сайт не відкривається")
+    return soup, js
+
+
+_BAD_LINK = re.compile(r"умов|правил|terms|rules|condition|privacy|політик|blog|news|новин|статт|faq|help|"
+                       r"допомог|login|account|cart|кошик|vacanc|ваканс|contact|контакт|about|про-нас|delivery|доставк", re.I)
+
+
+def _promo_score(hay):
+    sc = 0
+    for k, w in _PROMO_WORDS:
+        if len(k) <= 5 and re.match(r"[a-z]", k):
+            if re.search(r"(?<![a-z])" + k + r"(?![a-z])", hay):
+                sc += w
+        elif k in hay:
+            sc += w
+    return sc
+
+
+def _looks_product(path):
+    seg = path.rstrip("/").split("/")[-1]
+    if re.search(r"\.html?$", seg) and re.search(r"\d{4,}", seg):
+        return True
+    toks = seg.split("-")
+    return len(toks) >= 4 and any(re.search(r"\d", t) and re.search(r"[a-z]", t) for t in toks[-2:])
+
+
+def promo_links(soup, base):
+    host = urlparse(base).netloc.replace("www.", "")
+    out = {}
+    for a in soup.find_all("a", href=True):
+        href = a["href"].strip()
+        if href.startswith(("#", "javascript", "mailto", "tel")):
+            continue
+        url = urljoin(base, href).split("#")[0]
+        if urlparse(url).netloc.replace("www.", "") != host:
+            continue
+        text = " ".join(a.get_text(" ", strip=True).split())[:80]
+        path = urlparse(url).path
+        hay = (text + " " + path).lower()
+        if _BAD_LINK.search(hay) or _looks_product(path.lower()):
+            continue
+        score = _promo_score(hay)
+        if score:
+            score += 2 if len(urlparse(url).path.strip("/").split("/")) <= 1 else 0
+            if url not in out or out[url][0] < score:
+                out[url] = (score, text)
+    return sorted(((s, u, t) for u, (s, t) in out.items()), reverse=True)
+
+
+def site_meta(soup, base, own=False):
+    name = ""
+    og = soup.find("meta", property="og:site_name")
+    if og and og.get("content"):
+        name = og["content"].strip()
+    if not name and soup.title:
+        parts = [x.strip() for x in re.split(r"\s[|–—\-:]\s", soup.title.get_text(strip=True)) if x.strip()]
+        stem = urlparse(base).netloc.lower().replace("www.", "").split(".")[0]
+        name = next((x for x in parts if stem in re.sub(r"[^a-z0-9]", "", x.lower())), "")
+        if not name:
+            name = stem.capitalize() if own or not parts else parts[0]
+    color = ""
+    tc = soup.find("meta", attrs={"name": "theme-color"})
+    if tc and re.match(r"^#[0-9a-fA-F]{6}$", (tc.get("content") or "").strip()):
+        color = tc["content"].strip()
+    logo, best = "", -1
+    for l in soup.find_all("link", href=True):
+        rel = " ".join(l.get("rel") or []).lower()
+        if "icon" not in rel:
+            continue
+        m = re.search(r"(\d+)", l.get("sizes") or "")
+        size = int(m.group(1)) if m else (180 if "apple" in rel else 32)
+        if l["href"].lower().endswith(".svg"):
+            size = 512
+        if size > best:
+            best, logo = size, urljoin(base, l["href"])
+    if not logo:
+        ogi = soup.find("meta", property="og:image")
+        logo = urljoin(base, ogi["content"]) if ogi and ogi.get("content") else urljoin(base, "/favicon.ico")
+    search = ""
+    for f in soup.find_all("form"):
+        inp = f.find("input", attrs={"name": re.compile(r"^(q|query|search|s|text|find|keyword|searchtext)$", re.I)})
+        if inp is not None:
+            act = urljoin(base, f.get("action") or "/")
+            search = act + ("&" if "?" in act else "?") + inp["name"] + "={q}"
+            break
+    return name, color, logo, search
+
+
+def _trim_html(el, limit=3500):
+    el = mksoup(str(el))
+    for t in el.find_all(["script", "style", "svg", "noscript", "source"]):
+        t.decompose()
+    for t in el.find_all(True):
+        for k in list(t.attrs):
+            if k not in ("class", "href", "src", "data-src", "alt", "title", "itemprop", "data-testid"):
+                del t.attrs[k]
+            elif k in ("href", "src", "data-src") and len(t.attrs[k]) > 80:
+                t.attrs[k] = t.attrs[k][:80]
+    return str(el)[:limit]
+
+
+def ai_json(prompt):
+    """Запит до ШІ (Google Gemini). Ключ і модель — в адмін-панелі. Повертає dict або None."""
+    site = load_admin()["site"]
+    key = (site.get("ai_key") or "").strip()
+    if not key:
+        return None
+    model = (site.get("ai_model") or "gemini-2.5-flash").strip()
+    r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                      headers={"x-goog-api-key": key}, timeout=90,
+                      json={"contents": [{"parts": [{"text": prompt}]}],
+                            "generationConfig": {"temperature": 0, "responseMimeType": "application/json"}})
+    if r.status_code != 200:
+        raise RuntimeError(f"ШІ відповів помилкою {r.status_code}: {r.text[:200]}")
+    txt = r.json()["candidates"][0]["content"]["parts"][0]["text"]
+    return json.loads(txt)
+
+
+def _cards_sample(soup, n=2):
+    """Кілька карток товарів (як їх бачить автоаналіз) — для ШІ."""
+    cards, seen = [], set()
+    for pe in _price_elements(soup):
+        c = _card_of(pe)
+        if c is not None and id(c) not in seen:
+            seen.add(id(c))
+            cards.append(c)
+    ids = {id(c) for c in cards}
+    cards = [c for c in cards if not any(id(d) in ids for d in c.find_all(True))]
+    return cards[:n], len(cards)
+
+
+def _repeat_blocks(soup, n=2):
+    """Картки без впізнаваної ціни: батьківський блок з ≥4 однаковими дітьми, де є фото і посилання."""
+    best, bc = None, 0
+    for par in soup.find_all(True):
+        kids = [k for k in par.find_all(recursive=False) if k.name not in ("script", "style")]
+        if len(kids) < 4:
+            continue
+        sig = {}
+        for k in kids:
+            if k.find("img") is not None and k.find("a", href=True) is not None and re.search(r"\d", k.get_text()):
+                sig.setdefault((k.name, _cls(k)), []).append(k)
+        for v in sig.values():
+            if len(v) > bc:
+                best, bc = v, len(v)
+    return (best or [])[:n]
+
+
+def ai_selectors(job, soup, base, n):
+    """ШІ дивиться на HTML двох карток і каже, де назва/ціна/фото/посилання. Перевіряємо на всій сторінці."""
+    try:
+        cards, _ = _cards_sample(soup, 2)
+        if not cards:
+            cards = _repeat_blocks(soup, 2)
+        if not cards:
+            return None
+        a = ai_json("Ось HTML двох карток товарів з інтернет-магазину:\n" + "\n\n".join(_trim_html(c) for c in cards) +
+                    "\n\nДай CSS-селектори. item — селектор однієї картки товару на сторінці (через класи або data-атрибути), решта — ВСЕРЕДИНІ картки. "
+                    'Відповідай JSON: {"item":"","name":"","link":"","image":"","price":"поточна ціна","old_price":"стара (закреслена) ціна або порожньо"}')
+        if a and a.get("item"):
+            test = selector_parse(soup, {"base": base, "name": "x", "selectors": a})
+            ok = [r for r in test if r["name"] and r["new_price"]]
+            if len(ok) >= max(3, (n or 0) * .6):
+                job.logm(f"🤖 ШІ знайшов, де в коді назва, ціна, фото: картка «{a['item']}» — {len(ok)} товарів ✓")
+                return a
+            job.logm(f"🤖 Селектори ШІ дали лише {len(ok)} товарів — лишаю автоаналіз")
+    except Exception as e:
+        job.logm(f"⚠ ШІ: {str(e)[:160]}")
+    return None
+
+
+def job_discover(url, name="", group="", color="", limit=None):
+    """Новий магазин: знайти сторінку акцій, зрозуміти, де в коді назва/ціна/фото/посилання, скільки сторінок."""
+    def fn(job):
+        u = url.strip()
+        if not u.startswith("http"):
+            u = "https://" + u
+        check_public_url(u)
+        p = urlparse(u)
+        base = f"{p.scheme}://{p.netloc}/"
+        job.title = f"Новий магазин: {p.netloc}"
+        use_ai = bool((load_admin()["site"].get("ai_key") or "").strip())
+        job.logm(f"🌐 Відкриваю {p.netloc}…" + (" · 🤖 ШІ увімкнено" if use_ai else " · 🔎 автоаналіз (ключ ШІ не вказано)"))
+        home, js0 = _soup_any(u)
+        sname, scolor, logo, search = site_meta(home, base, bool(p.path.strip("/") or p.query))
+        found = []                                   # (кількість товарів, url, soup, js, назва вкладки)
+        sel = None
+        n0 = len(parse_best(home, base, "x"))
+        own = bool(p.path.strip("/") or p.query)     # користувач дав не головну, а конкретну сторінку
+        if own and n0 < 4 and use_ai:                # товари є, але ціни незвичні — хай ШІ подивиться на картки
+            sel = ai_selectors(job, home, base, None)
+            if sel:
+                n0 = len(selector_parse(home, {"base": base, "name": "x", "selectors": sel}))
+        if own and n0 >= 4:
+            found.append((n0, u, home, js0, "Ваше посилання"))
+            job.logm(f"✓ Це сторінка з товарами: {n0} на першій сторінці — інші вкладки не перевіряю")
+        else:
+            if own:
+                job.logm(f"На цій сторінці товарів не видно — шукаю вкладку з акціями на сайті")
+                try:
+                    root, _ = _soup_any(base, allow_js=False)
+                    home = root
+                    sname, scolor, logo, search = site_meta(root, base)
+                except Exception:
+                    pass
+            links = promo_links(home, base)
+            job.logm(f"🔗 Посилань, схожих на акції: {len(links)}" + (": " + ", ".join(f"«{t or u2}»" for _, u2, t in links[:5]) if links else ""))
+            order = [u2 for _, u2, _ in links]
+            if use_ai and len(links) > 1:
+                try:
+                    lst = "\n".join(f"{i}. {t} — {u2}" for i, (_, u2, t) in enumerate(links[:50]))
+                    a = ai_json("Ти аналізуєш інтернет-магазин. Ось посилання з його головної сторінки:\n" + lst +
+                                "\nЯке посилання веде на сторінку-СПИСОК з усіма акційними/знижковими товарами (не умови акції, не один товар, не стаття)? "
+                                'Відповідай JSON: {"best": номер, "also": [номери ще 2 запасних]}')
+                    if a:
+                        pick = [a.get("best")] + list(a.get("also") or [])
+                        ai_order = [links[i][1] for i in pick if isinstance(i, int) and 0 <= i < len(links)]
+                        order = ai_order + [x for x in order if x not in ai_order]
+                        job.logm(f"🤖 ШІ вибрав вкладку: {ai_order[0] if ai_order else '—'}")
+                except Exception as e:
+                    job.logm(f"⚠ ШІ: {str(e)[:160]}")
+            for u2 in order[:5]:
+                if job.cancel or (found and found[0][0] >= 12):
+                    break
+                try:
+                    job.logm(f"… перевіряю {u2}")
+                    s2, js2 = _soup_any(u2)
+                    n2 = len(parse_best(s2, base, "x"))
+                    job.logm(f"   товарів на сторінці: {n2}" + (" (через браузер)" if js2 else ""))
+                    if n2 < 6:                       # можливо, це список акцій — заходимо в найкращу
+                        for _, u3, t3 in promo_links(s2, base)[:2]:
+                            if u3 in (u, u2) or u3 in order[:5]:
+                                continue
+                            s3, js3 = _soup_any(u3)
+                            n3 = len(parse_best(s3, base, "x"))
+                            job.logm(f"   ↳ «{t3 or u3}»: {n3} товарів")
+                            if n3 > n2:
+                                u2, s2, js2, n2 = u3, s3, js3, n3
+                    if n2:
+                        found.append((n2, u2, s2, js2, ""))
+                        found.sort(key=lambda x: -x[0])
+                except Exception as e:
+                    job.logm(f"   ⚠ {str(e)[:120]}")
+        if not found:
+            raise RuntimeError("Не вдалось знайти сторінку з акційними товарами. Встав посилання на сторінку акцій вручну.")
+        found.sort(key=lambda x: -x[0])
+        n, purl, psoup, js, _ = found[0]
+        job.logm(f"🏷 Сторінка акцій: {purl} — {n} товарів на першій сторінці")
+        last, par = detect_pages(psoup, "a[href]", "page")
+        for a in psoup.find_all("a", href=True):              # Bitrix: ?PAGEN_1=2
+            m = re.search(r"[?&](PAGEN_\d+)=(\d+)", a["href"])
+            if m:
+                par = m.group(1)
+                last = max(last, last_page(psoup, "a[href]", par))
+        more = ""
+        if last <= 1:
+            for b in psoup.find_all(["button", "a"]):
+                t = b.get_text(" ", strip=True).lower()
+                if re.search(r"(показати|завантажити|показать|загрузить)\s+(ще|більше|еще|больше)|load more|show more", t):
+                    more = f"{b.name}:has-text('{b.get_text(' ', strip=True)[:30]}')"
+                    break
+        lim = int(limit or CUSTOM_LIMIT)
+        if last == 2:
+            job.logm(f"📄 Сторінки йдуть далі (?{par}=2, 3…) — кінець знайду під час завантаження, візьму до {lim} товарів")
+        else:
+            job.logm(f"📄 Сторінок: {last}" + (f" (параметр ?{par}=)" if last > 1 else "") + (" · кнопка «показати ще»" if more else ""))
+        if sel is None and use_ai:
+            sel = ai_selectors(job, psoup, base, n)
+        cfg = {"base": base, "name": (name or sname or p.netloc.replace("www.", "")).strip()[:30], "selectors": sel}
+        rows = custom_parse(psoup, cfg)
+        good = [r for r in rows if r["new_price"]]
+        api = None
+        if js and _SNIFF.get(purl):                  # сайт на JavaScript — шукаємо, звідки він бере товари
+            try:
+                job.logm(f"🛰 Сторінку малює JavaScript — шукаю, звідки вона бере товари ({len(_SNIFF[purl])} JSON-відповідей)…")
+                ac = api_config(purl, str(psoup), _SNIFF[purl])
+                if ac:
+                    d1, it1 = api_fetch(ac, 1)
+                    r1 = api_rows(ac, it1, cfg["name"], base)
+                    r2 = api_rows(ac, api_fetch(ac, 2)[1], cfg["name"], base) if ac.get("page") else []
+                    fresh = r2 and r2[0]["url"] != (r1[0]["url"] if r1 else None)
+                    tot = _num(_get(d1, ac["total"])) if ac.get("total") else None
+                    if len([r for r in r1 if r["new_price"]]) >= 4:
+                        api = ac
+                        good = [r for r in r1 if r["new_price"]]
+                        job.logm(f"⚡ Знайшов API магазину: {len(r1)} товарів за запит"
+                                 + (f", усього ~{int(tot)}" if tot else "") + (" · сторінки гортаються ✓" if fresh else "")
+                                 + " — завантаження буде без браузера, швидко")
+                        job.logm(f"   назва «{ac['name']}», ціни {', '.join(ac['prices'][:3])}"
+                                 + (f", фото {ac['img'][:60]}" if ac['img'] else ", без фото"))
+                        if tot and ac.get("page"):
+                            last = max(2, -(-int(tot) // max(1, ac["per"])))
+                    else:
+                        job.logm(f"   API знайдено, але товари з нього не розпізнались ({len(r1)}) — лишаю браузер")
+                else:
+                    job.logm("   окремого API з товарами не знайдено — сторінки відкриватимуться в браузері")
+            except Exception as e:
+                job.logm(f"   ⚠ API не вийшло ({str(e)[:120]}) — лишаю браузер")
+        job.logm(f"✅ Готово: розпізнано {len(good)} товарів, зі знижкою — {sum(1 for r in good if r['discount'])}")
+        key = "c_" + re.sub(r"[^a-z0-9]+", "", p.netloc.lower().replace("www.", "").split(".")[0])[:20]
+        job.result = {"key": key, "name": cfg["name"], "base": base, "host": p.netloc.replace("www.", ""),
+                      "promo_url": purl, "promo_title": f"Акції {cfg['name']}", "param": par, "pages": last,
+                      "js": js, "more": more, "search": search, "logo": logo,
+                      "color": color or scolor or "#444444", "group": group or "home", "selectors": sel,
+                      "count": len(good), "ai": bool(sel), "preview": good[:8], "limit": lim,
+                      "open": last == 2 and not api, "api": api}
+    return fn
+
+
+def add_custom(c):
+    need = ("key", "name", "base", "host", "promo_url")
+    if not all(c.get(k) for k in need):
+        raise RuntimeError("Неповні дані магазину")
+    check_public_url(c["promo_url"])
+    logo_data = c.get("logo_data") or ""
+    c = {k: c.get(k) for k in need + ("promo_title", "param", "js", "more", "search", "logo", "color", "group", "selectors", "limit", "api")}
+    if c.get("api"):
+        if not isinstance(c["api"], dict) or not c["api"].get("url"):
+            c["api"] = None
+        else:
+            check_public_url(c["api"]["url"])
+    c["name"] = str(c["name"])[:30]
+    c["key"] = re.sub(r"[^a-z0-9_]", "", str(c["key"]).lower())[:24] or "c_shop"
+    try:
+        c["limit"] = max(20, min(20000, int(c.get("limit") or CUSTOM_LIMIT)))
+    except (TypeError, ValueError):
+        c["limit"] = CUSTOM_LIMIT
+    if not re.match(r"^#[0-9a-fA-F]{6}$", str(c.get("color") or "")):
+        c["color"] = "#444444"
+    m = re.match(r"^data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$", logo_data)
+    if m:                                         # своє лого, яке користувач завантажив
+        import base64
+        raw = base64.b64decode(m.group(2))
+        if len(raw) > 1_500_000:
+            raise RuntimeError("Лого завелике (до 1,5 МБ)")
+        LOGO_DIR.mkdir(exist_ok=True)
+        ext = {"jpeg": "jpg"}.get(m.group(1), m.group(1))
+        for old in LOGO_DIR.glob(c["key"] + ".*"):
+            old.unlink()
+        (LOGO_DIR / f"{c['key']}.{ext}").write_bytes(raw)
+        c["logo"] = f"/logos/{c['key']}.{ext}?v={int(time.time())}"
+    elif c.get("logo") and not str(c["logo"]).startswith(("http://", "https://", "/logos/")):
+        c["logo"] = ""
+    if c.get("group") not in ("food", "home", "beauty", "furniture", "clothes"):
+        c["group"] = "home"
+    with _custom_lock:
+        lst = [x for x in load_custom() if x["key"] != c["key"]]
+        if c["key"] in {s["key"] for s in STORES if not s.get("custom")}:
+            c["key"] += "_u"
+        c["added"] = datetime.now().isoformat(timespec="seconds")
+        lst.append(c)
+        save_custom(lst)
+    register_custom(c)
+    return c
+
+
+for _c in load_custom():                          # магазини, додані раніше
+    try:
+        register_custom(_c)
+    except Exception as _e:
+        print("⚠ Магазин", _c.get("name"), "не підключено:", _e)
+
+
+# ═════════════════════════ ПОТОКОВЕ ЗАВАНТАЖЕННЯ ═════════════════════════
+_pstats = {}                 # url акції -> {"pages", "products", "approx", "more"}
+
+
+class Job:
+    def __init__(self):
+        self.status = "running"
+        self.error = None
+        self.title = ""
+        self.cancel = False
+        self.save_partial = False # зупинили оновлення кнопкою «Зупинити і зберегти»
+        self.started = time.time()
+        self.limits = {}          # назва магазину -> ліміт товарів (немає / None — без обмежень)
+        self.limit_total = None   # ліміт товарів усього
+        self.events = []          # нові товари або {"url", "add_promo"}
+        self.log = []
+        self.seen = set()
+        self.lock = threading.Lock()
+        self.per = {}             # магазин -> лічильники
+        self.append = False       # режим «доповнити базу» (продовжити з місця зупинки)
+        self.resume = {}          # url списку -> {"page", "pages", "complete"} з минулих оновлень
+        self.progress = {}        # те саме — що пройшли в цьому оновленні
+        self.db_keys = set()      # ключі товарів, які вже є в tovars.json
+        self.stats = {"promos_done": 0, "promos_total": 0, "pages_done": 0, "pages_total": 0,
+                      "products_raw": 0, "products": 0, "products_total": 0, "approx": False}
+
+    def ps(self, name):
+        if name not in self.per:
+            self.per[name] = {"name": name, "color": STORE.get(NAME2KEY.get(name, ""), {}).get("color", "#666"),
+                              "promos_done": 0, "promos_total": 0, "pages_done": 0, "pages_total": 0,
+                              "products": 0, "status": "run", "current": "", "more": False,
+                              "errors": 0, "t_start": None, "t_end": None}
+        return self.per[name]
+
+    def add(self, name, **inc):
+        with self.lock:
+            p = self.ps(name)
+            for k, v in inc.items():
+                if k in self.stats:
+                    self.stats[k] += v
+                if k in p:
+                    p[k] += v
+
+    def cur(self, name, text):
+        with self.lock:
+            self.ps(name)["current"] = text or ""
+
+    def logm(self, msg):
+        self.log.append({"t": time.strftime("%H:%M:%S"), "m": msg})
+        if msg.startswith("⚠"):                       # рахуємо помилки по магазинах для адмін-панелі
+            with self.lock:
+                for n, p in self.per.items():
+                    if n in msg:
+                        p["errors"] += 1
+
+    def full(self, name=None):
+        """Чи досягнуто ліміту — загального або (якщо вказано) для магазину name."""
+        if self.limit_total and self.stats["products"] >= self.limit_total:
+            return True
+        lim = self.limits.get(name) if name else None
+        if lim and self.per.get(name, {}).get("products", 0) >= lim:
+            return True
+        return False
+
+    def new_only(self, rows):
+        """Товари, яких ще нема в базі (і які не зустрічались у цьому оновленні)."""
+        return [r for r in rows if (r["url"] or (r["store"] + r["name"])) not in self.db_keys
+                and (r["url"] or (r["store"] + r["name"])) not in self.seen]
+
+    def halted(self, name=None):
+        return self.cancel or self.full(name)
+
+    def emit(self, rows, promo_title=None):
+        """Повертає, скільки товарів відкинуто через ліміт (0 — сторінка взята повністю)."""
+        dropped = 0
+        with self.lock:
+            self.stats["products_raw"] += len(rows)
+            for r in rows:
+                key = r["url"] or (r["store"] + r["name"])
+                if key in self.seen:
+                    if promo_title:
+                        self.events.append({"url": key, "add_promo": promo_title})
+                    continue
+                if self.full(r["store"]):          # ліміт — зайві товари не беремо
+                    dropped += 1
+                    continue
+                self.seen.add(key)
+                r = dict(r, key=key)
+                r["promo"] = r.get("promo") or promo_title or ", ".join(sorted(_promo_of.get(r["url"], [])))
+                c = _cat_of.get(r["url"])
+                if c:
+                    r.update(c)
+                self.events.append(r)
+                self.stats["products"] += 1
+                self.ps(r["store"])["products"] += 1
+        return dropped
+
+    def snapshot(self):
+        cur = [f"{p['name']}: {p['current']}" for p in self.per.values() if p["current"]]
+        return {"stats": dict(self.stats), "current": cur, "per": [dict(p) for p in self.per.values()],
+                "elapsed": int(time.time() - self.started), "stopping": self.cancel and self.status == "running",
+                "limits": {"stores": self.limits, "total": self.limit_total},
+                "is_update": bool(getattr(self, "keep", False))}
+
+
+def parse_count(soup, n1, last):
+    el = soup.select_one(".product-search-count-bottom")
+    if el:
+        c = to_float(el.get_text(" ", strip=True))
+        if c and n1 <= c <= last * max(n1, 1):
+            return int(c)
+    return None
+
+
+def fetch_listing(job, url, label, on_rows, key, single=False):
+    """Сторінка 1 → номер останньої → ?page=2..N паралельно (або «Завантажити ще» у браузері).
+    Кожна сторінка одразу йде в таблицю. single=True — тільки ця одна сторінка."""
+    ad = adapter(key, url)
+    parser, par, name = ad["parser"], ad.get("param", "page"), store_name(key, url)
+    ck = ("L1:" if single else "L:") + url
+    hit = _cache.get(ck)
+    if hit and time.time() - hit[0] < CACHE_TTL:
+        d = hit[1]
+        job.add(name, pages_total=d["pages"], products_total=d["count"])
+        for p in sorted(d["by_page"]):
+            on_rows(d["by_page"][p], d["title"])
+            job.add(name, pages_done=1)
+        job.logm(f"{label}: {d['pages']} стор., {d['count']} товарів (з кешу)")
+        return d
+
+    if ad.get("more") and not single and HAS_PW:
+        try:
+            return fetch_with_browser(job, url, label, on_rows, key, ad, ck)
+        except Exception as e:
+            job.logm(f"⚠ {label}: браузер не запустився ({str(e)[:120]}) — вантажу без нього, лише першу порцію")
+
+    p1 = page_of(url, par) or 1
+    job.cur(name, f"сторінка {p1} · {label}")
+    api = ad.get("api")
+    if api:                                          # магазин з API (Сільпо): JSON замість HTML
+        first, rows1 = api(url)
+        title = ""
+    else:
+        first, rows1 = page_rows(ad, url)
+        title = h1_text(first)
+    last, page_url = 1, None
+    if not single:
+        if ad.get("pages"):
+            last, page_url = ad["pages"](first, url, len(rows1))
+        else:
+            last, par = detect_pages(first, ad["pager"], par)
+    if page_url is None:
+        page_url = lambda p: with_page(url, p, par)
+    if not rows1 and not api:
+        dbg = Path(__file__).with_name(f"debug_{key}.html")
+        try:
+            dbg.write_text(str(first), encoding="utf-8")
+        except OSError:
+            pass
+        job.logm(f"⚠ {label}: на сторінці товарів не знайдено, HTML збережено в {dbg.name}")
+    count = (first.get("total") if api else parse_count(first, len(rows1), last))
+    estimate = count if count is not None else last * len(rows1)
+    if not single and url not in _pstats:          # цифри для головної — з того, що вже завантажили
+        _pstats[url] = {"pages": last, "products": estimate, "approx": count is None and last > 1, "more": False}
+    job.add(name, pages_total=last, pages_done=1, products_total=estimate)
+    if count is None and last > 1:
+        job.stats["approx"] = True
+
+    def get_rows(p):
+        return api(page_url(p))[1] if api else page_rows(ad, page_url(p))[1]
+
+    # ── режим «доповнити базу»: продовжуємо з місця, де зупинились минулого разу ──
+    plan = resume_plan(job, url, last, rows1) if not single else None
+    by_page = {1: rows1}
+    full_pages = set()                               # сторінки, товари яких узяті повністю (не обрізані лімітом)
+    if plan is None:
+        if not on_rows(rows1, title):
+            full_pages.add(1)
+        job.logm(f"{label}: стор. {p1}{'' if single else '/' + str(last)} — {len(rows1)} товарів")
+        forward, base = range(2, last + 1), 1
+    else:
+        new1 = job.new_only(rows1)
+        if not on_rows(new1, title):
+            full_pages.add(1)
+        mode, P = plan
+        if mode == "skip":
+            job.logm(f"↷ {label}: уже була завантажена повністю, на 1-й сторінці нових товарів нема — пропускаю")
+            job.add(name, pages_total=1 - last, products_total=len(rows1) - estimate)
+            job.progress[url] = {"page": last, "pages": last, "complete": True, "t": time.time()}
+            return {"title": title, "pages": last, "count": len(rows1), "by_page": by_page}
+        if mode == "full":
+            job.logm(f"{label}: на 1-й сторінці {len(new1)} нових товарів — перевіряю всі {last} стор.")
+            forward, base = range(2, last + 1), 1
+        else:
+            P = min(P, last)
+            job.logm(f"⏩ {label}: минулого разу дійшли до стор. {P} з {last} — перевіряю її і назад, потім далі")
+            p, base = P, P
+            while p >= 2 and not job.halted(name):
+                job.cur(name, f"перевірка стор. {p} · {label}")
+                try:
+                    rows = get_rows(p)
+                except Exception as e:
+                    job.logm(f"⚠ {label}: стор. {p} — помилка: {e}")
+                    break
+                by_page[p] = rows
+                new = job.new_only(rows)
+                if on_rows(new, title):
+                    break                                # ліміт — далі не перевіряємо
+                job.add(name, pages_done=1, pages_total=1)
+                if not new:
+                    job.logm(f"✓ {label}: стор. {p} — усі {len(rows)} товарів уже в базі, йду далі зі стор. {P + 1}")
+                    break
+                job.logm(f"＋ {label}: стор. {p} — {len(new)} товарів не було в базі, додав; перевіряю стор. {p - 1}")
+                p -= 1
+            job.add(name, pages_done=P - 1, pages_total=0)      # сторінки до P вважаємо пройденими
+            forward = range(P + 1, last + 1)
+
+    def fetch(p):
+        if job.halted(name):
+            return p, None
+        job.cur(name, f"сторінка {p} з {last} · {label}")
+        try:
+            return p, get_rows(p)
+        except Exception as e:
+            job.logm(f"⚠ {label}: стор. {p} — помилка: {e}")
+            return p, None
+
+    if len(forward):
+        with ThreadPoolExecutor(MAX_WORKERS) as ex:
+            for fut in as_completed([ex.submit(fetch, p) for p in forward]):
+                p, rows = fut.result()
+                if rows is None:
+                    continue
+                by_page[p] = rows
+                if not on_rows(rows, title):
+                    full_pages.add(p)
+                job.add(name, pages_done=1)
+                job.logm(f"{label}: стор. {p}/{last} — {len(rows)} товарів")
+
+    if not single and getattr(job, "keep", False) and done_ok(base, full_pages):    # запам'ятовуємо, до якої сторінки дійшли
+        done = base if (base > 1 or 1 in full_pages) else 0
+        while done + 1 in full_pages:
+            done += 1
+        job.progress[url] = {"page": done, "pages": last, "complete": done >= last, "t": time.time()}
+
+    if ad.get("more") and not single and rows1:
+        job.logm(f"⚠ {label}: на сайті кнопка «Завантажити ще» — щоб завантажились УСІ товари, "
+                 f"встанови Playwright (див. консоль). Зараз показано лише першу порцію.")
+        with job.lock:
+            job.ps(name)["more"] = True
+
+    real = sum(len(v) for v in by_page.values())
+    job.add(name, products_total=real - estimate)
+    data = {"title": title, "pages": last, "count": real, "by_page": by_page}
+    if plan is None and not job.cancel and len(by_page) == last:
+        _cache[ck] = (time.time(), data)
+        if not single and not ad.get("more"):
+            _pstats[url] = {"pages": last, "products": real, "approx": False, "more": False}
+    return data
+
+
+def done_ok(base, full_pages):
+    return base > 1 or 1 in full_pages
+
+
+def resume_plan(job, url, last, rows1):
+    """None — звичайне завантаження; ("skip", N) / ("full", 1) / ("resume", P) — для «доповнити базу»."""
+    if not getattr(job, "append", False):
+        return None
+    pr = job.resume.get(url)
+    if not pr:
+        return ("full", 1) if job.new_only(rows1) or last > 1 else ("skip", last)
+    if pr.get("complete") or pr.get("page", 1) >= last:
+        return ("full", 1) if job.new_only(rows1) else ("skip", last)
+    return ("resume", max(1, int(pr.get("page", 1))))
+
+
+def fetch_with_browser(job, url, label, on_rows, key, ad, ck):
+    name = store_name(key, url)
+    job.cur(name, f"відкриваю у браузері · {label}")
+    seen, by_page, state = set(), {}, {"title": ""}
+    job.add(name, pages_total=1)
+
+    def on_batch(html, clicks):
+        soup = mksoup(html)
+        if not state["title"]:
+            state["title"] = h1_text(soup)
+        new = [r for r in ad["parser"](soup) if (r["url"] or r["name"]) not in seen]
+        seen.update(r["url"] or r["name"] for r in new)
+        if clicks:
+            job.add(name, pages_total=1)
+        job.add(name, pages_done=1, products_total=len(new))
+        by_page[clicks + 1] = new
+        on_rows(new, state["title"])
+        job.logm(f"{label}: {'перша порція' if not clicks else f'«Завантажити ще» ×{clicks}'} — +{len(new)} товарів")
+
+    try:
+        browser_listing(job, url, label, name, ad, on_batch)
+    except Exception as e:
+        if not by_page:
+            job.add(name, pages_total=-1)
+            raise
+        job.logm(f"⚠ {label}: браузер — помилка: {str(e)[:200]}")
+    real = sum(len(v) for v in by_page.values())
+    data = {"title": state["title"], "pages": len(by_page), "count": real, "by_page": by_page}
+    if not job.cancel:
+        _cache[ck] = (time.time(), data)
+        _pstats[url] = {"pages": len(by_page), "products": real, "approx": False, "more": True}
+    return data
+
+
+def run_listing(job, key, url, title="", single=False, is_promo=True, fields=None, keep=None):
+    name = store_name(key, url)
+    label = f"«{title}»" if title else (urlparse(url).path or "/")
+
+    def on_rows(rows, page_title):
+        if keep:                                 # фільтр (напр. точна фраза в пошуку)
+            rows = [r for r in rows if keep(r)]
+        t = (title or page_title) if is_promo else None
+        if fields:
+            for r in rows:
+                _cat_of[r["url"]] = fields
+        if t:
+            for r in rows:
+                _promo_of.setdefault(r["url"], set()).add(t)
+        return job.emit(rows, t)
+    return fetch_listing(job, url, f"{name} {label}", on_rows, key, single)
+
+
+def run_store_all(job, key):
+    name = store_name(key)
+    with job.lock:
+        job.ps(name)["t_start"] = time.time()
+    try:
+        _run_store_all(job, key, name)
+    finally:
+        with job.lock:
+            job.ps(name)["t_end"] = time.time()
+
+
+def _run_store_all(job, key, name):
+    job.cur(name, "список акцій")
+    try:
+        promos = get_store_promos(key)
+    except Exception as e:
+        job.logm(f"⚠ {name}: не вдалося отримати список акцій — {e}")
+        with job.lock:
+            job.ps(name).update(status="err", current="")
+        return
+    job.add(name, promos_total=len(promos))
+    job.logm(f"{name}: знайдено акцій: {len(promos)}")
+    for i, p in enumerate(promos, 1):
+        if job.halted(name):
+            if job.full(name) and not job.cancel:
+                job.logm(f"✋ {name}: досягнуто ліміту товарів — решту акцій пропускаю")
+            break
+        try:
+            run_listing(job, key, p["url"], p["title"])
+        except Exception as e:
+            job.logm(f"⚠ {name} «{p['title']}» — помилка: {e}")
+        job.add(name, promos_done=1)
+        job.logm(f"{name}: «{p['title']}» завантажено ({i}/{len(promos)})")
+    with job.lock:
+        job.ps(name).update(status="done", current="")
+
+
+# ═════════════════════════ ЛІЧИЛЬНИКИ НА ГОЛОВНІЙ ═════════════════════════
+_stats_started = {}
+_stats_err = {}
+
+
+def promo_quick_stats(key, p):
+    """Відкриває лише першу сторінку акції: скільки сторінок і (приблизно) скільки товарів."""
+    ad = ADAPTERS[key]
+    soup, rows = page_rows(ad, p["url"])
+    last, _ = detect_pages(soup, ad["pager"], ad.get("param", "page"))
+    count = parse_count(soup, len(rows), last)
+    more = bool(ad.get("more")) and soup.select_one(ad["more"].split(",")[0].strip()) is not None
+    if last == 1:
+        return {"pages": 1, "products": len(rows), "approx": more, "more": more}
+    return {"pages": last, "products": count or len(rows) * last, "approx": count is None, "more": False}
+
+
+def ensure_stats(key):
+    st = _stats_started.get(key)
+    if st and time.time() - st < CACHE_TTL:
+        return
+    _stats_started[key] = time.time()
+
+    def run():
+        try:
+            promos = get_store_promos(key)
+            _stats_err.pop(key, None)
+        except Exception as e:
+            _stats_err[key] = str(e)[:200]
+            _stats_started.pop(key, None)
+            return
+        todo = [p for p in promos if p["url"] not in _pstats]
+
+        def one(p):
+            while busy_jobs():                      # поки йде велике завантаження — не заважаємо
+                time.sleep(2)
+            if p["url"] in _pstats:                 # уже пораховано під час завантаження
+                return
+            try:
+                _pstats[p["url"]] = promo_quick_stats(key, p)
+            except Exception:
+                _pstats[p["url"]] = {"error": True}
+        with ThreadPoolExecutor(2) as ex:
+            list(ex.map(one, todo))
+    threading.Thread(target=run, daemon=True).start()
+
+
+def overview():
+    out = {}
+    for s in STORES:
+        if not s["ready"]:
+            continue
+        k = s["key"]
+        ensure_stats(k)
+        hit = _cache.get("promos:" + k)
+        promos = ADAPTERS[k].get("promos_static") or (hit[1] if hit else None)
+        if promos is None:
+            out[k] = {"promos": None, "products": 0, "known": 0, "approx": True, "error": _stats_err.get(k)}
+            continue
+        known = [_pstats[p["url"]] for p in promos if p["url"] in _pstats and "error" not in _pstats[p["url"]]]
+        done = sum(1 for p in promos if p["url"] in _pstats)
+        out[k] = {"promos": len(promos), "products": sum(x["products"] for x in known), "known": done,
+                  "errors": done - len(known),
+                  "approx": done < len(promos) or any(x["approx"] for x in known)}
+    return out
+
+
+# ═════════════════════════ ЗАДАЧІ ═════════════════════════
+_jobs = {}
+
+
+def busy_jobs():
+    return any(j.status == "running" for j in list(_jobs.values()))
+
+
+def start_job(fn, on_done=None, keep=False):
+    jid = uuid.uuid4().hex[:10]
+    job = Job()
+    job.id = jid
+    job.on_done = on_done
+    job.keep = keep
+    _jobs[jid] = job
+
+    def run():
+        final = "done"
+        try:
+            fn(job)
+            final = "cancelled" if job.cancel else "done"
+        except Exception as e:
+            job.error = str(e)
+            final = "error"
+            job.logm(f"⚠ Помилка: {e}")
+        if job.on_done:
+            try:
+                job.on_done(job)
+            except Exception as e:
+                job.logm(f"⚠ Помилка під час збереження: {e}")
+        if final != "error":
+            job.logm("Зупинено" if job.cancel else "Готово ✓")
+        job.status = final                   # статус міняємо в самому кінці — після збереження в базу
+        with job.lock:
+            for p in job.per.values():
+                p["current"] = ""
+                if p["status"] == "run":
+                    p["status"] = "done"
+    threading.Thread(target=run, daemon=True).start()
+    return jid
+
+
+def _finish(job, name):
+    with job.lock:
+        job.ps(name).update(status="done", current="")
+
+
+def job_promo(key, url, title):
+    def fn(job):
+        name = store_name(key)
+        job.title = f"{name} — {title}"
+        job.add(name, promos_total=1)
+        job.logm(f"Старт: {job.title}")
+        run_listing(job, key, url, title)
+        job.add(name, promos_done=1)
+        _finish(job, name)
+    return fn
+
+
+def job_stores(keys):
+    def fn(job):
+        names = ", ".join(store_name(k) for k in keys)
+        if not job.title:
+            job.title = f"Усі товари: {names}" if len(keys) > 1 else f"Усі акції {names}"
+        for k in keys:
+            job.ps(store_name(k))
+        job.logm(f"Старт: {names} — паралельно" if len(keys) > 1 else f"Старт: {names}")
+        threads = [threading.Thread(target=run_store_all, args=(job, k), daemon=True) for k in keys]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+    return fn
+
+
+def job_url(url):
+    """Довільне посилання: магазин визначаємо за адресою.
+    ?page=N / ?p=N (N≥2) — тільки ця сторінка; без номера або 1 — усі сторінки."""
+    def fn(job):
+        nonlocal url
+        key = detect_store(url) or "web"
+        name = store_name(key, url)
+        ad = ADAPTERS.get(key, {})
+        par = adapter(key, url).get("param", "page")
+        single = (page_of(url, par) or 1) > 1
+        if ad.get("normalize"):
+            url, single = ad["normalize"](url)
+        path = urlparse(url).path.rstrip("/").lower()
+        if ad.get("promos_url") and not single and \
+                path == urlparse(ad["promos_url"]).path.rstrip("/").lower():
+            job.title = f"Усі акції {name}"
+            job.logm(f"Старт: це сторінка зі списком акцій — вантажу всі акції {name}")
+            run_store_all(job, key)
+            return
+        is_promo = any(w in path for w in ("promo", "akcz", "/news/", "categorys", "action")) or (key == "avrora" and path == "")
+        title = "Суперпропозиція" if key == "avrora" and path == "" else ""
+        job.title = url
+        job.add(name, promos_total=1)
+        job.logm(f"Старт: {name} · {'тільки ця одна сторінка' if single else 'усі сторінки'}")
+        data = run_listing(job, key, url, title, single=single, is_promo=is_promo)
+        job.add(name, promos_done=1)
+        _finish(job, name)
+        job.title = f"{name} — {title or data['title'] or url}" + (" (одна сторінка)" if single else "")
+    return fn
+
+
+_QUOTES = "\"'«»„“”"
+
+
+def norm_text(s):
+    """Для порівняння: малі літери, однакові апострофи, ё→е, усе, крім букв і цифр, — пробіл."""
+    s = (s or "").lower().replace("ё", "е").replace("’", "'").replace("ʼ", "'").replace("`", "'")
+    return " ".join(re.sub(r"[^\w']+", " ", s).split())
+
+
+def parse_query(q):
+    """Розумний пошук: «.old spice» або "old spice" — шукати саме фразу (слова поруч і в такому порядку)."""
+    q = (q or "").strip()
+    phrase = False
+    if q.startswith("."):
+        phrase, q = True, q[1:].strip()
+    if len(q) >= 2 and q[0] in _QUOTES and q[-1] in _QUOTES:
+        phrase, q = True, q[1:-1].strip()
+    return q, phrase
+
+
+def name_matches(name, q, phrase):
+    n, t = f" {norm_text(name)} ", norm_text(q)
+    if not t:
+        return True
+    if phrase:
+        return f" {t}" in n
+    return all(w in n for w in t.split())
+
+
+def job_search(query, keys):
+    """Пошук на сайтах магазинів — паралельно, з усіма сторінками результатів."""
+    query, phrase = parse_query(query)
+
+    def fn(job):
+        names = ", ".join(store_name(k) for k in keys)
+        job.title = f"Пошук «{query}» — {names}"
+        for k in keys:
+            job.add(store_name(k), promos_total=1)
+        job.logm(f"Старт: пошук «{query}» на сайтах: {names}"
+                 + (" · 🎯 точна фраза: лише товари, де ці слова стоять поруч" if phrase else ""))
+
+        def one(k):
+            name = store_name(k)
+            with job.lock:
+                job.ps(name)["t_start"] = time.time()
+            try:
+                run_listing(job, k, ADAPTERS[k]["search"](query), f"пошук «{query}»", is_promo=False,
+                            keep=(lambda r: name_matches(r["name"], query, True)) if phrase else None)
+            except Exception as e:
+                job.logm(f"⚠ {name}: пошук — помилка: {e}")
+                with job.lock:
+                    job.ps(name)["status"] = "err"
+            job.add(name, promos_done=1)
+            with job.lock:
+                p = job.ps(name)
+                p["t_end"] = time.time()
+                p["current"] = ""
+                if p["status"] == "run":
+                    p["status"] = "done"
+        threads = [threading.Thread(target=one, args=(k,), daemon=True) for k in keys]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+    return fn
+
+
+def job_atb_listing(url, title, label, catalog=False):
+    def fn(job):
+        job.title = title
+        job.logm(f"Старт: {label}")
+        fields = None
+        if catalog:
+            try:
+                get_atb_categories()
+            except Exception:
+                pass
+            fields = atb_category_fields(url, title)
+        data = run_listing(job, "atb", url, title, is_promo=False, fields=fields)
+        _finish(job, "АТБ")
+        job.title = job.title or data["title"]
+    return fn
+
+
+# ═════════════════════════ ВЕБ-ІНТЕРФЕЙС ═════════════════════════
+app = Flask(__name__)
+
+
+@app.route("/api/stores")
+def api_stores():
+    return jsonify(STORES)
+
+
+@app.route("/api/promos")
+def api_promos():
+    key = request.args.get("store", "atb")
+    try:
+        return jsonify(get_store_promos(key))
+    except Exception as e:
+        return jsonify({"error": str(e)}), 502
+
+
+@app.route("/api/overview")
+def api_overview():
+    key = request.args.get("store", "")
+    data = {"stores": overview()}
+    if key in ADAPTERS:
+        hit = _cache.get("promos:" + key)
+        promos = ADAPTERS[key].get("promos_static") or (hit[1] if hit else [])
+        data["promo_stats"] = {p["url"]: _pstats.get(p["url"]) for p in promos}
+    return jsonify(data)
+
+
+@app.route("/api/categories")
+def api_categories():
+    try:
+        return jsonify(get_atb_categories())
+    except Exception as e:
+        return jsonify({"error": str(e)}), 502
+
+
+@app.route("/api/job", methods=["POST"])
+def api_job():
+    d = request.get_json(force=True) or {}
+    kind = d.get("type")
+    if kind == "promo":
+        key = d.get("store")
+        if key not in ADAPTERS or not d.get("url"):
+            return jsonify({"error": "Невідома акція"}), 400
+        fn = job_promo(key, d["url"], d.get("title", ""))
+        after = after_job("promo")
+    elif kind == "update":
+        target = d.get("target", "main")
+        return jsonify({"id": start_update(target if target in ("new", "append") else "main", auto=False,
+                                           settings=d.get("settings"),
+                                           save_default=bool(d.get("save_default")))})
+    elif kind == "stores":
+        keys = [k for k in (d.get("stores") or []) if k in ADAPTERS]
+        if not keys:
+            return jsonify({"error": "Не вибрано магазин"}), 400
+        fn = job_stores(keys)
+        after = after_job("stores")
+    elif kind == "url":
+        url = (d.get("url") or "").strip()
+        if not url.startswith("http"):
+            url = "https://" + url
+        if not urlparse(url).netloc:
+            return jsonify({"error": "Некоректне посилання"}), 400
+        fn = job_url(url)
+        after = after_job("url", url, [], {"type": "url", "url": url})
+    elif kind == "search":
+        q = (d.get("query") or "").strip()
+        keys = [k for k in (d.get("stores") or []) if k in ADAPTERS and ADAPTERS[k].get("search")]
+        if not q or not keys:
+            return jsonify({"error": "Порожній запит або не вибрано магазин"}), 400
+        fn = job_search(q, keys)
+        after = after_job("search", q, keys, {"type": "search", "query": q, "stores": keys})
+    elif kind == "discover":
+        if not (d.get("url") or "").strip():
+            return jsonify({"error": "Вкажи адресу сайту"}), 400
+        return jsonify({"id": start_job(job_discover(d["url"], d.get("name", ""), d.get("group", ""), d.get("color", ""),
+                                                     d.get("limit")))})
+    elif kind == "catalog":
+        url = urljoin(ATB, d.get("url", ""))
+        if "/catalog/" not in url:
+            return jsonify({"error": "Це не посилання на категорію"}), 400
+        t = d.get("title", "")
+        fn = job_atb_listing(url, t, f"категорія АТБ «{t}»", catalog=True)
+        after = after_job("catalog", f"Категорія АТБ: {t}", ["atb"], {"type": "catalog", "url": d.get("url", ""), "title": t})
+    else:
+        return jsonify({"error": "Невідомий тип"}), 400
+    return jsonify({"id": start_job(fn, on_done=after)})
+
+
+@app.route("/api/job/<jid>")
+def api_job_status(jid):
+    job = _jobs.get(jid)
+    if not job:
+        return jsonify({"error": "Задачу не знайдено"}), 404
+    e = int(request.args.get("e", 0))
+    l = int(request.args.get("l", 0))
+    with job.lock:
+        return jsonify(dict(job.snapshot(), status=job.status, error=job.error, title=job.title,
+                            events=job.events[e:], log=job.log[l:], result=getattr(job, "result", None)))
+
+
+@app.route("/api/job/<jid>/cancel", methods=["POST"])
+def api_job_cancel(jid):
+    job = _jobs.get(jid)
+    if job and not getattr(job, "keep", False):      # оновлення бази не зупиняється, коли йдеш з таблиці
+        job.cancel = True
+    return jsonify({"ok": True})
+
+
+@app.route("/api/job/<jid>/stop", methods=["POST"])
+def api_job_stop(jid):
+    """Кнопка «Зупинити»: зупиняє будь-яку задачу, включно з оновленням бази."""
+    job = _jobs.get(jid)
+    if not job:
+        return jsonify({"error": "Задачу не знайдено"}), 404
+    if job.status == "running" and not job.cancel:
+        job.save_partial = bool((request.get_json(silent=True) or {}).get("save"))
+        job.cancel = True
+        job.logm("⏹ Зупиняю… (дочекаюсь сторінок, які вже вантажаться)"
+                 + (" — зібране буде збережено" if job.save_partial else ""))
+    return jsonify({"ok": True})
+
+
+@app.route("/api/refresh", methods=["POST"])
+def api_refresh():
+    _cache.clear()
+    _pstats.clear()
+    _stats_started.clear()
+    _stats_err.clear()
+    return jsonify({"ok": True})
+
+
+HERE = Path(__file__).resolve().parent
+STATIC = {"index.html": "text/html", "style.css": "text/css", "app.js": "application/javascript", "mobile.html": "text/html"}
+
+
+def _static(name):
+    # файли читаються щоразу — можна правити html/css/js і просто оновити сторінку (F5)
+    try:
+        r = Response((HERE / name).read_text(encoding="utf-8"), mimetype=STATIC[name])
+        r.headers["Cache-Control"] = "no-cache"
+        return r
+    except OSError:
+        return Response(f"<h2>Не знайдено файл {name}</h2><p>Він має лежати в одній папці з server.py</p>",
+                        status=500, mimetype="text/html; charset=utf-8")
+
+
+@app.route("/")
+def index():
+    """Сайт для покупців (мобільна + десктопна версія): mobile.html з товарами з tovars.json."""
+    return _static("mobile.html")
+
+
+@app.route("/parser")
+@app.route("/admin")
+def parser_page():
+    """Парсер: пошуки, оновлення бази, адмін-панель."""
+    return _static("index.html")
+
+
+@app.route("/style.css")
+def style_css():
+    return _static("style.css")
+
+
+@app.route("/app.js")
+def app_js():
+    return _static("app.js")
+
+
+@app.route("/m")
+def mobile_page():
+    """Мобільна версія (тестова): mobile.html — сторіс магазинів, картки, кошик."""
+    return _static("mobile.html")
+
+
+# ═════════════════════════ БАЗА ТОВАРІВ tovars.json ═════════════════════════
+DB_FILE = HERE / "tovars.json"
+# Публічна версія (Vercel): лише перегляд бази, без парсера, адмінки і запису файлів
+PUBLIC = bool(os.environ.get("VERCEL") or os.environ.get("PUBLIC_SITE"))
+if PUBLIC and (HERE / "public" / "tovars.json").exists():
+    DB_FILE = HERE / "public" / "tovars.json"
+_PUBLIC_OK = ("/", "/m", "/api/stores", "/api/db", "/api/db/info", "/api/site", "/favicon.ico")
+
+
+@app.before_request
+def _public_guard():
+    if not PUBLIC:
+        return None
+    p = request.path
+    if request.method in ("GET", "HEAD") and (p in _PUBLIC_OK or p.startswith(("/logos/", "/static/"))):
+        return None
+    if p in ("/parser", "/admin"):
+        return redirect("/")
+    return jsonify({"error": "Це публічна версія сайту — парсер працює лише на комп'ютері власника"}), 403
+AUTO_UPDATE_AT = (0, 1)                 # щодня о 00:01
+_db_lock = threading.Lock()
+_db_gz = {}                             # стиснута копія файлу для швидкої віддачі: (mtime, bytes)
+_update = {"job": None, "next": None, "last_file": None}
+
+
+def db_info(path=DB_FILE):
+    if not path.exists():
+        return {"file": path.name, "exists": False, "count": 0, "updated": None}
+    try:
+        with open(path, encoding="utf-8") as f:
+            head = f.read(3000)              # мета-дані записані на початку файлу — не читаємо всі мегабайти
+        m = {k: re.search(r'"%s":\s*("[^"]*"|\d+|null)' % k, head) for k in ("updated", "count", "duration_s")}
+        meta = {k: json.loads(v.group(1)) if v else None for k, v in m.items()}
+        st = re.search(r'"settings":(\{[^{}]*\})', head)
+        meta["settings"] = json.loads(st.group(1)) if st else {}
+    except Exception:
+        meta = {"updated": None, "count": None}
+    st_ = path.stat()
+    return dict(meta, file=path.name, exists=True, size=st_.st_size, mtime=st_.st_mtime)
+
+
+def collect_products(job):
+    """Усі товари задачі (з урахуванням того, що один товар буває в кількох акціях)."""
+    prods = {}
+    with job.lock:
+        for ev in job.events:
+            if "add_promo" in ev:
+                p = prods.get(ev["url"])
+                if p and ev["add_promo"] not in p["promo"].split(", "):
+                    p["promo"] = (p["promo"] + ", " if p["promo"] else "") + ev["add_promo"]
+            else:
+                prods[ev["key"]] = dict(ev)
+    return list(prods.values())
+
+
+def pkey(p):
+    return p.get("key") or p.get("url") or (p.get("store", "") + p.get("name", ""))
+
+
+def read_db(path=DB_FILE):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def write_db(path, meta, products):
+    per_store = {}
+    for p in products:
+        per_store[p["store"]] = per_store.get(p["store"], 0) + 1
+    data = {"updated": meta.get("updated"), "count": len(products), "duration_s": meta.get("duration_s"),
+            "settings": meta.get("settings") or {}, "stores": per_store,
+            "merged": meta.get("merged"), "products": products}      # мета-дані на початку, товари — в кінці
+    tmp = path.with_suffix(".tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
+    os.replace(tmp, path)                    # файл замінюється цілим — сайт ніколи не побачить «половину»
+
+
+def save_db(path, products, started, settings=None):
+    """Повне оновлення. Товари, які ти знаходив пошуком (поле q) і яких нема в новому списку, лишаються в базі."""
+    now = datetime.now().isoformat(timespec="seconds")
+    for p in products:
+        p.setdefault("seen", now)
+    with _db_lock:
+        old = read_db(path) if path.exists() else {}
+        keys = {pkey(p) for p in products}
+        oldq = {pkey(p): p["q"] for p in old.get("products") or [] if p.get("q")}
+        for p in products:                   # позначки «знайдено пошуком» не губимо
+            if pkey(p) in oldq:
+                p["q"] = oldq[pkey(p)]
+        kept = [p for p in old.get("products") or [] if p.get("q") and pkey(p) not in keys]
+        write_db(path, {"updated": now, "duration_s": int(time.time() - started), "settings": settings,
+                        "merged": old.get("merged")}, products + kept)
+    return len(kept)
+
+
+def merge_db(products, tag=None):
+    """Товари з пошуку / перегляду акцій → у tovars.json: нові додаються, наявні оновлюються (ціни, акції)."""
+    now = datetime.now().isoformat(timespec="seconds")
+    added = updated = 0
+    with _db_lock:
+        data = read_db()
+        items = data.get("products") or []
+        idx = {pkey(p): i for i, p in enumerate(items)}
+        for p in products:
+            p = {k: v for k, v in p.items() if v != ""}     # порожній текст не затирає старі дані
+            p["seen"] = now
+            k = pkey(p)
+            if k in idx:
+                old = items[idx[k]]
+                promos = [x for x in (old.get("promo") or "").split(", ") if x]
+                for x in (p.get("promo") or "").split(", "):
+                    if x and x not in promos:
+                        promos.append(x)
+                q = list(old.get("q") or [])
+                new = dict(old, **p)
+                new["promo"] = ", ".join(promos)
+                if tag and tag not in q:
+                    q = (q + [tag])[-20:]
+                if q:
+                    new["q"] = q
+                items[idx[k]] = new
+                updated += 1
+            else:
+                for f in ("promo", "category", "subcategory", "volume", "image", "url"):
+                    p.setdefault(f, "")
+                if tag:
+                    p["q"] = [tag]
+                idx[k] = len(items)
+                items.append(p)
+                added += 1
+        data["merged"] = now
+        write_db(DB_FILE, data, items)
+    return added, updated
+
+
+MAX_SEARCHES = 300
+KIND_LABEL = {"search": "пошук на сайтах", "url": "посилання", "catalog": "категорія АТБ",
+              "promo": "акція", "stores": "усі акції магазину"}
+
+
+def after_job(kind, query=None, keys=None, params=None):
+    """Після пошуку / перегляду: товари → у базу; пошуки (2, 3, категорія) → в історію адмін-панелі."""
+    def done(job):
+        products = collect_products(job)
+        added = updated = 0
+        if products:
+            added, updated = merge_db(products, query)
+            job.logm(f"💾 У базу tovars.json: +{added} нових, оновлено {updated}")
+        if kind not in ("search", "url", "catalog"):
+            return
+        dur = max(time.time() - job.started, 0.001)
+        with job.lock:
+            per = [{"name": n, "products": p["products"], "errors": p["errors"],
+                    "duration_s": round(((p["t_end"] or time.time()) - p["t_start"]) if p["t_start"] else dur, 1)}
+                   for n, p in job.per.items()]
+        rec = {"id": job.id, "t": datetime.fromtimestamp(job.started).isoformat(timespec="seconds"),
+               "kind": kind, "query": query, "title": job.title, "params": params,
+               "stores": [store_name(k) for k in keys] if keys else [p["name"] for p in per],
+               "status": "error" if job.error else ("stopped" if job.cancel else "done"),
+               "products": len(products), "added": added, "updated": updated,
+               "duration_s": round(dur, 1), "per_sec": round(len(products) / dur, 2), "per": per,
+               "error": job.error}
+        with _admin_lock:
+            ad = load_admin()
+            ad["searches"] = ([rec] + ad.get("searches", []))[:MAX_SEARCHES]
+            save_admin(ad)
+    return done
+
+
+# ─────────── admin.json: налаштування щоденного оновлення + історія оновлень ───────────
+ADMIN_FILE = HERE / "admin.json"
+_admin_lock = threading.Lock()
+MAX_RUNS = 200
+
+
+def load_admin():
+    try:
+        with open(ADMIN_FILE, encoding="utf-8") as f:
+            d = json.load(f)
+    except Exception:
+        d = {}
+    d.setdefault("auto_settings", None)
+    d.setdefault("runs", [])
+    d.setdefault("searches", [])
+    site = d.setdefault("site", {})
+    site.setdefault("marquee_speed", 25)          # швидкість «біжучого» рядка категорій на сайті, px/с
+    return d
+
+
+def save_admin(d):
+    tmp = ADMIN_FILE.with_suffix(".tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, ADMIN_FILE)
+
+
+def clean_settings(st):
+    """{"stores": [ключі магазинів], "limits": {ключ: N або None}, "total": N або None}. None — без обмежень."""
+    st = st or {}
+    ready = [s["key"] for s in STORES if s["ready"]]
+    keys = [k for k in (st.get("stores") or ready) if k in ready] or ready
+
+    def num(v):
+        try:
+            v = int(v)
+            return v if v > 0 else None
+        except (TypeError, ValueError):
+            return None
+    raw = st.get("limits") or {}
+    common = num(st.get("per_store"))            # старий формат: один ліміт на всі магазини
+    limits = {k: num(raw.get(k)) if k in raw else common for k in keys}
+    for k in keys:                                # магазини користувачів — за замовчуванням до 2000 товарів
+        if limits[k] is None and STORE.get(k, {}).get("custom"):
+            limits[k] = STORE[k].get("limit") or CUSTOM_LIMIT
+    return {"stores": keys, "limits": limits, "total": num(st.get("total"))}
+
+
+def auto_settings():
+    return clean_settings(load_admin().get("auto_settings"))
+
+
+def run_record(job, path, auto, settings, saved, n_saved):
+    now = time.time()
+    dur = max(now - job.started, 0.001)
+    stores = []
+    with job.lock:
+        per = {k: dict(v) for k, v in job.per.items()}
+    for key in settings["stores"]:
+        name = store_name(key)
+        p = per.get(name, {})
+        t0, t1 = p.get("t_start"), p.get("t_end") or now
+        sd = max((t1 - t0) if t0 else 0, 0)
+        lim = settings["limits"].get(key)
+        stores.append({
+            "key": key, "name": name, "products": p.get("products", 0), "limit": lim,
+            "limit_hit": bool(lim and p.get("products", 0) >= lim),
+            "pages": p.get("pages_done", 0), "promos": p.get("promos_done", 0),
+            "promos_total": p.get("promos_total", 0), "errors": p.get("errors", 0),
+            "status": "err" if p.get("errors") and not p.get("products") else p.get("status", "—"),
+            "duration_s": round(sd, 1),
+            "per_sec": round(p.get("products", 0) / sd, 2) if sd > 0 else None,
+        })
+    total = job.stats["products"]
+    status = "error" if job.error else ("stopped" if job.cancel else "done")
+    return {
+        "id": job.id, "started": datetime.fromtimestamp(job.started).isoformat(timespec="seconds"),
+        "finished": datetime.fromtimestamp(now).isoformat(timespec="seconds"),
+        "auto": auto, "file": path.name, "status": status, "saved": saved, "saved_count": n_saved,
+        "products": total, "pages": job.stats["pages_done"], "duration_s": round(dur, 1),
+        "per_sec": round(total / dur, 2), "settings": settings, "stores": stores, "error": job.error,
+    }
+
+
+def start_update(target="main", auto=False, settings=None, save_default=False):
+    """Оновлення бази: вибрані магазини паралельно → tovars.json (або новий файл)."""
+    j = _update["job"]
+    if j and j in _jobs and _jobs[j].status == "running":
+        return j                             # одне оновлення за раз — повертаємо вже запущене
+    settings = clean_settings(settings)
+    if save_default:
+        with _admin_lock:
+            ad = load_admin()
+            ad["auto_settings"] = settings
+            save_admin(ad)
+    keys = settings["stores"]
+    append = target == "append"
+    path = DB_FILE if target in ("main", "append") else HERE / f"tovars_{datetime.now():%Y-%m-%d_%H-%M}.json"
+    started = time.time()
+    run_all = job_stores(keys)
+
+    def fn(job):
+        job.keep = True
+        _cache.clear()                       # беремо свіжі дані з сайтів, а не з кешу
+        job.title = f"Оновлення бази → {path.name}"
+        job.limits = {store_name(k): v for k, v in settings["limits"].items() if v}
+        job.limit_total = settings["total"]
+        if append:
+            job.append = True
+            job.resume = load_admin().get("progress") or {}
+            job.db_keys = {pkey(p) for p in read_db().get("products") or []}
+        job.logm(("⏰ Автоматичне щоденне оновлення" if auto else "🔄 Оновлення товарів")
+                 + (f" → доповнюю {path.name} (у базі вже {len(job.db_keys)} товарів, "
+                    f"продовжую з місця зупинки)" if append else f" → {path.name}"))
+        job.logm("Ліміти: " + ", ".join(f"{store_name(k)} {settings['limits'].get(k) or '∞'}" for k in keys)
+                 + f" · всього: {settings['total'] or '∞'}")
+        run_all(job)
+        job.title = f"{'Доповнення' if append else 'Оновлення'} бази → {path.name}"
+
+    def done(job):
+        saved, n = False, 0
+        if job.cancel and not job.save_partial:
+            job.logm(f"⏹ Оновлення зупинено — {path.name} НЕ змінено")
+        else:
+            products = collect_products(job)
+            if append:
+                added, updated = merge_db(products) if products else (0, 0)
+                saved, n = bool(products), added
+                job.logm(f"💾 Доповнено {path.name}: +{added} нових товарів, оновлено {updated}")
+            elif not products:
+                job.logm(f"⚠ Не знайдено жодного товару — {path.name} НЕ змінено")
+            else:
+                kept = save_db(path, products, started, settings)
+                saved, n = True, len(products)
+                if kept:
+                    job.logm(f"📌 Залишено в базі {kept} товарів, знайдених раніше пошуком")
+                _update["last_file"] = path.name
+                job.logm(f"💾 Збережено {n} товарів у {path.name}")
+                print(f"[{datetime.now():%d.%m %H:%M}] база оновлена: {n} товарів → {path.name}")
+        rec = run_record(job, path, auto, settings, saved, n)
+        rec["mode"] = "append" if append else target
+        with _admin_lock:
+            ad = load_admin()
+            if target in ("main", "append") and job.progress and (saved or job.save_partial or not job.cancel):
+                prog = ad.get("progress") or {}
+                prog.update(job.progress)            # до якої сторінки дійшли в кожному списку
+                ad["progress"] = prog
+            ad["runs"] = ([rec] + ad["runs"])[:MAX_RUNS]
+            save_admin(ad)
+
+    jid = start_job(fn, on_done=done, keep=True)
+    _update["job"] = jid
+    return jid
+
+
+def scheduler():
+    """Щодня о 00:01 запускає оновлення. Якщо ноутбук спав — оновить одразу після пробудження."""
+    while True:
+        now = datetime.now()
+        nxt = now.replace(hour=AUTO_UPDATE_AT[0], minute=AUTO_UPDATE_AT[1], second=0, microsecond=0)
+        if nxt <= now:
+            nxt += timedelta(days=1)
+        _update["next"] = nxt
+        while datetime.now() < nxt:
+            time.sleep(30)
+        print(f"[{datetime.now():%d.%m %H:%M}] ⏰ щоденне оновлення бази…")
+        start_update("main", auto=True, settings=auto_settings())   # налаштування з адмін-панелі
+
+
+@app.route("/api/admin")
+def api_admin():
+    ad = load_admin()
+    j = _update["job"]
+    job = _jobs.get(j) if j else None
+    return jsonify({
+        "auto_settings": auto_settings(), "auto_saved": ad.get("auto_settings") is not None,
+        "next_auto": _update["next"].isoformat(timespec="minutes") if _update["next"] else None,
+        "runs": ad["runs"], "searches": ad["searches"], "custom": load_custom(),
+        "site": dict(ad["site"], ai_key=("••••" + ad["site"]["ai_key"][-4:]) if ad["site"].get("ai_key") else ""), "db": db_info(),
+        "running": j if job and job.status == "running" else None,
+        "stores": [s for s in STORES if s["ready"]],
+    })
+
+
+@app.route("/api/site")
+def api_site():
+    """Налаштування сайту для покупців (з адмін-панелі). Ключ ШІ сюди не віддаємо."""
+    st = load_admin()["site"]
+    return jsonify({"marquee_speed": st.get("marquee_speed", 25), "ai": bool((st.get("ai_key") or "").strip()) and not PUBLIC,
+                    "public": PUBLIC})
+
+
+@app.route("/logos/<fn>")
+def logos_file(fn):
+    if not re.match(r"^[a-z0-9_]+\.(png|jpg|webp)$", fn) or not (LOGO_DIR / fn).is_file():
+        return "", 404
+    mt = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp"}[fn.rsplit(".", 1)[1]]
+    return Response((LOGO_DIR / fn).read_bytes(), mimetype=mt, headers={"Cache-Control": "public, max-age=604800"})
+
+
+@app.route("/api/imgproxy")
+def api_imgproxy():
+    """Лого магазину з його сайту — через наш сервер, щоб сторінка могла порахувати головний колір."""
+    u = request.args.get("u", "")
+    try:
+        for _ in range(4):                           # переадресації теж перевіряємо
+            check_public_url(u)
+            r = requests.get(u, headers=HEADERS, timeout=15, stream=True, allow_redirects=False)
+            if r.status_code in (301, 302, 303, 307, 308) and r.headers.get("Location"):
+                u = urljoin(u, r.headers["Location"])
+                continue
+            break
+        ct = r.headers.get("Content-Type", "").split(";")[0]
+        if r.status_code != 200 or not (ct.startswith("image/") or u.lower().split("?")[0].endswith((".ico", ".png", ".svg", ".jpg", ".webp"))):
+            return "", 404
+        data = r.raw.read(2_000_001, decode_content=True)
+        if len(data) > 2_000_000:
+            return "", 413
+    except Exception:
+        return "", 404
+    if ct == "image/svg+xml" or u.lower().split("?")[0].endswith(".svg"):
+        ct = "image/svg+xml"
+    return Response(data, mimetype=ct or "image/x-icon",
+                    headers={"Cache-Control": "public, max-age=86400", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'"})
+
+
+@app.route("/api/stores/custom", methods=["POST"])
+def api_custom_add():
+    try:
+        c = add_custom(request.get_json(force=True) or {})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 400
+    return jsonify({"ok": True, "store": STORE[c["key"]]})
+
+
+@app.route("/api/stores/custom/<key>", methods=["DELETE"])
+def api_custom_del(key):
+    with _custom_lock:
+        lst = load_custom()
+        save_custom([x for x in lst if x["key"] != key])
+    unregister_custom(key)
+    return jsonify({"ok": True})
+
+
+@app.route("/api/admin/site", methods=["POST"])
+def api_admin_site():
+    d = request.get_json(force=True) or {}
+    with _admin_lock:
+        ad = load_admin()
+        try:
+            if "marquee_speed" in d:
+                ad["site"]["marquee_speed"] = max(0, min(200, float(d.get("marquee_speed", 25))))
+        except (TypeError, ValueError):
+            pass
+        if "ai_key" in d:
+            ad["site"]["ai_key"] = str(d["ai_key"] or "").strip()
+        if d.get("ai_model"):
+            ad["site"]["ai_model"] = str(d["ai_model"]).strip()[:60]
+        save_admin(ad)
+    return jsonify({"ok": True, "site": ad["site"]})
+
+
+@app.route("/api/admin/settings", methods=["POST"])
+def api_admin_settings():
+    st = clean_settings(request.get_json(force=True))
+    with _admin_lock:
+        ad = load_admin()
+        ad["auto_settings"] = st
+        save_admin(ad)
+    return jsonify({"ok": True, "auto_settings": st})
+
+
+@app.route("/api/db/info")
+def api_db_info():
+    j = _update["job"]
+    job = _jobs.get(j) if j else None
+    running = bool(job and job.status == "running")
+    info = db_info()
+    info.update(next_auto=_update["next"].isoformat(timespec="minutes") if _update["next"] else None,
+                update_job=j if running else None,
+                update_products=job.stats["products"] if running else None,
+                files=sorted(p.name for p in HERE.glob("tovars*.json")))
+    return jsonify(info)
+
+
+@app.route("/api/db")
+def api_db():
+    name = request.args.get("file", DB_FILE.name)
+    path = DB_FILE if PUBLIC else HERE / Path(name).name
+    if not (path.name.startswith("tovars") and path.suffix == ".json") or not path.exists():
+        return jsonify({"updated": None, "count": 0, "products": []})
+    mt = path.stat().st_mtime
+    if "gzip" in request.headers.get("Accept-Encoding", ""):
+        hit = _db_gz.get(path.name)
+        if not hit or hit[0] != mt:
+            hit = (mt, gzip.compress(path.read_bytes(), 5))
+            _db_gz[path.name] = hit
+        r = Response(hit[1], mimetype="application/json")
+        r.headers["Content-Encoding"] = "gzip"
+    else:
+        r = Response(path.read_bytes(), mimetype="application/json")
+    r.headers["Cache-Control"] = "no-cache"
+    return r
+
+
+@app.route("/api/lan")
+def api_lan():
+    """Адреса сайту в домашній мережі — щоб відкрити з телефона (QR-код на сайті)."""
+    ip = lan_ip()
+    port = request.host.rsplit(":", 1)[1] if ":" in request.host else "80"
+    return jsonify({"url": f"http://{ip}:{port}/" if ip else None, "ip": ip, "port": port})
+
+
+def lan_ip():
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        ip = s.getsockname()[0]
+        s.close()
+        return ip
+    except Exception:
+        return None
+
+
+
+
+
+if __name__ == "__main__":
+    port = 8765
+    print("Python:", sys.executable)
+    print("Парсер HTML:", PARSER + ("" if PARSER == "lxml" else
+          f'  (повільний! встанови швидкий: "{sys.executable}" -m pip install lxml)'))
+    print("Завантаження сторінок:", " → ".join(n for n, _ in BACKENDS))
+    if not HAS_CFFI:
+        print("\n⚠ curl_cffi НЕ встановлено для цього Python — Аврора та інші захищені сайти віддаватимуть 403.")
+        print("  Виконай у терміналі (саме цю команду, з цим шляхом до Python):")
+        print("  " + INSTALL_CMD + "\n")
+    if not HAS_PW:
+        print("\nℹ Playwright не встановлено — у Копійочки завантажиться лише перша порція товарів.")
+        print("  Щоб програма сама натискала «Завантажити ще», виконай:")
+        print(f'  "{sys.executable}" -m pip install playwright')
+        print(f'  "{sys.executable}" -m playwright install chromium\n')
+    if not DB_FILE.exists():
+        save_db(DB_FILE, [], time.time())
+    if not ADMIN_FILE.exists():
+        save_admin(load_admin())
+    info = db_info()
+    print(f"База {DB_FILE.name}: {info.get('count') or 0} товарів, оновлено: {info.get('updated') or 'ще ніколи'}")
+    threading.Thread(target=scheduler, daemon=True).start()
+    print("Автооновлення бази: щодня о %02d:%02d (поки ця програма запущена)" % AUTO_UPDATE_AT)
+    threading.Timer(1.0, lambda: webbrowser.open(f"http://127.0.0.1:{port}")).start()
+    print(f"\nСайт:  http://127.0.0.1:{port}")
+    print(f"Парсер і адмін-панель:  http://127.0.0.1:{port}/parser")
+    ip = lan_ip()
+    if ip:
+        print(f"З телефона/іншого комп'ютера в тій самій Wi-Fi:  http://{ip}:{port}")
+    print("Щоб зупинити — закрий це вікно або Ctrl+C\n")
+    app.run(host="0.0.0.0", port=port, debug=False, threaded=True)

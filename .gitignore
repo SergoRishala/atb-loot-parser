@@ -1,35 +1,12 @@
-# Безпека та персональні токени
+# Особисті налаштування (ключ ШІ, історія пошуку) — НЕ публікувати
+admin.json
 .env
-.silpo_mcp_tokens.json
-.silpo_mcp_client.json
-database.json
-
-# Кеш Python
+# Робочі файли парсера
+/tovars.json
+/tovars_*.json
+debug_*.html
+*.tmp
+# Python / Mac
 __pycache__/
 *.py[cod]
-*$py.class
-
-# Архіви та пакети
-*.tgz
-package/
-.metadata.json
-*.metadata.json
-
-# Тимчасові та службові файли Mac
 .DS_Store
-Thumbs.db
-
-# Чорнові тестові та діагностичні скрипти
-test_*.py
-!test_api.py
-find_*.py
-inspect_*.py
-debug_search.py
-check_prices.py
-verify_all_branches.py
-user_atb_code.txt
-
-# IDE
-.idea/
-.vscode/
-

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="uk"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Акції магазинів</title>
+<link rel="stylesheet" href="style.css"></head><body>
+<header id="hdr">
+ <b onclick="goHome()">🛒 Акції</b>
+ <div class="sgroup"><label><b>Пошук 1</b> · серед завантажених товарів</label>
+  <div class="srow"><input id="q" placeholder="Назва товару…" oninput="renderSoon()"></div></div>
+ <form onsubmit="siteSearch(event)"><label><b>Пошук 2</b> · на сайтах магазинів</label>
+  <div class="srow"><input id="sq" placeholder="Напр. туалетний папір…"><select id="sqs"></select><button>Шукати</button></div></form>
+ <form onsubmit="openUrl(event)"><label><b>Пошук 3</b> · за посиланням (підвантажує товари)</label>
+  <div class="srow"><input id="uq" placeholder="https://eva.ua/ua/search/?q=…"><button>Завантажити</button></div></form>
+ <form onsubmit="openCategory(event)"><label>Категорія АТБ</label>
+  <div class="srow"><input id="cq" list="catlist" placeholder="Соки…"><button>Відкрити</button></div></form>
+ <datalist id="catlist"></datalist>
+ <div class="sp"></div>
+ <div class="dbbox"><div id="dbBadge" class="dbbadge" onclick="openDb()">🗂 База…</div>
+  <button onclick="openUpdateDialog()" title="Зібрати заново товари з усіх магазинів">🔄 Оновити всі товари</button></div>
+ <button id="cartBtn" class="cartbtn" onclick="openCart()" title="Кошик">🛒 Кошик <span id="cartN" class="cnt"></span></button>
+ <button class="gray" onclick="openAdmin()" title="Статистика оновлень і налаштування">⚙️ Адмін</button>
+ <a href="/" class="gray" style="display:inline-flex;align-items:center;padding:9px 14px;border-radius:10px;background:#555;color:#fff;text-decoration:none;font-weight:600" title="Сайт для покупців">🛍 Сайт</a>
+ <button class="gray" onclick="pickImport()" title="Відкрити товари з JSON-файлу">📂 Імпорт</button>
+ <input type="file" id="importFile" accept=".json,application/json" class="hidden" onchange="importJson(this.files[0])">
+ <button class="gray" onclick="refresh()" title="Скинути кеш і завантажити заново">⟳</button>
+</header>
+<main>
+ <section id="home"><div class="groups" id="groups"></div><div class="stores" id="stores"></div><div id="promos"></div></section>
+ <section id="admin" class="hidden"></section>
+ <section id="view" class="hidden"><div class="layout">
+  <div>
+   <div class="bar">
+    <button class="gray" onclick="goHome()">← Головна</button>
+    <h2 id="ptitle"></h2><span class="info" id="pinfo"></span>
+    <div class="sp"></div><button id="reparse" class="hidden" onclick="reparse()" title="Зараз показано товари з бази. Натисни, щоб спарсити свіжі з сайту (і оновити базу)">🔄 Завантажити з сайту</button>
+   </div>
+   <div class="bar tools">
+    <div class="seg" id="modeSeg"><button data-m="table" onclick="setMode('table')">📋 Таблиця</button><button data-m="cards" onclick="setMode('cards')">🔲 Картки</button><button data-m="photos" onclick="setMode('photos')">🖼 Великі фото</button></div>
+    <select id="sortSel" onchange="setSort()" title="Сортування">
+     <option value="">↕ Сортування: як на сайті</option>
+     <option value="price_asc">💰 Ціна: від дешевих</option><option value="price_desc">💰 Ціна: від дорогих</option>
+     <option value="disc_desc">🔥 Найбільша знижка %</option><option value="disc_asc">Найменша знижка %</option>
+     <option value="save_desc">💸 Найбільша економія, грн</option>
+     <option value="unit_asc">⚖️ Ціна за одиницю: від дешевих</option><option value="unit_desc">⚖️ Ціна за одиницю: від дорогих</option>
+     <option value="old_desc">Стара ціна: від дорогих</option>
+     <option value="name_asc">🔤 Назва А→Я</option><option value="name_desc">🔤 Назва Я→А</option>
+     <option value="store_asc">🏪 За магазином</option><option value="promo_asc">🏷 За акцією</option>
+    </select>
+    <button class="gray" id="fBtn" onclick="toggleFilters()">🎛 Фільтри <span id="fCnt" class="cnt"></span></button>
+    <div class="sp"></div>
+    <button onclick="csv()">⬇ CSV</button>
+    <button onclick="exportJson()" title="Зберегти всі завантажені товари у файл">⬇ Експорт JSON</button>
+   </div>
+   <div id="fpanel" class="fpanel hidden"></div>
+   <div id="out"></div>
+  </div>
+  <aside class="side">
+   <h3>Завантаження</h3>
+   <div id="stage" class="stage">—</div>
+   <div id="stopBox" class="stopbox hidden"></div>
+   <div id="live" class="live"></div>
+   <div class="stat" id="stPromos"><span>Акції</span><b id="vPromos">—</b><div class="pbar"><i id="bPromos"></i></div></div>
+   <div class="stat"><span>Сторінки</span><b id="vPages">—</b><div class="pbar"><i id="bPages"></i></div></div>
+   <div class="stat"><span>Товари</span><b id="vProducts">—</b><div class="pbar"><i id="bProducts"></i></div><small id="vUnique"></small></div>
+   <h3 id="perHead" class="hidden">По магазинах</h3>
+   <div id="per"></div>
+   <h3>Лог</h3>
+   <div id="log" class="log"></div>
+  </aside>
+ </div></section>
+</main>
+<div id="modal" class="modal hidden" onclick="if(event.target===this)closeModal()"></div>
+<script src="app.js"></script></body></html>
