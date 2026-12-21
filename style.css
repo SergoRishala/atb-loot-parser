@@ -247,3 +247,4 @@ td.cc{padding:4px!important}td.cc .qty{gap:3px}td.cc .qty button{padding:2px 7px
 .srow{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.srow input[type=range]{width:260px}
 .btnlink{display:inline-block;padding:8px 14px;border-radius:10px;background:#eef0f3;color:#111;text-decoration:none;font-weight:600}
 label.sw{display:flex;align-items:center;gap:8px;cursor:pointer}label.sw input{width:20px;height:20px}
+.stest{margin-top:10px;display:flex;flex-direction:column;gap:6px}.stest .ok{color:#0a7a32}.stest .bad{color:#c0262d}.stest small{color:#888}

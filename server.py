@@ -3138,6 +3138,56 @@ def api_admin_supabase():
         return jsonify({"ok": True, "msg": "Збережено, але перевірка не пройшла: " + str(e)[:200]})
 
 
+@app.route("/api/admin/supabase/test")
+def api_admin_supabase_test():
+    """Перевірка зв'язку з Supabase: читання (публічним ключем) і запис (секретним)."""
+    c = supa_cfg()
+    checks = []
+
+    def step(name, fn):
+        t = time.time()
+        try:
+            msg = fn()
+            checks.append({"name": name, "ok": True, "ms": int((time.time() - t) * 1000), "msg": msg})
+        except Exception as e:
+            checks.append({"name": name, "ok": False, "ms": int((time.time() - t) * 1000), "msg": str(e)[:200]})
+
+    def read_public():
+        if not c["anon"]:
+            raise RuntimeError("немає публічного ключа")
+        r = requests.get(c["url"] + "/rest/v1/products?select=key", timeout=20,
+                         headers={"apikey": c["anon"], "Prefer": "count=exact", "Range": "0-0"})
+        if r.status_code >= 300:
+            raise RuntimeError(f"Supabase {r.status_code}: {r.text[:120]}")
+        return f"товарів у базі: {int(r.headers.get('Content-Range', '*/0').split('/')[-1] or 0):,}".replace(",", " ")
+
+    def write_secret():
+        if not c["key"]:
+            raise RuntimeError("немає секретного ключа (SUPABASE_SERVICE_KEY) — запис не працюватиме")
+        stamp = datetime.now().isoformat(timespec="seconds")
+        src = "Vercel" if PUBLIC else "Mac"
+        supa_req("POST", "meta?on_conflict=k", data=json.dumps([{"k": "ping", "v": {"t": stamp, "from": src}}]).encode(),
+                 headers={"Prefer": "resolution=merge-duplicates,return=minimal"})
+        back = supa_req("GET", "meta?k=eq.ping&select=v").json()
+        if not back or back[0]["v"].get("t") != stamp:
+            raise RuntimeError("записали, але прочитати назад не вдалося")
+        return f"записано й прочитано назад ({src}, {stamp[11:]})"
+
+    def read_meta():
+        head = supa_req("GET", "meta?k=eq.db&select=v").json()
+        v = (head or [{}])[0].get("v") or {}
+        return f"остання повна база: {v.get('updated') or '—'}, {v.get('count') or 0} товарів"
+
+    if not c["url"]:
+        checks.append({"name": "Налаштування", "ok": False, "ms": 0, "msg": "адреса Supabase не задана"})
+    else:
+        step("Читання (як відвідувач сайту)", read_public)
+        step("Відомості про базу", read_meta)
+        step("Запис (як парсер)", write_secret)
+    return jsonify({"ok": all(x["ok"] for x in checks), "checks": checks, "url": c["url"],
+                    "dashboard": "https://supabase.com/dashboard/project/" + c["url"].split("//")[-1].split(".")[0] + "/editor" if c["url"] else None})
+
+
 @app.route("/api/admin/supabase/push", methods=["POST"])
 def api_admin_supabase_push():
     try:
