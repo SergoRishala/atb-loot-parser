@@ -2299,6 +2299,58 @@ for _c in load_custom():                          # магазини, додан
 _pstats = {}                 # url акції -> {"pages", "products", "approx", "more"}
 
 
+
+# ─────────── журнал подій: усе важливе й усі помилки (з трасуванням) — у пам'яті й у Supabase ───────────
+import traceback
+from collections import deque
+INSTANCE = uuid.uuid4().hex[:6]               # який саме екземпляр сервера (на Vercel їх буває кілька)
+SRC = ("Vercel " + (os.environ.get("VERCEL_REGION") or "")).strip() if PUBLIC else "Mac"
+LOG_RING = deque(maxlen=3000)
+_log_q = deque(maxlen=5000)
+_log_flusher = [None]
+
+
+def log_event(level, msg, job=None, ctx=None, tb=None):
+    """level: info | warn | error. Пишемо в пам'ять, у консоль і (якщо є секретний ключ) у таблицю logs у Supabase."""
+    ev = {"t": datetime.now().astimezone().isoformat(timespec="seconds"), "level": level, "src": SRC, "inst": INSTANCE,
+          "job": job, "msg": str(msg)[:2000], "ctx": ctx or None, "tb": (tb or None) and str(tb)[-6000:]}
+    LOG_RING.append(ev)
+    if level != "info":
+        print(f"[{level.upper()}] {msg}" + (f"\n{tb}" if tb else ""))
+    _log_q.append(ev)
+    if _log_flusher[0] is None or not _log_flusher[0].is_alive():
+        _log_flusher[0] = threading.Thread(target=_log_flush_loop, daemon=True)
+        _log_flusher[0].start()
+
+
+def _log_flush_loop():
+    while True:
+        time.sleep(2)
+        _log_flush()
+
+
+def _log_flush():
+    if not _log_q:
+        return
+    try:
+        if not supa_on():
+            return
+    except Exception:
+        return
+    batch = []
+    while _log_q and len(batch) < 500:
+        batch.append(_log_q.popleft())
+    try:
+        supa_req("POST", "logs", data=json.dumps(batch, ensure_ascii=False, default=str).encode(),
+                 headers={"Prefer": "return=minimal"})
+    except Exception as e:
+        print("журнал → Supabase:", str(e)[:200])
+
+
+def log_exc(msg, job=None, ctx=None):
+    log_event("error", f"{msg}: {sys.exc_info()[1]}", job=job, ctx=ctx, tb=traceback.format_exc())
+
+
 class Job:
     def __init__(self):
         self.status = "running"
@@ -2342,8 +2394,10 @@ class Job:
         with self.lock:
             self.ps(name)["current"] = text or ""
 
-    def logm(self, msg):
+    def logm(self, msg, ctx=None):
         self.log.append({"t": time.strftime("%H:%M:%S"), "m": msg})
+        log_event("warn" if msg.startswith("⚠") else "info", msg, job=getattr(self, "id", None),
+                  ctx=dict(ctx or {}, title=self.title) if (ctx or self.title) else None)
         if msg.startswith("⚠"):                       # рахуємо помилки по магазинах для адмін-панелі
             with self.lock:
                 for n, p in self.per.items():
@@ -2757,14 +2811,16 @@ def start_job(fn, on_done=None, keep=False):
             fn(job)
             final = "cancelled" if job.cancel else "done"
         except Exception as e:
-            job.error = str(e)
+            job.error = f"{type(e).__name__}: {e}"
             final = "error"
-            job.logm(f"⚠ Помилка: {e}")
+            job.log.append({"t": time.strftime("%H:%M:%S"), "m": f"⚠ Помилка: {job.error}"})
+            log_exc("Задача впала", job=jid, ctx={"title": job.title})
         if job.on_done:
             try:
                 job.on_done(job)
             except Exception as e:
-                job.logm(f"⚠ Помилка під час збереження: {e}")
+                job.log.append({"t": time.strftime("%H:%M:%S"), "m": f"⚠ Помилка під час збереження: {type(e).__name__}: {e}"})
+                log_exc("Помилка під час збереження", job=jid, ctx={"title": job.title})
         if final != "error":
             job.logm("Зупинено" if job.cancel else "Готово ✓")
         job.status = final                   # статус міняємо в самому кінці — після збереження в базу
@@ -2773,6 +2829,9 @@ def start_job(fn, on_done=None, keep=False):
                 p["current"] = ""
                 if p["status"] == "run":
                     p["status"] = "done"
+        log_event("error" if final == "error" else "info", f"Задача завершилась: {final}", job=jid,
+                  ctx={"title": job.title, "secs": int(time.time() - job.started), "products": job.stats.get("products")})
+    log_event("info", "Задача запущена", job=jid, ctx={"fn": getattr(fn, "__name__", "")})
     threading.Thread(target=run, daemon=True).start()
     return jid
 
@@ -3188,6 +3247,116 @@ def api_admin_supabase_test():
                     "dashboard": "https://supabase.com/dashboard/project/" + c["url"].split("//")[-1].split(".")[0] + "/editor" if c["url"] else None})
 
 
+@app.errorhandler(Exception)
+def _on_error(e):
+    from werkzeug.exceptions import HTTPException
+    if isinstance(e, HTTPException):
+        if e.code >= 500:
+            log_event("error", f"HTTP {e.code} {request.method} {request.path}", ctx={"desc": e.description})
+        return e
+    log_event("error", f"Збій на сервері: {type(e).__name__}: {e}", ctx={"path": request.path, "method": request.method,
+              "args": dict(request.args)}, tb=traceback.format_exc())
+    if request.path.startswith("/api/"):
+        return jsonify({"error": f"Збій на сервері: {type(e).__name__}: {str(e)[:300]} (деталі — в адмінці, «Журнал»)"}), 500
+    return Response("Збій на сервері — деталі в адмінці, у розділі «Журнал»", status=500)
+
+
+@app.route("/api/admin/logs")
+def api_admin_logs():
+    """Журнал: з Supabase (усі екземпляри сервера + Mac), а якщо нема ключа — з пам'яті цього екземпляра."""
+    level = request.args.get("level", "")
+    q = (request.args.get("q") or "").strip()
+    job = re.sub(r"[^a-f0-9]", "", request.args.get("job", ""))
+    limit = max(10, min(1000, int(request.args.get("limit", 300) or 300)))
+    _log_flush()
+    if supa_on():
+        try:
+            f = ["select=t,level,src,inst,job,msg,ctx,tb", "order=t.desc", f"limit={limit}"]
+            if level == "error":
+                f.append("level=eq.error")
+            elif level == "warn":
+                f.append("level=in.(warn,error)")
+            if job:
+                f.append(f"job=eq.{job}")
+            if q:
+                f.append("msg=ilike." + requests.utils.quote(f"*{q.replace('*', '')}*"))
+            rows = supa_req("GET", "logs?" + "&".join(f)).json()
+            return jsonify({"items": rows, "from": "Supabase", "inst": INSTANCE, "src": SRC})
+        except Exception as e:
+            log_event("warn", f"Журнал із Supabase не прочитався: {e}")
+    rows = list(LOG_RING)[::-1]
+    if level == "error":
+        rows = [r for r in rows if r["level"] == "error"]
+    elif level == "warn":
+        rows = [r for r in rows if r["level"] in ("warn", "error")]
+    if job:
+        rows = [r for r in rows if r.get("job") == job]
+    if q:
+        rows = [r for r in rows if q.lower() in r["msg"].lower()]
+    return jsonify({"items": rows[:limit], "from": "пам'ять цього екземпляра", "inst": INSTANCE, "src": SRC})
+
+
+@app.route("/api/admin/logs/clear", methods=["POST"])
+def api_admin_logs_clear():
+    LOG_RING.clear()
+    if supa_on():
+        try:
+            supa_req("DELETE", "logs?id=gt.0", headers={"Prefer": "return=minimal"})
+        except Exception as e:
+            return jsonify({"error": str(e)[:200]}), 502
+    return jsonify({"ok": True})
+
+
+@app.route("/api/admin/db/clear", methods=["POST"])
+def api_admin_db_clear():
+    """Очистити базу: усю, один магазин або «сміття» (без ціни). Перед цим — резервна копія файлом."""
+    d = request.get_json(force=True) or {}
+    if d.get("confirm") != "ОЧИСТИТИ":
+        return jsonify({"error": "Потрібне підтвердження: напиши ОЧИСТИТИ"}), 400
+    scope, store = d.get("scope") or "all", (d.get("store") or "").strip()
+    with _db_lock:
+        data = read_db()
+        items = data.get("products") or []
+        if scope == "store":
+            if not store:
+                return jsonify({"error": "Не вибрано магазин"}), 400
+            keep = [p for p in items if p.get("store") != store]
+        elif scope == "junk":
+            keep = [p for p in items if (_num(p.get("new_price")) or 0) > 0 and (p.get("name") or "").strip()]
+        else:
+            keep = []
+        removed = len(items) - len(keep)
+        backup = DATA / f"tovars_backup_{datetime.now():%Y-%m-%d_%H-%M-%S}_{uuid.uuid4().hex[:4]}.json"
+        try:
+            if DB_FILE.exists():
+                shutil.copyfile(DB_FILE, backup)
+        except Exception:
+            backup = None
+        data["merged"] = datetime.now().isoformat(timespec="seconds")
+        write_db(DB_FILE, data, keep, sync=False)
+    msg = f"Видалено {removed} товарів, лишилось {len(keep)}"
+    if backup:
+        msg += f". Резервна копія: {backup.name}" + (" (на Vercel вона тимчасова)" if PUBLIC else "")
+    if supa_on():
+        try:
+            if keep:
+                supa_push(log=lambda m: None)
+            else:
+                supa_req("DELETE", "products?key=not.is.null", headers={"Prefer": "return=minimal"})
+                head = {k: v for k, v in read_db().items() if k != "products"}
+                supa_req("POST", "meta?on_conflict=k", data=json.dumps([{"k": "db", "v": head}], ensure_ascii=False).encode(),
+                         headers={"Prefer": "resolution=merge-duplicates,return=minimal"})
+                _supa_state["info"] = None
+            msg += " — і в Supabase теж"
+        except Exception as e:
+            log_exc("Очищення бази в Supabase")
+            msg += f" ⚠ але в Supabase не вдалося: {str(e)[:150]}"
+    elif supa_read_on():
+        msg += " ⚠ у Supabase зміни не потрапили — немає секретного ключа"
+    log_event("warn", f"Очищення бази ({scope}{' ' + store if store else ''}): {msg}")
+    return jsonify({"ok": True, "msg": msg, "removed": removed, "left": len(keep)})
+
+
 @app.route("/api/admin/supabase/push", methods=["POST"])
 def api_admin_supabase_push():
     try:
@@ -3401,12 +3570,34 @@ def api_job():
 def api_job_status(jid):
     job = _jobs.get(jid)
     if not job:
-        return jsonify({"error": "Задачу не знайдено"}), 404
+        return jsonify({"error": job_lost_msg(jid), "lost": True}), 404
     e = int(request.args.get("e", 0))
     l = int(request.args.get("l", 0))
     with job.lock:
         return jsonify(dict(job.snapshot(), status=job.status, error=job.error, title=job.title,
                             events=job.events[e:], log=job.log[l:], result=getattr(job, "result", None)))
+
+
+def job_lost_msg(jid):
+    """Чому задачі нема: на Vercel кожен запит може потрапити на інший екземпляр сервера, а заморожений
+    екземпляр фонову задачу не продовжує. Підказку беремо з журналу в Supabase."""
+    base = f"Задачу {jid} не знайдено на цьому екземплярі сервера ({SRC}, {INSTANCE})."
+    last = None
+    try:
+        if supa_on():
+            rows = supa_req("GET", f"logs?job=eq.{re.sub(r'[^a-f0-9]', '', jid)}&select=t,msg,inst,level&order=t.desc&limit=1").json()
+            last = rows[0] if rows else None
+    except Exception:
+        pass
+    if last:
+        base += f" Вона працювала на екземплярі {last['inst']}; останній запис о {last['t'][11:19]}: «{last['msg'][:120]}»."
+    if PUBLIC:
+        base += (" Vercel не тримає довгі фонові задачі: коли сторінка перестає опитувати сервер, екземпляр засинає"
+                 " або перезапускається, і задача зникає. Довгі оновлення запускай на Mac — база звідти сама піде в Supabase.")
+    else:
+        base += " Схоже, сервер перезапускали — задача була в пам'яті і зникла."
+    log_event("warn", "Задачу не знайдено", job=jid)
+    return base
 
 
 @app.route("/api/job/<jid>/cancel", methods=["POST"])
@@ -3422,7 +3613,7 @@ def api_job_stop(jid):
     """Кнопка «Зупинити»: зупиняє будь-яку задачу, включно з оновленням бази."""
     job = _jobs.get(jid)
     if not job:
-        return jsonify({"error": "Задачу не знайдено"}), 404
+        return jsonify({"error": job_lost_msg(jid)}), 404
     if job.status == "running" and not job.cancel:
         job.save_partial = bool((request.get_json(silent=True) or {}).get("save"))
         job.cancel = True
@@ -3811,8 +4002,8 @@ def supa_push_bg():
 def _safe(fn):
     try:
         fn()
-    except Exception as e:
-        print("Supabase:", str(e)[:300])
+    except Exception:
+        log_exc("Перенесення бази в Supabase")
 
 
 def supa_pull():
@@ -3845,8 +4036,8 @@ def supa_ensure():
             return
         try:
             supa_pull()
-        except Exception as e:
-            print("Supabase pull:", str(e)[:200])
+        except Exception:
+            log_exc("Завантаження бази з Supabase")
         _supa_state["pulled"] = True
 
 

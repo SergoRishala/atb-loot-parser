@@ -19,3 +19,9 @@ create or replace function public.showcase(n int default 30) returns setof publi
 language sql stable set search_path = '' as $$
   select (x.p).* from (select p, row_number() over (partition by p.store order by p.discount desc, p.pop) as rn
   from public.products p) x where x.rn <= n $$;
+create table if not exists public.logs (id bigint generated always as identity primary key, t timestamptz not null default now(),
+  level text not null default 'info', src text, inst text, job text, msg text not null, ctx jsonb, tb text);
+create index if not exists logs_t on public.logs (t desc);
+create index if not exists logs_job on public.logs (job, t desc);
+create index if not exists logs_level on public.logs (level, t desc);
+alter table public.logs enable row level security;   -- без політик: лише сервер секретним ключем

@@ -248,3 +248,7 @@ td.cc{padding:4px!important}td.cc .qty{gap:3px}td.cc .qty button{padding:2px 7px
 .btnlink{display:inline-block;padding:8px 14px;border-radius:10px;background:#eef0f3;color:#111;text-decoration:none;font-weight:600}
 label.sw{display:flex;align-items:center;gap:8px;cursor:pointer}label.sw input{width:20px;height:20px}
 .stest{margin-top:10px;display:flex;flex-direction:column;gap:6px}.stest .ok{color:#0a7a32}.stest .bad{color:#c0262d}.stest small{color:#888}
+.logbox{margin-top:10px;max-height:520px;overflow:auto}
+.logt td{vertical-align:top;font-size:13px}.logt pre{white-space:pre-wrap;font-size:12px;background:#f4f5f7;padding:8px;border-radius:8px;max-height:300px;overflow:auto}
+.logt tr.lv-error td{background:#fff1f1}.logt tr.lv-warn td{background:#fff9ec}
+.apanel.danger{border:1px solid #f3c4c4}button.red{background:#d92b2b;color:#fff}

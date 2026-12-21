@@ -329,6 +329,19 @@ function renderAdmin(){
      <td>${c.selectors?"🤖 селектори ШІ":"🔎 автоаналіз"}${c.js?" · браузер":""}${c.param?` · ?${esc(c.param)}=`:""}</td><td>${fmtDate(c.added)}</td>
      <td><button class="gray sm" onclick="delCustom('${esc(c.key)}','${esc(c.name)}')">🗑</button></td></tr>`).join("")}</tbody></table>`:'<div class="info">Ще немає. Додаються на сайті кнопкою «＋ Додати» в кінці рядка магазинів.</div>'}
   </div>
+  <div class="apanel"><h3>📜 Журнал подій і помилок</h3>
+   <div class="srow"><select id="lgLevel" onchange="loadLogs()"><option value="">Усе</option><option value="warn">Попередження й помилки</option><option value="error">Лише помилки</option></select>
+    <input id="lgQ" placeholder="Пошук у журналі…" style="width:200px" onkeydown="if(event.key==='Enter')loadLogs()">
+    <input id="lgJob" placeholder="ID задачі" style="width:110px" onkeydown="if(event.key==='Enter')loadLogs()">
+    <button onclick="loadLogs()">⟳ Показати</button><label class="sw"><input type="checkbox" id="lgAuto" onchange="logAuto()"> оновлювати кожні 5 с</label>
+    <button class="gray" onclick="clearLogs()">🧹 Очистити журнал</button><span class="info" id="lgInfo"></span></div>
+   <div id="logBox" class="logbox"><div class="info">Натисни «Показати».</div></div></div>
+  <div class="apanel danger"><h3>🗑 Очищення бази</h3>
+   <div class="srow"><select id="clScope" onchange="$('clStore').classList.toggle('hidden',this.value!=='store')">
+     <option value="junk">Тільки сміття (товари без ціни або назви)</option><option value="store">Один магазин</option><option value="all">Уся база повністю</option></select>
+    <select id="clStore" class="hidden">${(a.stores||[]).map(s=>`<option>${esc(s.name)}</option>`).join("")}</select>
+    <button class="red" onclick="clearDb()">🗑 Очистити</button><span class="info" id="clMsg"></span></div>
+   <div class="info" style="margin-top:6px">Перед очищенням робиться резервна копія файлом (tovars_backup_…json у папці проєкту). Зміни одразу йдуть і в Supabase, якщо є секретний ключ.</div></div>
   <div class="apanel"><h3>☁️ База в Supabase</h3>
    <div class="srow"><span class="info">${(a.supa||{}).url?`Проєкт: <b>${esc(a.supa.url)}</b> · читання ${a.supa.anon?"✅":"⚠ немає публічного ключа"} · запис ${a.supa.key?"✅":"⚠ немає секретного ключа"}${a.supa.last?" · останнє перенесення "+fmtDate(a.supa.last):""}`:"⚠ Supabase не налаштовано"}</span></div>
    <div class="srow" style="margin-top:8px"><button onclick="supaTest()">🔌 Перевірити зв'язок</button><button onclick="supaPush()">☁️ Перенести базу в Supabase зараз</button>
@@ -349,8 +362,30 @@ function renderAdmin(){
   <div class="apanel"><h3>Історія пошуку товарів <small class="info">(усе знайдене автоматично додається в tovars.json)</small></h3>${searchHist(a.searches||[])}</div>
   <div class="apanel"><h3>Історія оновлень <small class="info">(натисни на рядок — деталі по магазинах)</small></h3>${hist}</div>`;
  $("admin").querySelectorAll(".hrow").forEach(tr=>tr.onclick=()=>$("hdet"+tr.dataset.i).classList.toggle("hidden"));
- loadSuggestions();
+ loadSuggestions();loadLogs();
 }
+let lgT=0;
+const LGI={info:"ℹ️",warn:"⚠️",error:"❌"};
+async function loadLogs(){const box=$("logBox");if(!box)return;
+ const qs=new URLSearchParams({level:$("lgLevel").value,q:$("lgQ").value.trim(),job:$("lgJob").value.trim(),limit:300});
+ try{const d=await (await fetch("/api/admin/logs?"+qs)).json();const L=d.items||[];
+  $("lgInfo").textContent=`${L.length} записів · джерело: ${d.from} · цей сервер: ${d.src} ${d.inst}`;
+  box.innerHTML=L.length?`<table class="atable logt"><thead><tr><th>Час</th><th></th><th>Де</th><th>Задача</th><th>Подія</th></tr></thead><tbody>${L.map(r=>{
+   const det=(r.ctx&&Object.keys(r.ctx).length?JSON.stringify(r.ctx,null,1):"")+(r.tb?"\n\n"+r.tb:"");
+   return `<tr class="lv-${esc(r.level)}"><td class="mini">${esc(new Date(r.t).toLocaleString("uk-UA",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit"}))}</td>
+    <td>${LGI[r.level]||""}</td><td class="mini">${esc(r.src||"")}<br><small>${esc(r.inst||"")}</small></td>
+    <td class="mini">${r.job?`<a href="#" onclick="$('lgJob').value='${esc(r.job)}';loadLogs();return false">${esc(r.job)}</a>`:""}</td>
+    <td>${esc(r.msg)}${det?`<details><summary>подробиці</summary><pre>${esc(det)}</pre></details>`:""}</td></tr>`}).join("")}</tbody></table>`:'<div class="info">Порожньо.</div>'}
+ catch(e){box.innerHTML=`<div class="bad">Журнал не завантажився: ${esc(String(e))}</div>`}}
+function logAuto(){clearInterval(lgT);if($("lgAuto").checked)lgT=setInterval(()=>{if(!$("logBox"))return clearInterval(lgT);loadLogs()},5000)}
+async function clearLogs(){if(!confirm("Очистити весь журнал?"))return;await fetch("/api/admin/logs/clear",{method:"POST"});loadLogs()}
+async function clearDb(){const sc=$("clScope").value,st=$("clStore").value;
+ const what=sc==="all"?"УСЮ базу":sc==="store"?`усі товари магазину «${st}»`:"товари без ціни або назви";
+ const ok=prompt(`Буде видалено ${what} (і з Supabase теж). Резервна копія збережеться файлом.\n\nЩоб підтвердити, напиши: ОЧИСТИТИ`);
+ if(ok!=="ОЧИСТИТИ"){$("clMsg").textContent="Скасовано";return}
+ $("clMsg").textContent="Очищаю…";
+ try{const r=await fetch("/api/admin/db/clear",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({scope:sc,store:st,confirm:ok})});
+  const d=await r.json();$("clMsg").textContent=r.ok?"✅ "+d.msg:"⚠ "+d.error}catch(e){$("clMsg").textContent="⚠ "+e}}
 async function supaTest(){const box=$("supaTest");box.innerHTML='<div class="info">Перевіряю…</div>';
  const rows=[];
  try{const st=await (await fetch("/api/site",{cache:"no-store"})).json();const sb=st.supabase;const t=performance.now();
