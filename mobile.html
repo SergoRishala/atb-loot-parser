@@ -597,6 +597,43 @@ svg.fxbg path{fill:var(--bc)}
 .sgo{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;background:#111;color:#fff;border-radius:16px;padding:14px 16px;font-weight:700;font-size:15px;text-align:left}
 .sgo small{opacity:.6;font-weight:600;border:1px solid rgba(255,255,255,.4);border-radius:6px;padding:1px 6px;font-size:11px}
 .shint{font-size:12.5px;color:#8a8d93;margin:8px 2px 0}
+/* лого магазину на картці + вид 1/2/3 */
+.card.fc .flg{position:absolute;left:7px;top:7px;width:30px;height:30px;border-radius:50%;overflow:hidden;background:var(--c);display:flex;align-items:center;justify-content:center;box-shadow:0 3px 8px rgba(0,0,0,.18);z-index:2;pointer-events:none}
+.card.fc .flg img{width:100%;height:100%;object-fit:cover}
+.card.fc .flg svg{width:62%;height:62%}
+.card.fc .flg .lt{color:#fff;font:800 14px Inter,sans-serif;margin:0}
+.card.fc .flg.lg-custom img{object-fit:contain;padding:14%;background:#fff}
+.lhr{display:flex;align-items:center;gap:10px;flex-shrink:0}
+#listHead{align-items:center;gap:10px}
+#listTitle{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:899px){#listHead{flex-wrap:wrap;row-gap:8px}#listTitle{flex:1 1 100%}.lhr{flex:1 1 100%;justify-content:space-between}}
+.vseg{display:flex;align-items:center;background:#EFF1F3;border-radius:12px;padding:3px;gap:2px;font-size:12px;font-weight:700}
+.vseg span{color:#8a8d93;padding:0 6px 0 7px}
+.vseg button{min-width:28px;height:28px;border-radius:9px;color:#555;font-weight:800;font-size:13px}
+.vseg button.on{background:#fff;color:#111;box-shadow:0 1px 4px rgba(0,0,0,.12)}
+.listsec .grid[data-cols="1"]{grid-template-columns:1fr;padding-left:13%;padding-right:13%}
+.listsec .grid[data-cols="3"]{grid-template-columns:1fr 1fr 1fr;gap:12px 8px}
+.listsec .grid[data-cols="1"] .card.fc .fnm{font-size:15px}
+.listsec .grid[data-cols="1"] .card.fc .rr{font-size:13px}
+.listsec .grid[data-cols="1"] .card.fc .rtot{font-size:26px}
+.listsec .grid[data-cols="1"] .card.fc .fplus,.listsec .grid[data-cols="1"] .card.fc .flg{width:40px;height:40px;line-height:40px;font-size:24px}
+.listsec .grid[data-cols="3"] .card.fc{min-height:220px}
+.listsec .grid[data-cols="3"] .card.fc .rc{padding:3px 6px 16px}
+.listsec .grid[data-cols="3"] .card.fc .fph{width:90%}
+.listsec .grid[data-cols="3"] .card.fc .fnm{font-size:9px;-webkit-line-clamp:3}
+.listsec .grid[data-cols="3"] .card.fc .rr{font-size:8px;gap:3px}
+.listsec .grid[data-cols="3"] .card.fc .rr:not(:last-child){display:none}
+.listsec .grid[data-cols="3"] .card.fc .rtot{font-size:12px}
+.listsec .grid[data-cols="3"] .card.fc .fplus,.listsec .grid[data-cols="3"] .card.fc .flg{width:22px;height:22px;line-height:22px;font-size:15px;top:5px}
+.listsec .grid[data-cols="3"] .card.fc .fplus{right:5px}.listsec .grid[data-cols="3"] .card.fc .flg{left:5px}
+@media (min-width:900px){
+ .listsec .grid[data-cols="1"]{grid-template-columns:repeat(auto-fill,minmax(360px,1fr));padding-left:40px;padding-right:40px}
+ .listsec .grid[data-cols="3"]{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}
+ .listsec .grid[data-cols="1"] .card.fc{min-height:520px}
+ .listsec .grid[data-cols="3"] .card.fc{min-height:300px}
+ .listsec .grid[data-cols="3"] .card.fc .fnm{font-size:11px}.listsec .grid[data-cols="3"] .card.fc .rr{font-size:10px}.listsec .grid[data-cols="3"] .card.fc .rtot{font-size:16px}
+ .card.fc .flg{width:36px;height:36px}
+}
 .phr{display:inline-block;margin-top:8px;font-size:12.5px;font-weight:700;background:#fff4d6;color:#7a5a00;border-radius:8px;padding:3px 8px}
 .sbox{background:#f4f5f7;border-radius:16px;padding:12px 14px}
 .listsec.smode .sbox{background:rgba(255,255,255,.92)}
@@ -721,7 +758,7 @@ svg.fxbg path{fill:var(--bc)}
  <section class="listsec" id="listBand"><div class="scap" id="scap"></div><div class="bandin">
  <div class="sstat" id="sstat"></div>
  <div id="sbands"></div>
- <div class="sec" id="listHead"><h2 id="listTitle">Усі акції</h2><button class="more" onclick="openSort()" id="sortLbl">Популярні</button></div>
+ <div class="sec" id="listHead"><h2 id="listTitle">Усі акції</h2><div class="lhr"><div class="vseg" id="vseg" title="Вид: скільки карток у ряд"><span>Вид</span><button data-c="1">1</button><button data-c="2">2</button><button data-c="3">3</button></div><button class="more" onclick="openSort()" id="sortLbl">Популярні</button></div></div>
  <div class="chips" id="activeF"></div>
  <div class="count" id="count"></div>
  <div class="grid" id="grid"></div>
@@ -1152,8 +1189,7 @@ function searchStatus(){
  const raw=$("q").value.trim(),el=$("sstat");
  if(!raw||TAB==="fav"){el.innerHTML="";return}
  const P=parseQ(raw),ph=P.phrase?`<span class="phr">🎯 точна фраза «${esc(P.q)}»</span>`:"";
- if(!SEARCH){el.innerHTML=`${PUBLIC?"":`<button class="sgo" onclick="siteSearch()"><span>🔎 Шукати «${esc(P.q)}» в усіх магазинах</span><small>Enter</small></button>`}${ph}
-  <div class="shint">Порада: крапка на початку — <b>.old spice</b> — шукає товари, де ці слова стоять поруч</div>`;return}
+ if(!SEARCH){el.innerHTML=`${PUBLIC?"":`<button class="sgo" onclick="siteSearch()"><span>🔎 Шукати «${esc(P.q)}» в усіх магазинах</span><small>Enter</small></button>`}${ph}`;return}
  const S=SEARCH,sec=Math.round((Date.now()-S.t0)/1000);
  const per=S.per.map(p=>{const x=SBY[p.name]||{};return `<span class="sp${p.status==="run"?" run":""}" style="--c:${x.bc||x.c||"#888"}">${esc(x.l||p.name)} <b>${p.products}</b>${p.status==="run"?" ⏳":p.status==="err"?" ⚠":" ✓"}</span>`}).join("");
  el.innerHTML=`<div class="sbox"><div class="stop">${S.status==="running"?`<i class="spin"></i> Шукаю на сайтах магазинів…`:S.status==="error"?`⚠ ${esc(S.err||"Помилка пошуку")}`:`✓ Знайдено ${S.rows.length} товарів за ${sec} с · додано в базу`}
@@ -1208,12 +1244,13 @@ const WAVES=["M0 46V22C70 0 130 0 200 14s140 30 200 4V46Z","M0 46V8C60 30 130 34
 const WLINE=["M0 22C70 0 130 0 200 14s140 30 200 4","M0 8C60 30 130 34 210 18S340 0 400 20"];
 // картка-чек: фото, назва, рядки «ОБСЯГ / ЗА 100 г / БУЛО», пунктир, знижка і ціна зеленим
 const rp=v=>{if(v==null)return "—";const r=Math.round(v*100)/100;return (Number.isInteger(r)?String(r):r.toFixed(2).replace(".",","))+" ₴"};
-function fcard(r){
+function fcard(r,lg){                    // lg — показати лого магазину (у загальному списку, не в стрічці)
  const c=CART[r.key],s=st(r),ul=(r.unit_label||"").replace(/^за\s*/i,"").trim();
  const row=(a,b,cls="")=>`<div class="rr"><span>${a}</span><span class="${cls}">${b}</span></div>`;
  return `<div class="card fc" data-k="${esc(r.key)}" style="--sc:${s.bc||s.c}"><div class="rc">
   <div class="fph" data-open>${r.image?`<img src="${esc(r.image)}" alt="" loading="lazy" decoding="async">`:'<span class="ni">🛍</span>'}</div>
   <button class="fplus${c?" in":""}" data-inc aria-label="У кошик">${c?c.q:"+"}</button>
+  ${lg?`<span class="flg${s.custom?(/^\/logos\//.test(s.logo||"")?" lg-own":" lg-custom"):""}" style="--c:${s.c}" title="${esc(s.l||r.store)}">${logoHtml(s)}</span>`:""}
   <div class="fnm" data-open>${esc(r.name)}</div>
   <div class="rows">${r.volume?row("ОБСЯГ",esc(r.volume)):""}${r.unit_price!=null&&ul?row("ЗА "+esc(ul),rp(r.unit_price)):""}${r.old_price?row("БУЛО",rp(r.old_price),"was"):""}</div>
   <div class="rsep"></div>
@@ -1330,10 +1367,14 @@ function renderList(keepScroll){
  if(!VIEW.length){$("grid").innerHTML=`<div class="empty" style="grid-column:1/-1"><div>${TAB==="fav"?"🤍":"🔍"}</div>${TAB==="fav"?"Тут з'являться товари, які ти позначиш сердечком":(SEARCH&&SEARCH.status==="running"?"Шукаю…":"Нічого не знайдено")}</div>`;return}
  more();if(keepScroll){while(shown<VIEW.length&&$("grid").offsetHeight<y)more();scrollTo(0,y)}
 }
-function more(){if(shown>=VIEW.length)return;$("grid").insertAdjacentHTML("beforeend",VIEW.slice(shown,shown+PAGE).map(fcard).join(""));shown+=PAGE}
+let COLS=LS.get("cols",2);
+function setCols(n){COLS=n;LS.set("cols",n);$("grid").dataset.cols=n;$("vseg").querySelectorAll("button").forEach(b=>b.classList.toggle("on",+b.dataset.c===n))}
+$("vseg").onclick=e=>{const b=e.target.closest("[data-c]");if(b)setCols(+b.dataset.c)};
+setCols(COLS);
+function more(){if(shown>=VIEW.length)return;$("grid").insertAdjacentHTML("beforeend",VIEW.slice(shown,shown+PAGE).map(r=>fcard(r,1)).join(""));shown+=PAGE}
 new IntersectionObserver(e=>{if(e[0].isIntersecting)more()},{rootMargin:"800px"}).observe($("more"));
 function refreshCard(k){document.querySelectorAll(`.card[data-k="${CSS.escape(k)}"]`).forEach(el=>{const r=findRow(k);if(!r)return;
- if(el.classList.contains("fc"))el.outerHTML=fcard(r);else if(el.classList.contains("bc"))el.outerHTML=bcard(r,st(r));else el.outerHTML=card(r)})}
+ if(el.classList.contains("fc"))el.outerHTML=fcard(r,!!el.closest("#grid"));else if(el.classList.contains("bc"))el.outerHTML=bcard(r,st(r));else el.outerHTML=card(r)})}
 function renderAll(){$("bands").classList.toggle("hidden",!!THEME||CAT!=null);renderCats();
  
  renderStories();renderGroups();renderHot();renderList();badges()}
@@ -1425,7 +1466,7 @@ async function load(){
  skeleton();
  try{
   if(!/^https?:/.test(location.protocol))throw 0;
-  try{const st=await (await fetch("/api/site",{cache:"no-store"})).json();PUBLIC=!!st.public;document.body.classList.toggle("public",PUBLIC)}catch(e){}
+  try{const st=await (await fetch("/api/site",{cache:"no-store"})).json();PUBLIC=!!st.public&&!st.admin;document.body.classList.toggle("public",PUBLIC)}catch(e){}
   let r=PUBLIC?await fetch("/tovars.json").catch(()=>null):null;      // публічна версія: база як статичний файл (CDN)
   if(!r||!r.ok)r=await fetch("/api/db",{cache:"no-store"});if(!r.ok)throw 0;
   const d=await r.json();if(!(d.products||[]).length)throw 0;

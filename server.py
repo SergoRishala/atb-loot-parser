@@ -37,6 +37,25 @@ for _s in (sys.stdout, sys.stderr):           # консоль Windows: щоб �
 import requests
 from bs4 import BeautifulSoup
 from flask import Flask, jsonify, request, Response, redirect
+import hashlib
+import hmac
+import shutil
+
+# Публічна версія (Vercel): сайт для покупців відкритий усім, парсер і адмінка — лише після пароля.
+# Писати там можна тільки в /tmp, і ці зміни живуть, поки працює екземпляр сервера.
+_ROOT = Path(__file__).resolve().parent
+PUBLIC = bool(os.environ.get("VERCEL") or os.environ.get("PUBLIC_SITE"))
+DATA = Path(os.environ.get("DATA_DIR") or ("/tmp/akcii" if PUBLIC else _ROOT))
+if PUBLIC:
+    try:
+        DATA.mkdir(parents=True, exist_ok=True)
+        for src, dst in ((_ROOT / "public" / "tovars.json", DATA / "tovars.json"), (_ROOT / "stores.json", DATA / "stores.json")):
+            if src.exists() and not dst.exists():
+                shutil.copyfile(src, dst)
+        if (_ROOT / "logos").is_dir() and not (DATA / "logos").exists():
+            shutil.copytree(_ROOT / "logos", DATA / "logos")
+    except OSError:
+        pass
 
 try:
     import lxml  # noqa: F401  — швидкий парсер HTML (у 5–10 разів швидший за вбудований)
@@ -1560,7 +1579,7 @@ def page_rows(ad, url, parser=None):
 
 
 # ═════════════════════════ МАГАЗИНИ КОРИСТУВАЧІВ (додаються з сайту, ШІ/автоаналіз) ═════════════════════════
-CUSTOM_FILE = Path(__file__).resolve().parent / "stores.json"
+CUSTOM_FILE = DATA / "stores.json"
 _custom_lock = threading.Lock()
 _PROMO_WORDS = [("акці", 6), ("знижк", 6), ("розпродаж", 6), ("sale", 5), ("promo", 5), ("aktsi", 5), ("akci", 5),
                 ("akcii", 5), ("rozprodazh", 5), ("znyzhk", 5), ("discount", 4), ("outlet", 3), ("campaign", 4),
@@ -1635,7 +1654,7 @@ def custom_parse(soup, c):
     return parse_best(soup, c["base"], c["name"])
 
 
-LOGO_DIR = Path(__file__).resolve().parent / "logos"
+LOGO_DIR = DATA / "logos"
 CUSTOM_LIMIT = 2000                                  # скільки товарів максимум брати з магазину користувача
 
 
@@ -2270,7 +2289,7 @@ def fetch_listing(job, url, label, on_rows, key, single=False):
     if page_url is None:
         page_url = lambda p: with_page(url, p, par)
     if not rows1 and not api:
-        dbg = Path(__file__).with_name(f"debug_{key}.html")
+        dbg = DATA / f"debug_{key}.html"
         try:
             dbg.write_text(str(first), encoding="utf-8")
         except OSError:
@@ -2917,24 +2936,99 @@ def mobile_page():
 
 
 # ═════════════════════════ БАЗА ТОВАРІВ tovars.json ═════════════════════════
-DB_FILE = HERE / "tovars.json"
-# Публічна версія (Vercel): лише перегляд бази, без парсера, адмінки і запису файлів
-PUBLIC = bool(os.environ.get("VERCEL") or os.environ.get("PUBLIC_SITE"))
-if PUBLIC and (HERE / "public" / "tovars.json").exists():
-    DB_FILE = HERE / "public" / "tovars.json"
+DB_FILE = DATA / "tovars.json"
 _PUBLIC_OK = ("/", "/m", "/api/stores", "/api/db", "/api/db/info", "/api/site", "/favicon.ico")
+
+# ─────────── пароль адміністратора ───────────
+# У коді лише хеш (PBKDF2), самого пароля тут немає. Змінити пароль: змінна середовища ADMIN_PASSWORD
+# (на Vercel — Settings → Environment Variables) — тоді хеш нижче не використовується.
+_PW_HASH = "960cc28f57a62632c2141c0ac7a76f2d9f9e3aca3ef17046ea57f6642d2278af"
+_TOKEN_CHECK = "53d26b28d7b1b1fa84f76e14c5deacffc99b2afa414e21509f95b0029a6c0d73"
+_COOKIE = "akcii_admin"
+_login_tries = {}                        # ip -> [час спроб] (захист від перебору)
+
+
+def _session_token(pw):
+    env = os.environ.get("ADMIN_PASSWORD")
+    if env:
+        return hmac.new(env.encode(), b"akcii-session-v1", "sha256").hexdigest()
+    return hashlib.pbkdf2_hmac("sha256", pw.encode(), b"akcii-session-v1", 300000).hex()
+
+
+def _pw_ok(pw):
+    env = os.environ.get("ADMIN_PASSWORD")
+    if env:
+        return hmac.compare_digest(pw.encode(), env.encode())
+    return hmac.compare_digest(hashlib.pbkdf2_hmac("sha256", pw.encode(), b"akcii-admin-v1", 300000).hex(), _PW_HASH)
+
+
+def is_admin():
+    t = request.cookies.get(_COOKIE) or ""
+    if not t:
+        return False
+    env = os.environ.get("ADMIN_PASSWORD")
+    if env:
+        return hmac.compare_digest(t, _session_token(""))
+    return hmac.compare_digest(hashlib.sha256(t.encode()).hexdigest(), _TOKEN_CHECK)
+
+
+_LOGIN_HTML = """<!doctype html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Адмін-панель</title><style>
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#EFF1F3;font-family:Inter,-apple-system,system-ui,sans-serif}
+form{background:#fff;border-radius:24px;padding:28px 24px;width:min(320px,86vw);box-shadow:0 10px 40px rgba(0,0,0,.08);text-align:center}
+h1{font-size:20px;margin:6px 0 4px}p{color:#8a8d93;font-size:13px;margin:0 0 18px}
+input{width:100%;box-sizing:border-box;font-size:26px;letter-spacing:10px;text-align:center;padding:12px;border:2px solid #e3e5e8;border-radius:14px;outline:none}
+input:focus{border-color:#111}button{margin-top:14px;width:100%;padding:14px;border:0;border-radius:14px;background:#111;color:#fff;font-size:16px;font-weight:700;cursor:pointer}
+.e{color:#d62828;font-size:13px;min-height:18px;margin-top:10px}a{display:block;margin-top:14px;color:#8a8d93;font-size:13px}
+</style></head><body><form id="f"><div style="font-size:34px">🔒</div><h1>Адмін-панель</h1><p>Введи пароль</p>
+<input id="pw" type="password" inputmode="numeric" autocomplete="current-password" autofocus>
+<button>Увійти</button><div class="e" id="e"></div><a href="/">← на сайт</a></form>
+<script>f.onsubmit=async ev=>{ev.preventDefault();e.textContent="";
+const r=await fetch("/api/admin/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password:pw.value})});
+const d=await r.json().catch(()=>({}));if(r.ok)location.reload();else{e.textContent=d.error||"Невірний пароль";pw.value="";pw.focus()}}</script></body></html>"""
+
+
+@app.route("/api/admin/login", methods=["POST"])
+def admin_login():
+    ip = (request.headers.get("X-Forwarded-For") or request.remote_addr or "").split(",")[0].strip()
+    now = time.time()
+    tries = [t for t in _login_tries.get(ip, []) if now - t < 600]
+    if len(tries) >= 8:
+        return jsonify({"error": "Забагато спроб — зачекай 10 хвилин"}), 429
+    pw = str((request.get_json(silent=True) or {}).get("password") or "")[:100]
+    if not _pw_ok(pw):
+        tries.append(now)
+        _login_tries[ip] = tries
+        time.sleep(0.5)
+        return jsonify({"error": "Невірний пароль"}), 401
+    _login_tries.pop(ip, None)
+    r = jsonify({"ok": True})
+    r.set_cookie(_COOKIE, _session_token(pw), max_age=30 * 24 * 3600, httponly=True, samesite="Lax",
+                 secure=request.is_secure or request.headers.get("X-Forwarded-Proto") == "https")
+    return r
+
+
+@app.route("/admin/logout")
+def admin_logout():
+    r = redirect("/")
+    r.delete_cookie(_COOKIE)
+    return r
 
 
 @app.before_request
-def _public_guard():
+def _guard():
+    p = request.path
+    if p in ("/api/admin/login", "/admin/logout") or is_admin():
+        return None
+    if p in ("/parser", "/admin"):                    # парсер і адмінка — лише після пароля
+        return Response(_LOGIN_HTML, mimetype="text/html; charset=utf-8")
+    if p.startswith("/api/admin"):
+        return jsonify({"error": "Потрібен пароль адміністратора"}), 401
     if not PUBLIC:
         return None
-    p = request.path
     if request.method in ("GET", "HEAD") and (p in _PUBLIC_OK or p.startswith(("/logos/", "/static/"))):
         return None
-    if p in ("/parser", "/admin"):
-        return redirect("/")
-    return jsonify({"error": "Це публічна версія сайту — парсер працює лише на комп'ютері власника"}), 403
+    return jsonify({"error": "Це дія для адміністратора — увійди на /admin"}), 403
 AUTO_UPDATE_AT = (0, 1)                 # щодня о 00:01
 _db_lock = threading.Lock()
 _db_gz = {}                             # стиснута копія файлу для швидкої віддачі: (mtime, bytes)
@@ -3089,7 +3183,7 @@ def after_job(kind, query=None, keys=None, params=None):
 
 
 # ─────────── admin.json: налаштування щоденного оновлення + історія оновлень ───────────
-ADMIN_FILE = HERE / "admin.json"
+ADMIN_FILE = DATA / "admin.json"
 _admin_lock = threading.Lock()
 MAX_RUNS = 200
 
@@ -3185,7 +3279,7 @@ def start_update(target="main", auto=False, settings=None, save_default=False):
             save_admin(ad)
     keys = settings["stores"]
     append = target == "append"
-    path = DB_FILE if target in ("main", "append") else HERE / f"tovars_{datetime.now():%Y-%m-%d_%H-%M}.json"
+    path = DB_FILE if target in ("main", "append") else DATA / f"tovars_{datetime.now():%Y-%m-%d_%H-%M}.json"
     started = time.time()
     run_all = job_stores(keys)
 
@@ -3277,7 +3371,7 @@ def api_site():
     """Налаштування сайту для покупців (з адмін-панелі). Ключ ШІ сюди не віддаємо."""
     st = load_admin()["site"]
     return jsonify({"marquee_speed": st.get("marquee_speed", 25), "ai": bool((st.get("ai_key") or "").strip()) and not PUBLIC,
-                    "public": PUBLIC})
+                    "public": PUBLIC, "admin": is_admin()})
 
 
 @app.route("/logos/<fn>")
@@ -3369,14 +3463,14 @@ def api_db_info():
     info.update(next_auto=_update["next"].isoformat(timespec="minutes") if _update["next"] else None,
                 update_job=j if running else None,
                 update_products=job.stats["products"] if running else None,
-                files=sorted(p.name for p in HERE.glob("tovars*.json")))
+                files=sorted(p.name for p in DATA.glob("tovars*.json")))
     return jsonify(info)
 
 
 @app.route("/api/db")
 def api_db():
     name = request.args.get("file", DB_FILE.name)
-    path = DB_FILE if PUBLIC else HERE / Path(name).name
+    path = DATA / Path(name).name
     if not (path.name.startswith("tovars") and path.suffix == ".json") or not path.exists():
         return jsonify({"updated": None, "count": 0, "products": []})
     mt = path.stat().st_mtime
