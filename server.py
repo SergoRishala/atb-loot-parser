@@ -3905,7 +3905,7 @@ def write_db(path, meta, products, sync=True):
         supa_push_bg()                       # і одразу в Supabase (у фоні)
 
 
-def save_db(path, products, started, settings=None):
+def save_db(path, products, started, settings=None, stores=None):
     """Повне оновлення. Товари, які ти знаходив пошуком (поле q) і яких нема в новому списку, лишаються в базі."""
     now = datetime.now().isoformat(timespec="seconds")
     for p in products:
@@ -3918,6 +3918,10 @@ def save_db(path, products, started, settings=None):
             if pkey(p) in oldq:
                 p["q"] = oldq[pkey(p)]
         kept = [p for p in old.get("products") or [] if p.get("q") and pkey(p) not in keys]
+        if stores is not None:                # оновлювали не всі магазини — товари інших не чіпаємо
+            st = set(stores)
+            kk = keys | {pkey(p) for p in kept}
+            kept += [p for p in old.get("products") or [] if p.get("store") not in st and pkey(p) not in kk]
         write_db(path, {"updated": now, "duration_s": int(time.time() - started), "settings": settings,
                         "merged": old.get("merged")}, products + kept)
     return len(kept)
@@ -4030,12 +4034,16 @@ def supa_row(p, i, run):
     return r
 
 
-def supa_push(path=None, log=print):
-    """Уся база з файлу → Supabase: оновлює/додає товари, видаляє ті, яких у файлі вже нема."""
+def supa_push(path=None, log=print, stores=None, delete=True):
+    """База з файлу → Supabase: оновлює/додає товари. delete — прибрати ті, яких у файлі вже нема;
+    stores — лише ці магазини (щоб паралельні оновлення з Mac і Vercel не стирали товари одне одного)."""
     with _supa_lock:
         d = read_db(path or DB_FILE)
         items = d.get("products") or []
-        if not items:
+        if stores is not None:
+            st = set(stores)
+            items = [p for p in items if p.get("store") in st]
+        if not items and stores is None:
             raise RuntimeError("база порожня — нічого переносити")
         run = datetime.now().strftime("%Y%m%d%H%M%S")
         seen, rows = set(), []
@@ -4048,13 +4056,22 @@ def supa_push(path=None, log=print):
         for i in range(0, len(rows), 1000):
             supa_req("POST", "products?on_conflict=key", data=json.dumps(rows[i:i + 1000], ensure_ascii=False).encode(),
                      headers={"Prefer": "resolution=merge-duplicates,return=minimal"})
-        supa_req("DELETE", f"products?run=neq.{run}", headers={"Prefer": "return=minimal"})
+        if delete:
+            flt = f"run=neq.{run}"
+            if stores is not None:
+                flt += "&store=in.(" + ",".join('"' + x.replace('"', '') + '"' for x in stores) + ")"
+            supa_req("DELETE", "products?" + flt, headers={"Prefer": "return=minimal"})
         head = {k: v for k, v in d.items() if k != "products"}
-        head["count"] = len(rows)
+        try:
+            head["count"] = int(supa_req("HEAD", "products?select=key", headers={"Prefer": "count=exact", "Range": "0-0"})
+                                .headers.get("Content-Range", "*/0").split("/")[-1] or 0)
+        except Exception:
+            head["count"] = len(rows)
         supa_req("POST", "meta?on_conflict=k", data=json.dumps([{"k": "db", "v": head}], ensure_ascii=False).encode(),
                  headers={"Prefer": "resolution=merge-duplicates,return=minimal"})
         _supa_state.update(info=None, last=datetime.now().isoformat(timespec="seconds"))
-        msg = f"У Supabase {len(rows)} товарів (за {time.time() - t0:.0f} с)"
+        msg = (f"У Supabase записано {len(rows)} товарів" + (f" ({', '.join(stores)})" if stores else "")
+               + f", усього в базі {head['count']} (за {time.time() - t0:.0f} с)")
         log(msg)
         return msg
 
@@ -4140,7 +4157,7 @@ def remote_job(jid):
 
 def supa_push_bg():
     if supa_on():
-        threading.Thread(target=lambda: _safe(supa_push), daemon=True).start()
+        threading.Thread(target=lambda: _safe(lambda: supa_push(delete=False)), daemon=True).start()
 
 
 def _safe(fn):
@@ -4375,10 +4392,10 @@ def start_update(target="main", auto=False, settings=None, save_default=False, j
             elif not products:
                 job.logm(f"⚠ Не знайдено жодного товару — {dest} НЕ змінено")
             else:
-                kept = save_db(path, products, started, settings)
+                kept = save_db(path, products, started, settings, stores=[store_name(k) for k in keys])
                 saved, n = True, len(products)
                 if kept:
-                    job.logm(f"📌 Залишено в базі {kept} товарів, знайдених раніше пошуком")
+                    job.logm(f"📌 Не чіпали {kept} товарів інших магазинів і знайдених раніше пошуком")
                 _update["last_file"] = path.name
                 job.logm(f"💾 Збережено {n} товарів у {dest}")
                 print(f"[{datetime.now():%d.%m %H:%M}] база оновлена: {n} товарів → {path.name}")
@@ -4395,7 +4412,8 @@ def start_update(target="main", auto=False, settings=None, save_default=False, j
         if saved and target in ("main", "append") and supa_on():
             try:
                 job.logm("☁️ Переношу базу в Supabase…")
-                supa_push(log=lambda m: job.logm("✅ " + m + " — сайт уже показує нові товари"))
+                supa_push(log=lambda m: job.logm("✅ " + m + " — сайт уже показує нові товари"),
+                          stores=[store_name(k) for k in keys], delete=not append)
             except Exception as e:
                 job.logm(f"⚠ Supabase: {str(e)[:200]}")
         elif saved and target in ("main", "append") and PUBLIC and gh_token():   # на Vercel база тимчасова — одразу на GitHub
