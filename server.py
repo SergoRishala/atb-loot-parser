@@ -2986,6 +2986,17 @@ def gh_token():
 
 def github_publish(msg):
     """Кладе в репозиторій public/tovars.json (+ stores.json, promos.json) одним комітом через Git Data API."""
+    files = {"public/tovars.json": DB_FILE.read_bytes()}
+    for name in ("stores.json", "promos.json"):
+        if (DATA / name).exists():
+            files[name] = (DATA / name).read_bytes()
+    gh_commit(files, msg)
+    n = json.loads(DB_FILE.read_text(encoding="utf-8")).get("count")
+    return f"Викладено на GitHub ({n} товарів) — Vercel оновить сайт за 1–2 хвилини"
+
+
+def gh_commit(files, msg):
+    """Один коміт у main через Git Data API: files = {шлях у репозиторії: байти}."""
     import base64
     tok = gh_token()
     if not tok:
@@ -2998,21 +3009,100 @@ def github_publish(msg):
         if r.status_code >= 300:
             raise RuntimeError(f"GitHub {r.status_code}: {r.text[:160]}")
         return r.json()
-    files = {"public/tovars.json": DB_FILE}
-    for name in ("stores.json", "promos.json"):
-        if (DATA / name).exists():
-            files[name] = DATA / name
     head = call("GET", "/git/ref/heads/main")["object"]["sha"]
     base_tree = call("GET", f"/git/commits/{head}")["tree"]["sha"]
     tree = []
-    for path, f in files.items():
-        blob = call("POST", "/git/blobs", json={"content": base64.b64encode(f.read_bytes()).decode(), "encoding": "base64"})
+    for path, data in files.items():
+        blob = call("POST", "/git/blobs", json={"content": base64.b64encode(data).decode(), "encoding": "base64"})
         tree.append({"path": path, "mode": "100644", "type": "blob", "sha": blob["sha"]})
     t = call("POST", "/git/trees", json={"base_tree": base_tree, "tree": tree})["sha"]
     c = call("POST", "/git/commits", json={"message": f"{msg}: {datetime.now():%d.%m.%Y %H:%M}", "tree": t, "parents": [head]})["sha"]
     call("PATCH", "/git/refs/heads/main", json={"sha": c})
-    n = json.loads(DB_FILE.read_text(encoding="utf-8")).get("count")
-    return f"Викладено на GitHub ({n} товарів) — Vercel оновить сайт за 1–2 хвилини"
+
+
+# ─────────── заставка (інтро) на головній ───────────
+INTRO_FILE = _ROOT / "site.json"            # лежить у репозиторії — так налаштування переживає перезапуск Vercel
+INTRO_KEY = "akcii_intro"
+INTRO_CFG_DEFAULT = {"cs": 0.64, "rs": 0.86, "rad": 159, "ov": 1.08, "sp": 1.1, "dur": 5, "popd": 0.2, "cnt": 1.6, "cst": 0.35,
+                     "ld": 0.8, "lst": 0.065, "uid": 0.7, "ease": "cubic-bezier(.65,0,.25,1)", "ord": "3"}
+_EASES = {"cubic-bezier(.65,0,.25,1)", "cubic-bezier(.34,1.56,.64,1)", "cubic-bezier(.2,1.9,.4,.8)", "cubic-bezier(.9,0,.1,1)",
+          "cubic-bezier(0,0,.2,1)", "linear"}
+_intro_cache = [0, None]
+
+
+def clean_intro_cfg(c):
+    c = c if isinstance(c, dict) else {}
+    out = dict(INTRO_CFG_DEFAULT)
+    lim = {"cs": (0.3, 1.6), "rs": (0.4, 1.3), "rad": (60, 220), "ov": (0.6, 1.6), "sp": (-3, 3), "dur": (1, 12), "popd": (0, 0.5),
+           "cnt": (0.2, 6), "cst": (0, 3), "ld": (0.1, 3), "lst": (0, 0.4), "uid": (0, 3)}
+    for k, (a, b) in lim.items():
+        try:
+            out[k] = max(a, min(b, float(c.get(k, out[k]))))
+        except (TypeError, ValueError):
+            pass
+    if c.get("ease") in _EASES:
+        out["ease"] = c["ease"]
+    if str(c.get("ord", "")) in ("0", "1", "2", "3"):
+        out["ord"] = str(c["ord"])
+    return out
+
+
+def get_intro():
+    """Чи показувати заставку + її налаштування. Порядок: KV (якщо є) → admin.json → site.json з репозиторію."""
+    if _kv():
+        if time.time() - _intro_cache[0] < 20 and _intro_cache[1]:
+            return _intro_cache[1]
+        try:
+            v = _kv_cmd("GET", INTRO_KEY)
+            if v:
+                d = json.loads(v)
+                r = {"on": bool(d.get("on", True)), "cfg": clean_intro_cfg(d.get("cfg"))}
+                _intro_cache[:] = [time.time(), r]
+                return r
+        except Exception:
+            pass
+    site = load_admin()["site"]
+    if "intro" in site:
+        return {"on": bool(site["intro"]), "cfg": clean_intro_cfg(site.get("intro_cfg"))}
+    try:
+        d = json.loads(INTRO_FILE.read_text(encoding="utf-8"))
+        return {"on": bool(d.get("intro", True)), "cfg": clean_intro_cfg(d.get("intro_cfg"))}
+    except Exception:
+        return {"on": True, "cfg": dict(INTRO_CFG_DEFAULT)}
+
+
+@app.route("/api/admin/intro", methods=["POST"])
+def api_admin_intro():
+    d = request.get_json(force=True) or {}
+    cur = get_intro()
+    on = bool(d["on"]) if "on" in d else cur["on"]
+    cfg = clean_intro_cfg(d["cfg"]) if isinstance(d.get("cfg"), dict) else cur["cfg"]
+    with _admin_lock:
+        ad = load_admin()
+        ad["site"]["intro"], ad["site"]["intro_cfg"] = on, cfg
+        save_admin(ad)
+    body = json.dumps({"intro": on, "intro_cfg": cfg}, ensure_ascii=False, indent=1) + "\n"
+    try:
+        INTRO_FILE.write_text(body, encoding="utf-8")
+    except Exception:
+        pass                                              # на Vercel папка проєкту тільки для читання
+    saved = []
+    if _kv():
+        try:
+            _kv_cmd("SET", INTRO_KEY, json.dumps({"on": on, "cfg": cfg}))
+            _intro_cache[:] = [0, None]
+            saved.append("одразу для всіх")
+        except Exception:
+            pass
+    if gh_token():
+        try:
+            gh_commit({"site.json": body.encode()}, "Заставка " + ("увімкнена" if on else "вимкнена"))
+            saved.append("на GitHub (сайт оновиться за 1–2 хв)")
+        except Exception as e:
+            saved.append("⚠ GitHub: " + str(e)[:120])
+    if not saved:
+        saved.append("тільки на цьому сервері" + (" — щоб назавжди, додай GITHUB_TOKEN у Vercel" if PUBLIC else ""))
+    return jsonify({"ok": True, "on": on, "cfg": cfg, "msg": "Збережено " + ", ".join(saved)})
 
 
 @app.route("/api/admin/publish", methods=["POST"])
@@ -3738,7 +3828,7 @@ def api_admin():
         "runs": ad["runs"], "searches": ad["searches"], "custom": load_custom(),
         "site": dict(ad["site"], ai_key=("••••" + ad["site"]["ai_key"][-4:]) if ad["site"].get("ai_key") else "",
                      gh_token=("••••" + gh_token()[-4:]) if gh_token() else ""),
-        "gh_env": bool(os.environ.get("GITHUB_TOKEN")), "public": PUBLIC, "db": db_info(),
+        "gh_env": bool(os.environ.get("GITHUB_TOKEN")), "public": PUBLIC, "intro": get_intro(), "kv": bool(_kv()), "db": db_info(),
         "running": j if job and job.status == "running" else None,
         "stores": [s for s in STORES if s["ready"]],
     })
@@ -3748,8 +3838,9 @@ def api_admin():
 def api_site():
     """Налаштування сайту для покупців (з адмін-панелі). Ключ ШІ сюди не віддаємо."""
     st = load_admin()["site"]
+    it = get_intro()
     return jsonify({"marquee_speed": st.get("marquee_speed", 25), "ai": bool((st.get("ai_key") or "").strip()) and not PUBLIC,
-                    "public": PUBLIC, "admin": is_admin()})
+                    "public": PUBLIC, "admin": is_admin(), "intro": it["on"], "intro_cfg": it["cfg"]})
 
 
 @app.route("/logos/<fn>")

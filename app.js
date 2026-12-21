@@ -307,6 +307,12 @@ function renderAdmin(){
    <div class="sp"></div><button class="gray" onclick="loadAdmin()">⟳ Оновити дані</button><button onclick="openUpdateDialog()">🔄 Оновити всі товари</button></div>
   <div class="acards">${cards.map(([i,t,v,sub])=>`<div class="acard"><span>${i} ${t}</span><b>${v}</b><small>${sub}</small></div>`).join("")}</div>
   <div class="apanel"><h3>Останнє оновлення по магазинах ${last?`<small class="info">${fmtDate(last.started)} → ${fmtDate(last.finished)}</small>`:""}</h3>${storesTable}</div>
+  <div class="apanel"><h3>🎬 Заставка на головній</h3>
+   <div class="srow"><label class="sw"><input type="checkbox" id="introOn" ${(a.intro||{}).on!==false?"checked":""} onchange="saveIntro()"> <b id="introLbl">${(a.intro||{}).on!==false?"Увімкнена — бачать усі відвідувачі":"Вимкнена — нікому не показується"}</b></label>
+    <a class="btnlink" href="/m?intro=1" target="_blank">▶ Переглянути</a><span class="info" id="introMsg"></span></div>
+   <div class="srow" style="margin-top:10px"><label>Налаштування анімації (встав те, що скопіював кнопкою «Копіювати налаштування»):</label>
+    <input id="introCfg" style="width:420px" value='${esc(JSON.stringify((a.intro||{}).cfg||{}))}'><button onclick="saveIntro(true)">💾 Зберегти</button></div>
+   <div class="info" style="margin-top:6px">Заставка показується один раз за відкриття сайту, тап по ній — пропустити.${a.public&&!a.kv&&!a.gh_env?" ⚠ Щоб перемикач діяв назавжди, додай GITHUB_TOKEN у Vercel (або підключи Vercel KV).":""}</div></div>
   <div class="apanel"><h3>🛍 Сайт для покупців</h3>
    <div class="srow"><label>Швидкість руху категорій (рядок «Молоко · Хліб · Напої…»):</label>
     <input type="range" id="mqSpeed" min="0" max="120" step="1" value="${(a.site||{}).marquee_speed??25}" oninput="$('mqVal').textContent=this.value==0?'стоїть':this.value+' px/с'">
@@ -337,6 +343,11 @@ function renderAdmin(){
  $("admin").querySelectorAll(".hrow").forEach(tr=>tr.onclick=()=>$("hdet"+tr.dataset.i).classList.toggle("hidden"));
  loadSuggestions();
 }
+async function saveIntro(withCfg){const on=$("introOn").checked,body={on};
+ if(withCfg){try{body.cfg=JSON.parse($("introCfg").value)}catch(e){$("introMsg").textContent="⚠ Налаштування — не JSON";return}}
+ $("introLbl").textContent=on?"Увімкнена — бачать усі відвідувачі":"Вимкнена — нікому не показується";$("introMsg").textContent="Зберігаю…";
+ try{const r=await fetch("/api/admin/intro",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const d=await r.json();
+  if(!r.ok)throw d.error||r.status;$("introMsg").textContent="✅ "+d.msg;$("introCfg").value=JSON.stringify(d.cfg)}catch(e){$("introMsg").textContent="⚠ "+e}}
 async function publishDb(){$("pubMsg").textContent="Викладаю… (до хвилини)";
  try{const r=await fetch("/api/admin/publish",{method:"POST"});const d=await r.json();$("pubMsg").textContent=r.ok?"✅ "+d.msg:"⚠ "+d.error}catch(e){$("pubMsg").textContent="⚠ "+e}}
 async function saveGh(){const t=$("ghTok").value.trim();if(!t){$("ghSaved").textContent="Встав токен";return}
