@@ -3685,6 +3685,52 @@ def queue_worker():
         time.sleep(4)
 
 
+_probe_t = deque(maxlen=30)
+
+
+@app.route("/api/probe")
+def api_probe():
+    """Діагностика: як сайт магазину відповідає ЦЬОМУ серверу (кожним способом завантаження окремо)."""
+    now = time.time()
+    if len([t for t in _probe_t if now - t < 60]) >= 20:
+        return jsonify({"error": "забагато перевірок, зачекай хвилину"}), 429
+    _probe_t.append(now)
+    key = request.args.get("store", "")
+    ad = ADAPTERS.get(key)
+    if not ad:
+        return jsonify({"error": "невідомий магазин"}), 400
+    q = (request.args.get("q") or "").strip()[:80]
+    if q and ad.get("search"):
+        url = ad["search"](q)
+    else:
+        url = ad.get("promos_url") or ((ad.get("promos_static") or [{}])[0].get("url")) or ad["base"]
+    u = urlparse(url)
+    out = []
+    for bi, (name, make) in enumerate(BACKENDS):
+        t = time.time()
+        try:
+            sess = make()
+            if name.startswith("curl_cffi"):
+                sess.headers.update({"Accept-Language": HEADERS["Accept-Language"]})
+            else:
+                sess.headers.update(HEADERS)
+            r = sess.get(url, timeout=20, headers={"Referer": f"{u.scheme}://{u.netloc}/"}, allow_redirects=True)
+            html = r.text or ""
+            n = None
+            if r.status_code == 200 and ad.get("parser"):
+                try:
+                    n = len(ad["parser"](mksoup(html)) or [])
+                except Exception as e:
+                    n = f"parser: {type(e).__name__}"
+            title = re.search(r"<title[^>]*>(.*?)</title>", html, re.S | re.I)
+            out.append({"backend": name, "status": r.status_code, "len": len(html), "products": n,
+                        "title": (title.group(1).strip()[:80] if title else ""), "ms": int((time.time() - t) * 1000),
+                        "cf": "cf-mitigated" in r.headers or "Just a moment" in html[:3000]})
+        except Exception as e:
+            out.append({"backend": name, "error": str(e)[:160], "ms": int((time.time() - t) * 1000)})
+    return jsonify({"url": url, "src": SRC, "region": os.environ.get("VERCEL_REGION"), "results": out})
+
+
 @app.route("/api/worker")
 def api_worker():
     return jsonify(worker_status() if supa_on() else {"online": False, "age": None, "nokey": True})
@@ -3831,7 +3877,7 @@ def mobile_page():
 
 # ═════════════════════════ БАЗА ТОВАРІВ tovars.json ═════════════════════════
 DB_FILE = DATA / "tovars.json"
-_PUBLIC_OK = ("/", "/m", "/api/stores", "/api/db", "/api/db/info", "/api/site", "/favicon.ico", "/api/search1", "/api/promos", "/api/suggest")
+_PUBLIC_OK = ("/", "/m", "/api/stores", "/api/db", "/api/db/info", "/api/site", "/favicon.ico", "/api/search1", "/api/promos", "/api/suggest", "/api/probe")
 
 # ─────────── пароль адміністратора ───────────
 # У коді лише хеш (PBKDF2), самого пароля тут немає. Змінити пароль: змінна середовища ADMIN_PASSWORD
