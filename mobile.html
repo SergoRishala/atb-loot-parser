@@ -574,9 +574,11 @@ svg.fxbg path{fill:var(--bc)}
 .qurl{font-family:"IBM Plex Mono",monospace;font-weight:700;font-size:17px;margin-bottom:10px;word-break:break-all}
 .phoneb ol{text-align:left;font-size:14px;line-height:1.5;padding-left:20px;color:#444}
 @media (min-width:900px){
- .app{max-width:1360px;margin:0 auto}
+ .app{max-width:none;margin:0}
  .top{justify-content:center}
- .stories,.chips#groups{justify-content:center}
+ .chips#groups{justify-content:center}
+ .stories{justify-content:flex-start;padding-left:40px!important;padding-right:40px!important;scroll-padding-left:40px}
+ .stories>.st:first-child{margin-left:auto}.stories>.st:last-child{margin-right:auto}
  .plink{margin-left:0}
  .plink.phone{background:#EFF1F3;color:#111;border:0;font:inherit;font-weight:600;cursor:pointer}
  #bands{padding-left:0;padding-right:0}
@@ -754,7 +756,9 @@ svg.fxbg path{fill:var(--bc)}
 .addst .ring{outline-color:#d9d9db!important}
 .addst .lg{background:#eff0f2!important;border-color:#eff0f2!important}
 .addst b{color:#111}
-.public .addst,.public .plink{display:none!important}
+.public .plink{display:none!important}
+.addb textarea{width:100%;box-sizing:border-box;border:0;background:#F1F2F4;border-radius:14px;padding:12px 14px;font:inherit;font-size:15px;resize:vertical;margin-top:6px;outline:none}
+.sgok{text-align:center;padding:18px 6px}.sgok div{font-size:46px}.sgok b{display:block;font-size:20px;margin:8px 0}.sgok p{color:#555;line-height:1.45;margin:0 0 18px}
 .lg-custom img{object-fit:contain!important;padding:16%;background:#fff}
 .lg-own img{object-fit:cover!important}
 .lt{color:#fff;font-size:150%;font-weight:800;font-family:Inter,sans-serif}
@@ -797,6 +801,32 @@ svg.fxbg path{fill:var(--bc)}
 #sbands .sband.fx.first{margin-top:0}
 #sbands{margin-bottom:10px;background:#fff}
 @media (min-width:900px){.sbh2{padding-left:40px}}
+
+/* ═══ v20: картки 3:4 — однакові пропорції на всіх видах, вміст масштабується разом з карткою ═══ */
+.listsec .grid .card.fc{aspect-ratio:3/4!important;height:auto!important;min-height:0!important;container-type:inline-size}
+.listsec .grid .card.fc .rc{padding:2.5cqw 5.5cqw 9cqw!important}
+.listsec .grid .card.fc .fph{width:62%!important;flex:0 0 auto}
+.listsec .grid .card.fc .fnm{font-size:5.8cqw!important;-webkit-line-clamp:2!important;margin:1cqw 0 1.5cqw!important}
+.listsec .grid .card.fc .rows{gap:1.2cqw}
+.listsec .grid .card.fc .rr{font-size:5.1cqw!important;gap:3cqw;display:flex!important}
+.listsec .grid .card.fc .rsep{margin:2.4cqw 0 2cqw}
+.listsec .grid .card.fc .rtot{font-size:9.6cqw!important}
+.listsec .grid .card.fc .fplus,.listsec .grid .card.fc .flg{width:16cqw!important;height:16cqw!important;line-height:16cqw!important;font-size:10cqw!important;top:4cqw!important}
+.listsec .grid .card.fc .fplus{right:4cqw!important}.listsec .grid .card.fc .flg{left:4cqw!important}
+.listsec .grid .card.fc .flg svg{width:62%;height:62%}
+.listsec .grid .card.fc .fplus.in{font-size:7cqw!important}
+.listsec .grid .card.fc .allc b{font-size:6cqw}
+.listsec .grid[data-cols="1"]{padding-left:13%;padding-right:13%}
+@media (min-width:900px){.listsec .grid{gap:22px 18px!important}.listsec .grid[data-cols="1"]{padding-left:0!important;padding-right:0!important}}
+/* сторінка акцій */
+#promoPage{container-type:inline-size;--pad:16px;--pn:1}
+.pp-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 var(--pad)}
+.pp-top .pp-h{margin:6px 0}
+.pp-sh{padding:0 var(--pad) 10px!important}
+.pp-rail{padding:2px var(--pad) 12px!important;scroll-padding-inline:var(--pad)}
+.pp-c{width:calc((100cqw - 2*var(--pad) - (var(--pn) - 1)*12px)/var(--pn) - 10px)!important;max-width:none!important}
+@media (max-width:899px){.pp-c{width:calc((100cqw - 2*var(--pad) - (var(--pn) - 1)*12px)/var(--pn) - 26px)!important}}
+@media (min-width:900px){#promoPage{--pad:40px}}
 </style>
 </head>
 <body>
@@ -826,7 +856,7 @@ svg.fxbg path{fill:var(--bc)}
  <div class="grid" id="grid"></div>
  <div class="pager" id="pager"></div>
  <div id="more" style="height:40px"></div></div></section>
- <section id="promoPage" class="hidden"><h1 class="pp-h">Акції магазинів</h1><div id="ppList"></div></section>
+ <section id="promoPage" class="hidden"><div class="pp-top"><h1 class="pp-h">Акції магазинів</h1><button class="vbtn" id="pvbtn" title="Вид: скільки банерів у ряд (натисни, щоб змінити)"><span id="pvnum">4</span></button></div><div id="ppList"></div></section>
 </div>
 
 <nav class="tabs">
@@ -1258,8 +1288,30 @@ fetch("/api/site",{cache:"no-store"}).then(r=>r.json()).then(d=>{if(d&&d.marquee
 
 // ── «＋ Додати»: користувач додає свій магазин; ШІ/автоаналіз шукає акції і як читати товари ──
 let ADDG="home";
+// «＋ Додати» для відвідувачів: пропозиція магазину власнику (адміністратор бачить звичайне додавання)
+function openSuggest(){
+ sheet(`<div class="sh-h"><h3>＋ Запропонувати магазин</h3><button class="xbtn" onclick="closeSheet()">✕</button></div>
+ <div class="sh-b addb" id="sugb">
+  <label class="af">Назва магазину<input id="sgName" placeholder="Напр. Novus, Фора, Rozetka…" maxlength="80" autocomplete="off"></label>
+  <label class="af">Опис <small>(за бажанням)</small><textarea id="sgText" rows="6" maxlength="2000" placeholder="Що це за магазин і де він є? Як часто ти ним користуєшся? Що саме цікавить — стежити за акціями чи купувати? Хтось із друзів теж там купує? І кілька слів, щоб умовити власника Сергія додати його 🙏"></textarea></label>
+  <div class="ahint">Власник прочитає й на свій розсуд вирішить, додавати магазин чи ні.</div>
+  <button class="btn" id="sgGo" onclick="sendSuggest()">Надіслати пропозицію</button>
+ </div>`);
+ setTimeout(()=>$("sgName")&&$("sgName").focus(),300);
+}
+async function sendSuggest(){
+ const name=$("sgName").value.trim(),text=$("sgText").value.trim();
+ if(name.length<2){toast("Впиши назву магазину");$("sgName").focus();return}
+ $("sgGo").disabled=true;$("sgGo").textContent="Надсилаю…";
+ try{const r=await fetch("/api/suggest",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name,text})});
+  const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||"помилка");
+  $("sugb").innerHTML=`<div class="sgok"><div>💌</div><b>Дякуємо за пропозицію!</b><p>Мій бос прочитає й на свій розсуд вирішить, додавати «${esc(name)}» чи ні. Але дякуємо, що підказав!</p><button class="btn" onclick="closeSheet()">Гаразд</button></div>`}
+ catch(e){toast("Не вдалося надіслати: "+e.message);$("sgGo").disabled=false;$("sgGo").textContent="Надіслати пропозицію"}
+}
+let IS_ADMIN=false;
 function openAddStore(){
- if(SRC!=="db"||PUBLIC){toast("Додавати магазини можна, коли сайт відкрито з сервера парсера");return}
+ if(!IS_ADMIN||PUBLIC){openSuggest();return}
+ if(SRC!=="db"){toast("Додавати магазини можна, коли сайт відкрито з сервера парсера");return}
  sheet(`<div class="sh-h"><h3>＋ Новий магазин</h3><button class="xbtn" onclick="closeSheet()">✕</button></div>
  <div class="sh-b addb" id="addb">
   <label class="af">Адреса сайту<input id="asUrl" placeholder="https://shop.ua або сторінка з акціями" inputmode="url" autocomplete="off" autocapitalize="off"></label>
@@ -1608,6 +1660,12 @@ function curCols(){return Math.min(VMAX(),Math.max(1,+LS.get(isDesk()?"colsD":"c
 function applyCols(){const n=curCols();$("grid").dataset.cols=n;$("grid").style.setProperty("--cols",n);$("vnum").textContent=n}
 $("vbtn").onclick=()=>{const n=curCols();LS.set(isDesk()?"colsD":"colsM",n>=VMAX()?1:n+1);applyCols();haptic&&haptic()};
 addEventListener("resize",applyCols);applyCols();
+// «Вид» на сторінці акцій: скільки банерів видно в ряд (ПК 1–6, за замовч. 4; телефон 1–3, за замовч. 1)
+const PVDEF=()=>isDesk()?4:1;
+function curPCols(){return Math.min(VMAX(),Math.max(1,+LS.get(isDesk()?"pcolsD":"pcolsM",PVDEF())||PVDEF()))}
+function applyPCols(){const n=curPCols();$("promoPage").style.setProperty("--pn",n);$("pvnum").textContent=n}
+$("pvbtn").onclick=()=>{const n=curPCols();LS.set(isDesk()?"pcolsD":"pcolsM",n>=VMAX()?1:n+1);applyPCols()};
+addEventListener("resize",applyPCols);applyPCols();
 function more(){if(shown>=VIEW.length)return;$("grid").insertAdjacentHTML("beforeend",VIEW.slice(shown,shown+PAGE).map(r=>fcard(r,1)).join(""));shown+=PAGE}
 new IntersectionObserver(e=>{if(e[0].isIntersecting)more()},{rootMargin:"800px"}).observe($("more"));
 function refreshCard(k){document.querySelectorAll(`.card[data-k="${CSS.escape(k)}"]`).forEach(el=>{const r=findRow(k);if(!r)return;
@@ -1708,7 +1766,7 @@ async function load(){
  skeleton();
  try{
   if(!/^https?:/.test(location.protocol))throw 0;
-  try{const st=await (await fetch("/api/site",{cache:"no-store"})).json();PUBLIC=!!st.public&&!st.admin;document.body.classList.toggle("public",PUBLIC)}catch(e){}
+  try{const st=await (await fetch("/api/site",{cache:"no-store"})).json();PUBLIC=!!st.public&&!st.admin;IS_ADMIN=!!st.admin;document.body.classList.toggle("public",PUBLIC)}catch(e){}
   let r=PUBLIC?await fetch("/tovars.json").catch(()=>null):null;      // публічна версія: база як статичний файл (CDN)
   if(!r||!r.ok)r=await fetch("/api/db",{cache:"no-store"});if(!r.ok)throw 0;
   const d=await r.json();if(!(d.products||[]).length)throw 0;

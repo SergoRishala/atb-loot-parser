@@ -323,12 +323,21 @@ function renderAdmin(){
      <td>${c.selectors?"🤖 селектори ШІ":"🔎 автоаналіз"}${c.js?" · браузер":""}${c.param?` · ?${esc(c.param)}=`:""}</td><td>${fmtDate(c.added)}</td>
      <td><button class="gray sm" onclick="delCustom('${esc(c.key)}','${esc(c.name)}')">🗑</button></td></tr>`).join("")}</tbody></table>`:'<div class="info">Ще немає. Додаються на сайті кнопкою «＋ Додати» в кінці рядка магазинів.</div>'}
   </div>
+  <div class="apanel"><h3>💌 Пропозиції магазинів від відвідувачів <span id="sugN" class="info"></span></h3><div id="sugBox" class="info">Завантажую…</div></div>
   <div class="apanel" id="aBox"><h3>Налаштування щоденного оновлення (00:01) ${a.auto_saved?"":'<small class="info">— ще не збережені, зараз: усі магазини без лімітів</small>'}</h3>
    ${limitsForm(a.auto_settings||{},"a")}
    <div class="mbtns"><span class="info" id="aSaved"></span><button onclick="saveAutoSettings()">💾 Зберегти налаштування</button></div></div>
   <div class="apanel"><h3>Історія пошуку товарів <small class="info">(усе знайдене автоматично додається в tovars.json)</small></h3>${searchHist(a.searches||[])}</div>
   <div class="apanel"><h3>Історія оновлень <small class="info">(натисни на рядок — деталі по магазинах)</small></h3>${hist}</div>`;
  $("admin").querySelectorAll(".hrow").forEach(tr=>tr.onclick=()=>$("hdet"+tr.dataset.i).classList.toggle("hidden"));
+ loadSuggestions();
+}
+async function loadSuggestions(){
+ try{const d=await (await fetch("/api/admin/suggestions")).json();const L=d.items||[];
+  $("sugN").textContent=`(${L.length})`;
+  $("sugBox").innerHTML=(L.length?`<table class="atable"><thead><tr><th>Коли</th><th>Магазин</th><th>Що пишуть</th></tr></thead><tbody>${L.map(x=>`<tr><td style="white-space:nowrap">${fmtDate(x.at)}</td><td><b>${esc(x.name)}</b></td><td style="white-space:pre-wrap">${esc(x.text||"")}</td></tr>`).join("")}</tbody></table>`:"Ще немає. Відвідувачі пропонують магазини кнопкою «＋ Додати» в кінці рядка магазинів.")
+   +(d.persistent?"":'<div class="note" style="margin-top:8px">⚠ На Vercel пропозиції зберігаються лише тимчасово. Щоб вони не губилися, підключи в проєкті Vercel сховище Upstash Redis (Storage → KV) — сайт підхопить його сам.</div>')}
+ catch(e){$("sugBox").textContent="Не вдалося завантажити: "+e}
 }
 const KIND={search:"🔎 Пошук 2",url:"🔗 Посилання",catalog:"📁 Категорія"};
 function searchHist(list){

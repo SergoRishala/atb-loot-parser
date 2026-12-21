@@ -1351,7 +1351,7 @@ ADAPTERS = {
                "promos_static": [{"title": "До -50% РОЗПРОДАЖ", "url": SIN_SALE_API, "image": "",
                                   "page": SINSAY + "all/rozprodazh-do-50"}],
                "search": lambda q: f"{SINSAY}?query={quote(q.replace(' ', '-'))}"},
-    "auchan": {"base": AUCHAN, "parser": parse_auchan, "pager": "a[href*='/l/page-']", "param": "page",
+    "auchan": {"base": AUCHAN, "parser": parse_auchan, "workers": 1, "delay": 1.5, "pager": "a[href*='/l/page-']", "param": "page",
                "pages": auchan_pages, "promos_url": AUCHAN + "promotions/", "promos_parser": parse_auchan_promos,
                "search": lambda q: f"{AUCHAN}search/{quote(q)}/"},
 }
@@ -2512,18 +2512,25 @@ def fetch_listing(job, url, label, on_rows, key, single=False):
             job.add(name, pages_done=P - 1, pages_total=0)      # сторінки до P вважаємо пройденими
             forward = range(P + 1, last + 1)
 
+    pause = ad.get("delay", 0)              # деякі сайти (Ашан) блокують, якщо качати сторінки надто швидко
+
     def fetch(p):
         if job.halted(name):
             return p, None
         job.cur(name, f"сторінка {p} з {last} · {label}")
-        try:
-            return p, get_rows(p)
-        except Exception as e:
-            job.logm(f"⚠ {label}: стор. {p} — помилка: {e}")
-            return p, None
+        for attempt in range(3):
+            if pause:
+                time.sleep(pause * (1 + 2 * attempt))
+            try:
+                return p, get_rows(p)
+            except Exception as e:
+                if "403" in str(e) and attempt < 2:
+                    continue                        # Cloudflare: зачекати довше і спробувати ще
+                job.logm(f"⚠ {label}: стор. {p} — помилка: {e}")
+                return p, None
 
     if len(forward):
-        with ThreadPoolExecutor(MAX_WORKERS) as ex:
+        with ThreadPoolExecutor(ad.get("workers", MAX_WORKERS)) as ex:
             for fut in as_completed([ex.submit(fetch, p) for p in forward]):
                 p, rows = fut.result()
                 if rows is None:
@@ -2969,6 +2976,78 @@ def api_stores():
     return jsonify(STORES)
 
 
+# ─────────── пропозиції магазинів від відвідувачів ───────────
+SUGGEST_FILE = DATA / "suggestions.json"
+SUGGEST_KEY = "akcii_store_suggestions"
+_suggest_tries = {}
+
+
+def _kv():
+    """Сховище Vercel KV / Upstash (якщо підключене в проєкті Vercel) — там пропозиції не зникають."""
+    url = (os.environ.get("KV_REST_API_URL") or os.environ.get("UPSTASH_REDIS_REST_URL") or "").strip()
+    tok = (os.environ.get("KV_REST_API_TOKEN") or os.environ.get("UPSTASH_REDIS_REST_TOKEN") or "").strip()
+    return (url, tok) if url and tok else None
+
+
+def _kv_cmd(*cmd):
+    url, tok = _kv()
+    r = requests.post(url, json=list(cmd), headers={"Authorization": f"Bearer {tok}"}, timeout=10)
+    r.raise_for_status()
+    return r.json().get("result")
+
+
+@app.route("/api/suggest", methods=["POST"])
+def api_suggest():
+    ip = (request.headers.get("X-Forwarded-For") or request.remote_addr or "").split(",")[0].strip()
+    now = time.time()
+    tries = [t for t in _suggest_tries.get(ip, []) if now - t < 3600]
+    if len(tries) >= 10:
+        return jsonify({"error": "Забагато пропозицій за годину — спробуй пізніше"}), 429
+    d = request.get_json(silent=True) or {}
+    name = " ".join(str(d.get("name") or "").split())[:80]
+    text = str(d.get("text") or "").strip()[:2000]
+    if len(name) < 2:
+        return jsonify({"error": "Впиши назву магазину"}), 400
+    item = {"name": name, "text": text, "at": datetime.now().isoformat(timespec="seconds")}
+    _suggest_tries[ip] = tries + [now]
+    saved = False
+    if _kv():
+        try:
+            _kv_cmd("LPUSH", SUGGEST_KEY, json.dumps(item, ensure_ascii=False))
+            _kv_cmd("LTRIM", SUGGEST_KEY, 0, 499)
+            saved = True
+        except Exception:
+            pass
+    try:
+        old = json.loads(SUGGEST_FILE.read_text(encoding="utf-8")) if SUGGEST_FILE.exists() else []
+        SUGGEST_FILE.write_text(json.dumps([item] + old[:499], ensure_ascii=False, indent=1), encoding="utf-8")
+        saved = True
+    except Exception:
+        pass
+    return jsonify({"ok": saved})
+
+
+@app.route("/api/admin/suggestions")
+def api_admin_suggestions():
+    out, seen = [], set()
+    if _kv():
+        try:
+            out += [json.loads(x) for x in (_kv_cmd("LRANGE", SUGGEST_KEY, 0, 499) or [])]
+        except Exception:
+            pass
+    try:
+        out += json.loads(SUGGEST_FILE.read_text(encoding="utf-8")) if SUGGEST_FILE.exists() else []
+    except Exception:
+        pass
+    uniq = []
+    for x in sorted(out, key=lambda x: x.get("at", ""), reverse=True):
+        k = (x.get("name"), x.get("at"))
+        if k not in seen:
+            seen.add(k)
+            uniq.append(x)
+    return jsonify({"items": uniq, "persistent": bool(_kv()) or not PUBLIC})
+
+
 PROMOS_FILE = DATA / "promos.json"                 # останні банери акцій, які вдалося завантажити
 
 
@@ -3169,7 +3248,7 @@ def mobile_page():
 
 # ═════════════════════════ БАЗА ТОВАРІВ tovars.json ═════════════════════════
 DB_FILE = DATA / "tovars.json"
-_PUBLIC_OK = ("/", "/m", "/api/stores", "/api/db", "/api/db/info", "/api/site", "/favicon.ico", "/api/search1", "/api/promos")
+_PUBLIC_OK = ("/", "/m", "/api/stores", "/api/db", "/api/db/info", "/api/site", "/favicon.ico", "/api/search1", "/api/promos", "/api/suggest")
 
 # ─────────── пароль адміністратора ───────────
 # У коді лише хеш (PBKDF2), самого пароля тут немає. Змінити пароль: змінна середовища ADMIN_PASSWORD
@@ -3259,6 +3338,8 @@ def _guard():
     if not PUBLIC:
         return None
     if request.method in ("GET", "HEAD") and (p in _PUBLIC_OK or p.startswith(("/logos/", "/static/"))):
+        return None
+    if request.method == "POST" and p == "/api/suggest":       # пропозицію магазину може надіслати будь-хто
         return None
     return jsonify({"error": "Це дія для адміністратора — увійди на /admin"}), 403
 AUTO_UPDATE_AT = (0, 1)                 # щодня о 00:01
