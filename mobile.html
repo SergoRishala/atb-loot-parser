@@ -767,9 +767,8 @@ svg.fxbg path{fill:var(--bc)}
 
 <nav class="tabs">
  <button class="on" id="tHome" onclick="goTab('home')"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>Головна</button>
- <button id="tSearch" onclick="goTab('search')"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Пошук</button>
- <button id="tFav" onclick="goTab('fav')"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z"/></svg>Обране<span class="badge" id="favN"></span></button>
  <button id="tCart" onclick="openCart()"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7h14l-1.2 11.2a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8z"/><path d="M9 7V6a3 3 0 0 1 6 0v1"/></svg>Кошик<span class="badge" id="cartN2"></span></button>
+ <button id="tFav" onclick="goTab('fav')"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z"/></svg>Обране<span class="badge" id="favN"></span></button>
 </nav>
 
 <div class="shade hidden" id="shade" onclick="closeSheet()"></div>
@@ -1115,7 +1114,7 @@ function showFound(R){
   <div class="fpromo">Вкладка з акціями: <a href="${esc(R.promo_url)}" target="_blank">${esc(R.promo_url)}</a> <button class="lnk" onclick="otherUrl()">інше посилання</button></div>
   <div class="af">Група</div><div class="achips" id="asG">${GROUPS.slice(1).map(g=>`<button type="button" data-g="${g.k}" class="${g.k===R.group?"on":""}">${g.n}</button>`).join("")}</div>
   <div class="frow">Брати до <input id="fLimit" type="number" min="20" max="20000" step="100" value="${R.limit||2000}"> товарів${R.open?" · сторінки ?page=2, 3… — кінець знайду сам":""}</div>
-  <div class="fprev">${R.preview.slice(0,4).map(fcard).join("")||'<p class="aerr">Товари не розпізнались</p>'}</div>
+  <div class="fprev">${R.preview.slice(0,4).map(r=>fcard(r)).join("")||'<p class="aerr">Товари не розпізнались</p>'}</div>
   <button class="btn" onclick="saveStore()" ${R.count?"":"disabled"}>✅ Додати магазин і завантажити товари</button>`;
  $("asG").onclick=e=>{const b=e.target.closest("[data-g]");if(!b)return;R.group=b.dataset.g;$("asG").querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b))};
  fLogoPaint();autoColor();
@@ -1160,11 +1159,27 @@ let SEARCH=null;
 const SEARCH_KEYS=["atb","silpo","avrora","kopiyochka","jysk","eva","brocard","makeup"];
 let PUBLIC=false;
 async function siteSearch(){
- if(PUBLIC){toast("Тут шукаю по базі. Пошук прямо на сайтах магазинів — у версії на комп'ютері");return}
  const raw=$("q").value.trim();if(!raw)return;
  if(SRC!=="db"){toast("Пошук на сайтах працює, коли сайт відкрито з сервера парсера");return}
+ if(SEARCH&&SEARCH.raw===raw&&SEARCH.status!=="error")return;          // цей самий запит уже шукаємо / знайшли
  stopSearch();
- const keys=SEARCH_KEYS.filter(k=>THEME?k===THEME:!GROUP||SBY[k].g===GROUP);
+ const keys=SEARCH_KEYS.concat(STORES.filter(x=>x.custom&&x.search).map(x=>x.k)).filter(k=>SBY[k]&&(THEME?k===THEME:!GROUP||SBY[k].g===GROUP));
+ if(PUBLIC){                                   // публічний сайт: окремий запит у кожен магазин, паралельно
+  const S=SEARCH={raw,q:parseQ(raw),rows:[],seen:new Set(),status:"running",t0:Date.now(),id:null,ac:new AbortController(),
+   per:keys.map(k=>({name:SBY[k].n,products:0,status:"run"}))};
+  renderList();
+  let last=0;
+  await Promise.all(keys.map(async(k,i)=>{
+   try{const d=await (await fetch(`/api/search1?store=${encodeURIComponent(k)}&q=${encodeURIComponent(raw)}`,{signal:S.ac.signal})).json();
+    if(SEARCH!==S)return;
+    for(const ev of d.rows||[]){if(S.seen.has(ev.key))continue;S.seen.add(ev.key);const x={...ev,pop:S.rows.length};S.rows.push(x);BYK.set(x.key,x)}
+    S.per[i].products=(d.rows||[]).length;S.per[i].status=d.error&&!(d.rows||[]).length?"err":"done";
+   }catch(e){if(SEARCH!==S)return;S.per[i].status="err"}
+   if(Date.now()-last>500){last=Date.now();renderList(true)}
+  }));
+  if(SEARCH===S){S.status="done";renderList(true)}
+  return;
+ }
  const S=SEARCH={raw,q:parseQ(raw),rows:[],seen:new Set(),status:"running",per:[],t0:Date.now(),id:null};
  renderList();
  try{
@@ -1184,28 +1199,29 @@ async function siteSearch(){
   }
  }catch(err){if(SEARCH===S){S.status="error";S.err=String(err.message||err);renderList(true)}}
 }
-function stopSearch(){if(SEARCH&&SEARCH.id&&SEARCH.status==="running")fetch(`/api/job/${SEARCH.id}/cancel`,{method:"POST"}).catch(()=>{});SEARCH=null}
+function stopSearch(){if(SEARCH&&SEARCH.ac)SEARCH.ac.abort();if(SEARCH&&SEARCH.id&&SEARCH.status==="running")fetch(`/api/job/${SEARCH.id}/cancel`,{method:"POST"}).catch(()=>{});SEARCH=null}
 function searchStatus(){
  const raw=$("q").value.trim(),el=$("sstat");
  if(!raw||TAB==="fav"){el.innerHTML="";return}
  const P=parseQ(raw),ph=P.phrase?`<span class="phr">🎯 точна фраза «${esc(P.q)}»</span>`:"";
- if(!SEARCH){el.innerHTML=`${PUBLIC?"":`<button class="sgo" onclick="siteSearch()"><span>🔎 Шукати «${esc(P.q)}» в усіх магазинах</span><small>Enter</small></button>`}${ph}`;return}
+ if(!SEARCH){el.innerHTML=`<button class="sgo" onclick="siteSearch()"><span>🔎 Шукати «${esc(P.q)}» в усіх магазинах</span><small>Enter</small></button>${ph}`;return}
  const S=SEARCH,sec=Math.round((Date.now()-S.t0)/1000);
  const per=S.per.map(p=>{const x=SBY[p.name]||{};return `<span class="sp${p.status==="run"?" run":""}" style="--c:${x.bc||x.c||"#888"}">${esc(x.l||p.name)} <b>${p.products}</b>${p.status==="run"?" ⏳":p.status==="err"?" ⚠":" ✓"}</span>`}).join("");
- el.innerHTML=`<div class="sbox"><div class="stop">${S.status==="running"?`<i class="spin"></i> Шукаю на сайтах магазинів…`:S.status==="error"?`⚠ ${esc(S.err||"Помилка пошуку")}`:`✓ Знайдено ${S.rows.length} товарів за ${sec} с · додано в базу`}
+ el.innerHTML=`<div class="sbox"><div class="stop">${S.status==="running"?`<i class="spin"></i> Шукаю на сайтах магазинів…`:S.status==="error"?`⚠ ${esc(S.err||"Помилка пошуку")}`:`✓ Знайдено ${S.rows.length} товарів за ${sec} с${PUBLIC?" на сайтах магазинів":" · додано в базу"}`}
   ${S.status==="running"?`<button onclick="stopSearch();renderList()">Зупинити</button>`:""}</div>${ph}<div class="sper">${per}</div></div>`;
 }
 function filtered(){
  const raw=$("q").value.trim(),P=parseQ(raw),words=P.t.split(" ").filter(Boolean);
  if(SEARCH&&SEARCH.raw!==raw)stopSearch();
- const base=SEARCH?SEARCH.rows:ROWS,local=!SEARCH;
+ const sk=SEARCH?SEARCH.seen:null;            // знайдене на сайтах магазинів + те, що вже є в базі
+ const base=SEARCH?SEARCH.rows.concat(ROWS.filter(r=>!sk.has(r.key))):ROWS;
  let L=base.filter(r=>{const s=SBY[r.store];
 
   if(TAB==="fav"&&!FAV[r.key])return false;
   if(CAT!=null&&!SEARCH&&!catHit(r,CATS[CAT]))return false;
   if(STORE&&(!s||s.k!==STORE))return false;
   if(GROUP&&!THEME&&(!s||s.g!==GROUP))return false;
-  if(local&&words.length){const n=(r._n||(r._n=" "+normT(r.name)+" "+normT(r.store)+" "));
+  if(words.length&&!(sk&&sk.has(r.key))){const n=(r._n||(r._n=" "+normT(r.name)+" "+normT(r.store)+" "));
    if(P.phrase?!n.includes(" "+P.t):words.some(w=>!n.includes(w)))return false}
   return true});
  const by={cheap:[r=>r.new_price,1],exp:[r=>r.new_price,-1],disc:[r=>r.discount||0,-1],save:[r=>r.old_price?r.old_price-r.new_price:0,-1],unit:[r=>r.unit_price,1]}[SORT];
@@ -1266,7 +1282,7 @@ function renderBands(el,src,found){                     // смуги магаз
   return `<section class="sband fx v-${BANDV}${x.dark?" dk":""}${n++===0?" first":""}" data-k="${x.k}" style="--c:${x.bc||x.c};--bc:${x.bc||x.c}">
    <svg class="fxbg"><path/></svg>
    <button class="biglogo lg-${x.k}" onclick="enterStore('${x.k}',this)" aria-label="${esc(x.l)}">${logoHtml(x)}</button>
-   <div class="srail">${L.map(fcard).join("")}<button class="card fc allc" onclick="enterStore('${x.k}',this)"><span class="slogo">${logoHtml(x)}</span><b>${found?`Усі ${all.length} знайдені`:`Усі ${all.length} акцій`}</b><i>→</i></button></div>
+   <div class="srail">${L.map(r=>fcard(r)).join("")}<button class="card fc allc" onclick="enterStore('${x.k}',this)"><span class="slogo">${logoHtml(x)}</span><b>${found?`Усі ${all.length} знайдені`:`Усі ${all.length} акцій`}</b><i>→</i></button></div>
    <div class="fxfade"></div></section>`}).join("");
  el.querySelectorAll(".sband").forEach(b=>{b.querySelectorAll(".srail .card").forEach((c,i)=>c.style.setProperty("--i",Math.min(i,6)));bandIO.observe(b);
   const rail=b.querySelector(".srail");let raf=0;rail.addEventListener("click",e=>{if(e.target!==rail)return;const lg=b.querySelector(".biglogo"),r=lg.getBoundingClientRect();
@@ -1379,7 +1395,7 @@ function renderAll(){$("bands").classList.toggle("hidden",!!THEME||CAT!=null);re
  
  renderStories();renderGroups();renderHot();renderList();badges()}
 function goTab(t){
- TAB=t;["tHome","tSearch","tFav"].forEach(id=>$(id).classList.toggle("on",id==="t"+t[0].toUpperCase()+t.slice(1)));
+ TAB=t;["tHome","tFav"].forEach(id=>$(id)&&$(id).classList.toggle("on",id==="t"+t[0].toUpperCase()+t.slice(1)));
  $("homeTop").classList.toggle("hidden",t!=="home"||!!$("q").value.trim());
  if(t==="search"){$("q").focus()}
  renderList();scrollTo({top:0});
@@ -1454,8 +1470,12 @@ document.addEventListener("click",e=>{
  if(e.target.closest("[data-fav]")){FAV[k]?delete FAV[k]:FAV[k]=1;LS.set("fav",FAV);haptic();refreshCard(k);badges();if(TAB==="fav")renderList();return}
  if(e.target.closest("[data-open]"))openProduct(k);
 });
-let qt=0;$("q").addEventListener("input",()=>{$("qx").classList.toggle("hidden",!$("q").value);clearTimeout(qt);qt=setTimeout(()=>{
- $("homeTop").classList.toggle("hidden",TAB!=="home"||!!$("q").value.trim());renderList()},180)});
+let qt=0;$("q").addEventListener("input",()=>{
+ if($("q").value.trim().toLowerCase()==="admin"){location.href="/admin";return}          // секретне слово — у адмін-панель
+ $("qx").classList.toggle("hidden",!$("q").value);clearTimeout(qt);qt=setTimeout(()=>{
+ $("homeTop").classList.toggle("hidden",TAB!=="home"||!!$("q").value.trim());renderList()},180);
+ clearTimeout(qa);const v=$("q").value.trim();if(v.length>=3&&SRC==="db")qa=setTimeout(()=>{if($("q").value.trim()===v)siteSearch()},1000)});
+let qa=0;
 function doSearch(){if(!$("q").value.trim())return;clearTimeout(qt);$("homeTop").classList.add("hidden");siteSearch();$("q").blur()}
 $("q").addEventListener("keydown",e=>{if(e.key==="Enter"||e.keyCode===13){e.preventDefault();doSearch()}});
 $("qx").addEventListener("click",e=>{e.preventDefault();stopSearch();$("q").value="";$("qx").classList.add("hidden");$("homeTop").classList.toggle("hidden",TAB!=="home");renderList()});

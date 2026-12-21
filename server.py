@@ -2741,6 +2741,43 @@ def job_search(query, keys):
     return fn
 
 
+_s1_cache = {}                                   # (магазин, запит) -> (час, відповідь)
+SEARCH1_LIMIT = 150                              # скільки товарів максимум з одного магазину на запит
+
+
+def api_search1():
+    """Пошук в ОДНОМУ магазині — одразу у відповіді, без фонових завдань (так працює і на Vercel).
+    Сторінка шле такі запити в усі магазини паралельно й показує результати по мірі приходу."""
+    k = request.args.get("store", "")
+    q = " ".join(request.args.get("q", "").split())[:80]
+    if k not in ADAPTERS or not ADAPTERS[k].get("search") or len(q) < 2:
+        return jsonify({"store": k, "rows": [], "error": "немає пошуку"}), 400
+    ck = (k, q.lower())
+    hit = _s1_cache.get(ck)
+    if hit and time.time() - hit[0] < 600:
+        return jsonify(hit[1])
+    query, phrase = parse_query(q)
+    job = Job()
+    name = store_name(k)
+    job.limits = {name: SEARCH1_LIMIT}
+    t0 = time.time()
+    err = None
+    try:
+        run_listing(job, k, ADAPTERS[k]["search"](query), f"пошук «{query}»", is_promo=False,
+                    keep=(lambda r: name_matches(r["name"], query, True)) if phrase else None)
+    except Exception as e:
+        err = str(e)[:200]
+    rows = [e for e in job.events if e.get("name")]
+    if not rows and not err:
+        err = next((x["m"] for x in job.log if x["m"].startswith("⚠")), None)
+    out = {"store": k, "name": name, "rows": rows, "s": round(time.time() - t0, 1), "error": err if not rows else None}
+    if rows or not err:
+        if len(_s1_cache) > 300:
+            _s1_cache.clear()
+        _s1_cache[ck] = (time.time(), out)
+    return jsonify(out)
+
+
 def job_atb_listing(url, title, label, catalog=False):
     def fn(job):
         job.title = title
@@ -2760,6 +2797,7 @@ def job_atb_listing(url, title, label, catalog=False):
 
 # ═════════════════════════ ВЕБ-ІНТЕРФЕЙС ═════════════════════════
 app = Flask(__name__)
+app.add_url_rule("/api/search1", view_func=api_search1)
 
 
 @app.route("/api/stores")
@@ -2937,7 +2975,7 @@ def mobile_page():
 
 # ═════════════════════════ БАЗА ТОВАРІВ tovars.json ═════════════════════════
 DB_FILE = DATA / "tovars.json"
-_PUBLIC_OK = ("/", "/m", "/api/stores", "/api/db", "/api/db/info", "/api/site", "/favicon.ico")
+_PUBLIC_OK = ("/", "/m", "/api/stores", "/api/db", "/api/db/info", "/api/site", "/favicon.ico", "/api/search1")
 
 # ─────────── пароль адміністратора ───────────
 # У коді лише хеш (PBKDF2), самого пароля тут немає. Змінити пароль: змінна середовища ADMIN_PASSWORD
