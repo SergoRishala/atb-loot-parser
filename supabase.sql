@@ -1,0 +1,21 @@
+-- Схема бази в Supabase (проєкт «akcii»). Уже застосована; файл — для довідки.
+create extension if not exists pg_trgm with schema extensions;
+create table if not exists public.products (
+  key text primary key, store text not null, name text not null,
+  new_price numeric, old_price numeric, discount int not null default 0,
+  image text, url text, volume text, unit_price numeric, unit_label text, promo text,
+  category text, subcategory text, category_url text, subcategory_url text,
+  q jsonb, until text, seen text, pop int, run text, updated_at timestamptz not null default now());
+create index if not exists products_store_disc on public.products (store, discount desc);
+create index if not exists products_pop on public.products (pop);
+create index if not exists products_run on public.products (run);
+create index if not exists products_name_trgm on public.products using gin (name extensions.gin_trgm_ops);
+create table if not exists public.meta (k text primary key, v jsonb);
+alter table public.products enable row level security;
+alter table public.meta enable row level security;
+create policy "products readable by everyone" on public.products for select to anon, authenticated using (true);
+create policy "meta readable by everyone" on public.meta for select to anon, authenticated using (true);
+create or replace function public.showcase(n int default 30) returns setof public.products
+language sql stable set search_path = '' as $$
+  select (x.p).* from (select p, row_number() over (partition by p.store order by p.discount desc, p.pop) as rn
+  from public.products p) x where x.rn <= n $$;

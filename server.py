@@ -3081,7 +3081,12 @@ def api_admin_intro():
         ad = load_admin()
         ad["site"]["intro"], ad["site"]["intro_cfg"] = on, cfg
         save_admin(ad)
-    body = json.dumps({"intro": on, "intro_cfg": cfg}, ensure_ascii=False, indent=1) + "\n"
+    try:
+        sj = json.loads(INTRO_FILE.read_text(encoding="utf-8"))
+    except Exception:
+        sj = {}
+    sj.update(intro=on, intro_cfg=cfg)                  # адресу Supabase й інше в site.json не чіпаємо
+    body = json.dumps(sj, ensure_ascii=False, indent=1) + "\n"
     try:
         INTRO_FILE.write_text(body, encoding="utf-8")
     except Exception:
@@ -3103,6 +3108,42 @@ def api_admin_intro():
     if not saved:
         saved.append("тільки на цьому сервері" + (" — щоб назавжди, додай GITHUB_TOKEN у Vercel" if PUBLIC else ""))
     return jsonify({"ok": True, "on": on, "cfg": cfg, "msg": "Збережено " + ", ".join(saved)})
+
+
+@app.route("/api/admin/supabase", methods=["POST"])
+def api_admin_supabase():
+    """Зберегти адресу й ключі Supabase (на Mac — в admin.json, який не йде на GitHub)."""
+    d = request.get_json(force=True) or {}
+    with _admin_lock:
+        ad = load_admin()
+        for f, k in (("url", "supabase_url"), ("key", "supabase_key"), ("anon", "supabase_anon")):
+            v = str(d.get(f) or "").strip()
+            if v:
+                if f == "url" and not re.match(r"^https://[a-z0-9-]+\.supabase\.co/?$", v):
+                    return jsonify({"error": "адреса має бути як https://xxxx.supabase.co"}), 400
+                ad["site"][k] = v.rstrip("/")
+        save_admin(ad)
+    sc = supa_cfg()
+    if sc["url"] and sc["anon"]:                  # публічна частина (адреса + ключ лише для читання) — у site.json для сайту
+        try:
+            sj = json.loads(INTRO_FILE.read_text(encoding="utf-8")) if INTRO_FILE.exists() else {}
+            sj.update(supabase_url=sc["url"], supabase_anon=sc["anon"])
+            INTRO_FILE.write_text(json.dumps(sj, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        except Exception:
+            pass
+    try:
+        ok = supa_req("GET", "products?select=key&limit=1") and True
+        return jsonify({"ok": True, "msg": "З'єднання з Supabase є ✓"})
+    except Exception as e:
+        return jsonify({"ok": True, "msg": "Збережено, але перевірка не пройшла: " + str(e)[:200]})
+
+
+@app.route("/api/admin/supabase/push", methods=["POST"])
+def api_admin_supabase_push():
+    try:
+        return jsonify({"ok": True, "msg": supa_push(log=lambda m: None)})
+    except Exception as e:
+        return jsonify({"error": str(e)[:300]}), 502
 
 
 @app.route("/api/admin/publish", methods=["POST"])
@@ -3496,6 +3537,11 @@ _update = {"job": None, "next": None, "last_file": None}
 
 
 def db_info(path=DB_FILE):
+    if path == DB_FILE and PUBLIC and supa_read_on():
+        try:
+            return dict(supa_info(), file="Supabase", exists=True, supabase=True)
+        except Exception:
+            pass
     if not path.exists():
         return {"file": path.name, "exists": False, "count": 0, "updated": None}
     try:
@@ -3530,6 +3576,8 @@ def pkey(p):
 
 
 def read_db(path=DB_FILE):
+    if path == DB_FILE:
+        supa_ensure()
     try:
         with open(path, encoding="utf-8") as f:
             return json.load(f)
@@ -3537,7 +3585,7 @@ def read_db(path=DB_FILE):
         return {}
 
 
-def write_db(path, meta, products):
+def write_db(path, meta, products, sync=True):
     per_store = {}
     for p in products:
         per_store[p["store"]] = per_store.get(p["store"], 0) + 1
@@ -3548,6 +3596,8 @@ def write_db(path, meta, products):
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
     os.replace(tmp, path)                    # файл замінюється цілим — сайт ніколи не побачить «половину»
+    if sync and path == DB_FILE and not _supa_state.get("in_job"):
+        supa_push_bg()                       # і одразу в Supabase (у фоні)
 
 
 def save_db(path, products, started, settings=None):
@@ -3607,6 +3657,156 @@ def merge_db(products, tag=None):
         write_db(DB_FILE, data, items)
     return added, updated
 
+
+
+# ─────────── Supabase: постійна база в хмарі (замість файлу tovars.json) ───────────
+# SUPABASE_URL і SUPABASE_SERVICE_KEY (секретний, лише на сервері) — у Vercel → Environment Variables
+# або в адмінці на Mac; SUPABASE_ANON_KEY (публічний, тільки читання) віддаємо сторінці.
+SUPA_COLS = ("key", "store", "name", "new_price", "old_price", "discount", "image", "url", "volume", "unit_price",
+             "unit_label", "promo", "category", "subcategory", "category_url", "subcategory_url", "q", "until", "seen")
+_supa_state = {"pulled": False, "info": None, "info_t": 0, "last": None}
+_supa_lock = threading.Lock()
+
+
+def supa_cfg():
+    site = (load_admin().get("site") or {}) if ADMIN_FILE.exists() else {}
+    try:
+        sj = json.loads((_ROOT / "site.json").read_text(encoding="utf-8"))
+    except Exception:
+        sj = {}
+    url = (os.environ.get("SUPABASE_URL") or site.get("supabase_url") or sj.get("supabase_url") or "").strip().rstrip("/")
+    key = (os.environ.get("SUPABASE_SERVICE_KEY") or os.environ.get("SUPABASE_SERVICE_ROLE_KEY") or site.get("supabase_key") or "").strip()
+    anon = (os.environ.get("SUPABASE_ANON_KEY") or site.get("supabase_anon") or sj.get("supabase_anon") or "").strip()
+    return {"url": url, "key": key, "anon": anon}
+
+
+def supa_on():
+    c = supa_cfg()
+    return bool(c["url"] and c["key"])
+
+
+def supa_read_on():
+    c = supa_cfg()
+    return bool(c["url"] and (c["key"] or c["anon"]))
+
+
+def supa_req(method, path, headers=None, **kw):
+    c = supa_cfg()
+    k = c["key"] or c["anon"]                       # читати можна й публічним ключем, писати — лише секретним
+    h = {"apikey": k, "Content-Type": "application/json"}
+    if not k.startswith("sb_"):
+        h["Authorization"] = f"Bearer {k}"
+    h.update(headers or {})
+    r = requests.request(method, c["url"] + "/rest/v1/" + path, headers=h, timeout=60, **kw)
+    if r.status_code >= 300:
+        raise RuntimeError(f"Supabase {r.status_code}: {r.text[:200]}")
+    return r
+
+
+def _num(v, cast=float):
+    try:
+        return None if v in (None, "") else cast(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def supa_row(p, i, run):
+    r = {c: p.get(c) for c in SUPA_COLS}
+    r["key"] = pkey(p)
+    for c in ("new_price", "old_price", "unit_price"):
+        r[c] = _num(r[c])
+    r["discount"] = _num(r["discount"], lambda x: int(float(x))) or 0
+    for c in SUPA_COLS:
+        if c not in ("new_price", "old_price", "unit_price", "discount", "q") and r[c] is not None and not isinstance(r[c], str):
+            r[c] = str(r[c])
+    r["q"] = r["q"] if isinstance(r["q"], list) else None
+    r["pop"], r["run"] = i, run
+    return r
+
+
+def supa_push(path=None, log=print):
+    """Уся база з файлу → Supabase: оновлює/додає товари, видаляє ті, яких у файлі вже нема."""
+    with _supa_lock:
+        d = read_db(path or DB_FILE)
+        items = d.get("products") or []
+        if not items:
+            raise RuntimeError("база порожня — нічого переносити")
+        run = datetime.now().strftime("%Y%m%d%H%M%S")
+        seen, rows = set(), []
+        for i, p in enumerate(items):
+            r = supa_row(p, i, run)
+            if r["key"] and r["key"] not in seen:
+                seen.add(r["key"])
+                rows.append(r)
+        t0 = time.time()
+        for i in range(0, len(rows), 1000):
+            supa_req("POST", "products?on_conflict=key", data=json.dumps(rows[i:i + 1000], ensure_ascii=False).encode(),
+                     headers={"Prefer": "resolution=merge-duplicates,return=minimal"})
+        supa_req("DELETE", f"products?run=neq.{run}", headers={"Prefer": "return=minimal"})
+        head = {k: v for k, v in d.items() if k != "products"}
+        head["count"] = len(rows)
+        supa_req("POST", "meta?on_conflict=k", data=json.dumps([{"k": "db", "v": head}], ensure_ascii=False).encode(),
+                 headers={"Prefer": "resolution=merge-duplicates,return=minimal"})
+        _supa_state.update(info=None, last=datetime.now().isoformat(timespec="seconds"))
+        msg = f"У Supabase {len(rows)} товарів (за {time.time() - t0:.0f} с)"
+        log(msg)
+        return msg
+
+
+def supa_push_bg():
+    if supa_on():
+        threading.Thread(target=lambda: _safe(supa_push), daemon=True).start()
+
+
+def _safe(fn):
+    try:
+        fn()
+    except Exception as e:
+        print("Supabase:", str(e)[:300])
+
+
+def supa_pull():
+    """Supabase → локальний файл бази (на Vercel /tmp порожній після перезапуску)."""
+    head = (supa_req("GET", "meta?k=eq.db&select=v").json() or [{}])[0].get("v") or {}
+    n = int(supa_req("HEAD", "products?select=key", headers={"Prefer": "count=exact", "Range": "0-0"})
+            .headers.get("Content-Range", "*/0").split("/")[-1] or 0)
+    cols = ",".join(SUPA_COLS)
+    if not n:
+        return 0
+
+    def page(a):
+        return supa_req("GET", f"products?select={cols}&order=pop.asc", headers={"Range": f"{a}-{a + 999}"}).json()
+    with ThreadPoolExecutor(6) as ex:
+        parts = list(ex.map(page, range(0, n, 1000)))
+    items = [{k: v for k, v in p.items() if v is not None or k in ("old_price", "unit_price")} for part in parts for p in part]
+    for p in items:
+        for f in ("promo", "category", "subcategory", "volume", "image", "url", "unit_label"):
+            p.setdefault(f, "")
+    write_db(DB_FILE, head, items, sync=False)
+    return len(items)
+
+
+def supa_ensure():
+    """На Vercel перед роботою з базою один раз підтягуємо її з Supabase."""
+    if not PUBLIC or _supa_state["pulled"] or not supa_read_on():
+        return
+    with _supa_lock:
+        if _supa_state["pulled"]:
+            return
+        try:
+            supa_pull()
+        except Exception as e:
+            print("Supabase pull:", str(e)[:200])
+        _supa_state["pulled"] = True
+
+
+def supa_info():
+    if time.time() - _supa_state["info_t"] < 30 and _supa_state["info"]:
+        return _supa_state["info"]
+    head = (supa_req("GET", "meta?k=eq.db&select=v").json() or [{}])[0].get("v") or {}
+    info = {k: head.get(k) for k in ("updated", "count", "duration_s", "settings", "stores", "merged")}
+    _supa_state.update(info=info, info_t=time.time())
+    return info
 
 MAX_SEARCHES = 300
 KIND_LABEL = {"search": "пошук на сайтах", "url": "посилання", "catalog": "категорія АТБ",
@@ -3762,6 +3962,13 @@ def start_update(target="main", auto=False, settings=None, save_default=False):
         job.title = f"{'Доповнення' if append else 'Оновлення'} бази → {path.name}"
 
     def done(job):
+        _supa_state["in_job"] = True             # у Supabase переносимо один раз — наприкінці
+        try:
+            _done(job)
+        finally:
+            _supa_state["in_job"] = False
+
+    def _done(job):
         saved, n = False, 0
         if job.cancel and not job.save_partial:
             job.logm(f"⏹ Оновлення зупинено — {path.name} НЕ змінено")
@@ -3791,7 +3998,13 @@ def start_update(target="main", auto=False, settings=None, save_default=False):
                 ad["progress"] = prog
             ad["runs"] = ([rec] + ad["runs"])[:MAX_RUNS]
             save_admin(ad)
-        if saved and target in ("main", "append") and PUBLIC and gh_token():   # на Vercel база тимчасова — одразу на GitHub
+        if saved and target in ("main", "append") and supa_on():
+            try:
+                job.logm("☁️ Переношу базу в Supabase…")
+                supa_push(log=lambda m: job.logm("✅ " + m + " — сайт уже показує нові товари"))
+            except Exception as e:
+                job.logm(f"⚠ Supabase: {str(e)[:200]}")
+        elif saved and target in ("main", "append") and PUBLIC and gh_token():   # на Vercel база тимчасова — одразу на GitHub
             try:
                 job.logm("📤 Викладаю базу на GitHub, щоб сайт її показав…")
                 job.logm("✅ " + github_publish("Оновлення бази з адмінки сайту"))
@@ -3828,7 +4041,9 @@ def api_admin():
         "runs": ad["runs"], "searches": ad["searches"], "custom": load_custom(),
         "site": dict(ad["site"], ai_key=("••••" + ad["site"]["ai_key"][-4:]) if ad["site"].get("ai_key") else "",
                      gh_token=("••••" + gh_token()[-4:]) if gh_token() else ""),
-        "gh_env": bool(os.environ.get("GITHUB_TOKEN")), "public": PUBLIC, "intro": get_intro(), "kv": bool(_kv()), "db": db_info(),
+        "gh_env": bool(os.environ.get("GITHUB_TOKEN")), "public": PUBLIC, "intro": get_intro(), "kv": bool(_kv()),
+        "supa": {"url": supa_cfg()["url"], "anon": bool(supa_cfg()["anon"]), "key": bool(supa_cfg()["key"]),
+                 "env": bool(os.environ.get("SUPABASE_URL")), "last": _supa_state["last"]}, "db": db_info(),
         "running": j if job and job.status == "running" else None,
         "stores": [s for s in STORES if s["ready"]],
     })
@@ -3839,8 +4054,10 @@ def api_site():
     """Налаштування сайту для покупців (з адмін-панелі). Ключ ШІ сюди не віддаємо."""
     st = load_admin()["site"]
     it = get_intro()
+    sc = supa_cfg()
     return jsonify({"marquee_speed": st.get("marquee_speed", 25), "ai": bool((st.get("ai_key") or "").strip()) and not PUBLIC,
-                    "public": PUBLIC, "admin": is_admin(), "intro": it["on"], "intro_cfg": it["cfg"]})
+                    "public": PUBLIC, "admin": is_admin(), "intro": it["on"], "intro_cfg": it["cfg"],
+                    "supabase": ({"url": sc["url"], "anon": sc["anon"]} if sc["url"] and sc["anon"] else None)})
 
 
 @app.route("/logos/<fn>")

@@ -329,6 +329,12 @@ function renderAdmin(){
      <td>${c.selectors?"🤖 селектори ШІ":"🔎 автоаналіз"}${c.js?" · браузер":""}${c.param?` · ?${esc(c.param)}=`:""}</td><td>${fmtDate(c.added)}</td>
      <td><button class="gray sm" onclick="delCustom('${esc(c.key)}','${esc(c.name)}')">🗑</button></td></tr>`).join("")}</tbody></table>`:'<div class="info">Ще немає. Додаються на сайті кнопкою «＋ Додати» в кінці рядка магазинів.</div>'}
   </div>
+  <div class="apanel"><h3>☁️ База в Supabase</h3>
+   <div class="srow"><span class="info">${(a.supa||{}).url?`Проєкт: <b>${esc(a.supa.url)}</b> · читання ${a.supa.anon?"✅":"⚠ немає публічного ключа"} · запис ${a.supa.key?"✅":"⚠ немає секретного ключа"}${a.supa.last?" · останнє перенесення "+fmtDate(a.supa.last):""}`:"⚠ Supabase не налаштовано"}</span></div>
+   <div class="srow" style="margin-top:8px"><button onclick="supaPush()">☁️ Перенести базу в Supabase зараз</button><span class="info" id="supaMsg"></span></div>
+   ${(a.supa||{}).key&&!a.public?"":`<div class="srow" style="margin-top:10px"><label>Секретний ключ (Supabase → Project Settings → API Keys → secret / service_role):</label>
+    <input id="supaKey" type="password" placeholder="sb_secret_… або eyJ…" style="width:320px"><button onclick="saveSupa()">💾 Зберегти</button><span class="info" id="supaSaved"></span></div>`}
+   <div class="info" style="margin-top:6px">Сайт бере товари прямо з Supabase: спершу найкращі знижки кожного магазину (миттєво), а всю базу довантажує у фоні. Після кожного оновлення товарів база сама переноситься в Supabase, якщо є секретний ключ.${a.public?" На Vercel ключ додається в Settings → Environment Variables як SUPABASE_SERVICE_KEY.":" Ключ зберігається лише в admin.json на цьому Mac і на GitHub не потрапляє."}</div></div>
   <div class="apanel"><h3>📤 Публікація бази на сайт (GitHub → Vercel)</h3>
    <div class="srow"><button onclick="publishDb()">📤 Викласти базу на сайт зараз</button><span class="info" id="pubMsg">${(a.site||{}).gh_token?"Токен є ("+esc(a.site.gh_token)+")"+(a.gh_env?" — з налаштувань Vercel":""):"⚠ Немає GitHub-токена — публікація не працюватиме"}</span></div>
    ${a.gh_env?"":`<div class="srow" style="margin-top:10px"><label>GitHub-токен (Fine-grained, доступ до репозиторію atb-loot-parser, Contents: Read and write):</label>
@@ -343,6 +349,11 @@ function renderAdmin(){
  $("admin").querySelectorAll(".hrow").forEach(tr=>tr.onclick=()=>$("hdet"+tr.dataset.i).classList.toggle("hidden"));
  loadSuggestions();
 }
+async function supaPush(){$("supaMsg").textContent="Переношу… (до хвилини)";
+ try{const r=await fetch("/api/admin/supabase/push",{method:"POST"});const d=await r.json();$("supaMsg").textContent=r.ok?"✅ "+d.msg:"⚠ "+d.error}catch(e){$("supaMsg").textContent="⚠ "+e}}
+async function saveSupa(){const k=$("supaKey").value.trim();if(!k){$("supaSaved").textContent="Встав ключ";return}
+ try{const r=await fetch("/api/admin/supabase",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:k})});const d=await r.json();
+  $("supaSaved").textContent=r.ok?"✓ "+d.msg:"⚠ "+d.error;$("supaKey").value="";if(r.ok)setTimeout(loadAdmin,1500)}catch(e){$("supaSaved").textContent="⚠ "+e}}
 async function saveIntro(withCfg){const on=$("introOn").checked,body={on};
  if(withCfg){try{body.cfg=JSON.parse($("introCfg").value)}catch(e){$("introMsg").textContent="⚠ Налаштування — не JSON";return}}
  $("introLbl").textContent=on?"Увімкнена — бачать усі відвідувачі":"Вимкнена — нікому не показується";$("introMsg").textContent="Зберігаю…";
