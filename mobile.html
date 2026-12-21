@@ -499,6 +499,17 @@ svg.fxbg path{fill:var(--bc)}
 .st.on b{color:#000;font-weight:800}
 .plink{display:none}
 .sver{display:none}
+.smenu{position:fixed;inset:0;z-index:9000}
+.smenu .sm-bg{position:absolute;inset:0;background:rgba(20,20,24,.32);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);opacity:0;transition:opacity .25s}
+.smenu.on .sm-bg{opacity:1}.smenu.off .sm-bg{opacity:0}
+.smenu .sm-ava{position:absolute;transform-origin:0 0;transition:transform .38s cubic-bezier(.2,1.25,.35,1);pointer-events:none}
+.smenu .sm-ava .ring{margin:0!important}
+.smenu.off .sm-ava{transition-duration:.2s;opacity:0}
+.smenu .sm-card{position:absolute;left:50%;top:60%;width:min(300px,84vw);transform:translate(-50%,10px) scale(.96);opacity:0;background:rgba(255,255,255,.96);border-radius:22px;padding:6px;box-shadow:0 20px 60px rgba(0,0,0,.22);transition:opacity .25s .05s,transform .3s .05s cubic-bezier(.2,1,.3,1)}
+.smenu.on .sm-card{opacity:1;transform:translate(-50%,0) scale(1)}.smenu.off .sm-card{opacity:0;transition-delay:0s}
+.sm-h{display:flex;flex-direction:column;align-items:center;gap:2px;padding:12px 10px 10px;border-bottom:1px solid #eee;margin-bottom:4px}.sm-h b{font-size:18px}.sm-h small{color:#8a8d93;font-size:13px;text-align:center}
+.sm-card button{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;font:500 16px inherit;font-family:inherit;color:#111;padding:12px 14px;border-radius:14px;text-align:left;cursor:pointer}
+.sm-card button:active,.sm-card button:hover{background:#f1f2f4}.sm-card button span{width:24px;text-align:center;font-size:18px}
 .emptyb{display:flex;flex-direction:column;align-items:center;gap:6px;padding:28px 16px 8px;text-align:center}.emptyb b{font-size:20px}.emptyb span{color:#8a8d93;font-size:14px}
 .card.emptyc{pointer-events:none;box-shadow:none;background:#f6f7f8}.card.emptyc .ph{background:#eceef0!important}
 .card.emptyc i{display:block;height:14px;border-radius:7px;background:#eceef0;margin:10px 12px 0;width:80%}.card.emptyc i.s{width:55%}.card.emptyc i.p{width:40%;height:22px;margin-bottom:14px}
@@ -886,7 +897,7 @@ svg.fxbg path{fill:var(--bc)}
   <form class="sform" id="sform" action="javascript:void 0" onsubmit="event.preventDefault();doSearch();return false"><label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
    <input id="q" placeholder="Пошук товарів або брендів" autocomplete="off" enterkeyhint="search"><button type="button" class="clr hidden" id="qx" aria-label="Очистити">✕</button></label></form>
   <button class="round" onclick="openSort()" aria-label="Сортувати"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#222" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/></svg><span class="dot hidden" id="sortDot"></span></button>
-  <span class="sver" id="sver" title="Версія сайту">v 22.1</span>
+  <span class="sver" id="sver" title="Версія сайту">v 22.2</span>
  </div>
  <div id="dbView" class="dbv hidden"><div class="dbv-h"><b>🗄 База товарів</b><input id="dbq" placeholder="Пошук у базі: назва, магазин, акція…" oninput="dbRender(0)" autocomplete="off">
   <select id="dbs" onchange="dbRender(0)"></select><span id="dbn" class="dbn"></span><button class="xbtn" onclick="closeDbView()">✕</button></div>
@@ -996,26 +1007,74 @@ let CART=LS.get("cart",{}),FAV=LS.get("fav",{}),SEEN=LS.get("seen",{});
 GROUP=LS.get("group","");
 
 function toast(t){const e=$("toast");e.textContent=t;e.classList.add("show");clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove("show"),1600)}
-function haptic(){try{navigator.vibrate&&navigator.vibrate(8)}catch(e){}}
+// віброотклик: Android — navigator.vibrate; iPhone (iOS 18+) — «перемикач», що клацає з тактильним відгуком
+const HAPT=(()=>{try{const l=document.createElement("label");l.setAttribute("aria-hidden","true");
+ l.style.cssText="position:fixed;left:-200px;top:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none";
+ const i=document.createElement("input");i.type="checkbox";i.setAttribute("switch","");i.tabIndex=-1;l.appendChild(i);document.body.appendChild(l);return l}catch(e){return null}})();
+function haptic(strong){try{if(navigator.vibrate&&navigator.vibrate(strong?[12,50,18]:10))return;
+ if(HAPT){HAPT.click();if(strong)setTimeout(()=>HAPT.click(),110)}}catch(e){}}
 
 // ── сторіс ──
 function storiesOf(s){return ROWS.filter(r=>r.store===s.n&&r.image).sort((a,b)=>(b.discount||0)-(a.discount||0)).slice(0,10)
  .concat(ROWS.filter(r=>r.store===s.n&&!r.image).sort((a,b)=>(b.discount||0)-(a.discount||0)).slice(0,3)).slice(0,10)}
+// закріплені й сховані магазини (налаштування цього відвідувача)
+let SPREF={pin:[],hide:[]};try{SPREF=Object.assign(SPREF,JSON.parse(localStorage.getItem("storePrefs")||"{}"))}catch(e){}
+const saveSPref=()=>{try{localStorage.setItem("storePrefs",JSON.stringify(SPREF))}catch(e){}};
+function storyOrder(){const L=STORES.filter(s=>(!GROUP||s.g===GROUP)&&!SPREF.hide.includes(s.k));
+ return L.filter(s=>SPREF.pin.includes(s.k)).sort((a,b)=>SPREF.pin.indexOf(a.k)-SPREF.pin.indexOf(b.k)).concat(L.filter(s=>!SPREF.pin.includes(s.k)))}
 function renderStories(){
- $("stories").innerHTML=STORES.filter(s=>!GROUP||s.g===GROUP).map(s=>{const has=ROWS.some(r=>r.store===s.n);
+ $("stories").innerHTML=storyOrder().map(s=>{const has=ROWS.some(r=>r.store===s.n);
   return `<button class="st${STORE===s.k?" on":""}" data-st="${s.k}" ${has?"":'data-off="1" aria-disabled="true" title="Поки немає акцій"'} style="--c:${s.c};--rc:${s.rc||s.c};--g:${grad(s)};${has?"":"opacity:.45;cursor:default"}">
-   <div class="ring"><div><div class="lg lg-${s.k}${s.custom?(/^\/logos\//.test(s.logo||"")?" lg-own":" lg-custom"):""}">${logoHtml(s)}</div></div></div><b>${esc(s.t||s.l)}</b></button>`}).join("")+
+   <div class="ring"><div><div class="lg lg-${s.k}${s.custom?(/^\/logos\//.test(s.logo||"")?" lg-own":" lg-custom"):""}">${logoHtml(s)}</div></div></div><b>${SPREF.pin.includes(s.k)?"📌 ":""}${esc(s.t||s.l)}</b></button>`}).join("")+
   `<button class="st addst" data-add="1" style="--rc:#d9d9db"><div class="ring"><div><div class="lg"><svg viewBox="0 0 24 24" width="44%" height="44%"><path d="M12 4v16M4 12h16" stroke="#c9c9cb" stroke-width="2.6"/></svg></div></div></div><b>Додати</b></button>`;
 }
-// тап — сторіс; затиснути — сторінка магазину в його кольорі
+// тап — сторінка магазину (з віброоткликом); затиснути — меню магазину
 (()=>{let t=0,lp=false,x0=0,y0=0,el=null;
  const box=$("stories");
  box.addEventListener("pointerdown",e=>{el=e.target.closest(".st");if(!el||el.dataset.off){el=null;return}lp=false;x0=e.clientX;y0=e.clientY;el.classList.add("press");
-  t=0});
+  clearTimeout(t);const me=el;t=setTimeout(()=>{if(el!==me)return;lp=true;me.classList.remove("press");haptic(true);openStoreMenu(me)},480)});
  box.addEventListener("pointermove",e=>{if(el&&Math.hypot(e.clientX-x0,e.clientY-y0)>10){clearTimeout(t);el.classList.remove("press");el=null}});
- const up=()=>{clearTimeout(t);if(el){el.classList.remove("press");haptic();if(el.dataset.add)openAddStore();else enterStore(el.dataset.st,el.querySelector(".ring"))}el=null};
+ const up=()=>{clearTimeout(t);if(el&&lp&&!navigator.vibrate)haptic();       // iPhone: відгук на відпускання після довгого натиску
+  if(el&&!lp){el.classList.remove("press");haptic();if(el.dataset.add)openAddStore();else enterStore(el.dataset.st,el.querySelector(".ring"))}el=null;lp=false};
  box.addEventListener("pointerup",up);box.addEventListener("pointercancel",()=>{clearTimeout(t);el&&el.classList.remove("press");el=null});
  box.addEventListener("contextmenu",e=>e.preventDefault());})();
+// ── меню магазину (довгий натиск на аватарку) ──
+const SITE_URL={atb:"https://www.atbmarket.com/",silpo:"https://silpo.ua/",simi:"https://sim23.ua/",avrora:"https://avrora.ua/",kopiyochka:"https://kopiyochka.ua/",
+ eva:"https://eva.ua/",brocard:"https://www.brocard.ua/",makeup:"https://makeup.com.ua/",jysk:"https://jysk.ua/",sinsay:"https://www.sinsay.com/ua/uk/",auchan:"https://auchan.ua/"};
+function openStoreMenu(btn){
+ closeStoreMenu();
+ const add=!!btn.dataset.add,k=btn.dataset.st,s=add?null:SBY[k];
+ const ring=btn.querySelector(".ring").getBoundingClientRect();
+ let head,items;
+ if(add){const hid=SPREF.hide.map(x=>SBY[x]).filter(Boolean);
+  head=`<b>Магазини</b><small>${hid.length?`Сховано: ${hid.map(x=>esc(x.t||x.l)).join(", ")}`:"Усі магазини показані"}</small>`;
+  items=[["➕","Запропонувати новий магазин","add"]].concat(hid.length?[["👁","Показати всі сховані","unhide"]]:[]).concat(SPREF.pin.length?[["↺","Скинути закріплення","unpin"]]:[])}
+ else{const L=ROWS.filter(r=>r.store===s.n),mx=L.reduce((m,r)=>Math.max(m,r.discount||0),0),pin=SPREF.pin.includes(k);
+  head=`<b>${esc(s.t||s.l)}</b><small>${L.length.toLocaleString("uk")} ${L.length%10===1&&L.length%100!==11?"акція":"акцій"}${mx?` · до −${mx}%`:""}</small>`;
+  items=[["🔥","Найкращі знижки — сторіс","story"],["🏬","Усі акції магазину","open"],["🔎","Шукати в цьому магазині","search"],
+   [pin?"📍":"📌",pin?"Відкріпити":"Закріпити першим","pin"],["🙈","Сховати з рядка","hide"]].concat(SITE_URL[k]?[["🌐","Відкрити сайт магазину","site"]]:[])}
+ const m=document.createElement("div");m.className="smenu";m.id="smenu";
+ m.innerHTML=`<div class="sm-bg"></div><div class="sm-ava" style="${(btn.getAttribute("style")||"").replace(/opacity:[^;]*;?/,"")};--k:${getK()}px;left:${ring.left}px;top:${ring.top}px;width:${ring.width}px;height:${ring.height}px">${btn.querySelector(".ring").outerHTML}</div>
+  <div class="sm-card" role="menu"><div class="sm-h">${head}</div>${items.map(([i,t,a])=>`<button role="menuitem" data-a="${a}"><span>${i}</span>${t}</button>`).join("")}</div>`;
+ document.body.appendChild(m);
+ const ava=m.querySelector(".sm-ava"),card=m.querySelector(".sm-card");
+ const big=Math.min(150,innerWidth*.36),cx=innerWidth/2,ty=Math.max(24,Math.min(innerHeight*.18,innerHeight-big-card.offsetHeight-60));
+ requestAnimationFrame(()=>{m.classList.add("on");ava.style.transform=`translate(${cx-big/2-ring.left}px,${ty-ring.top}px) scale(${big/ring.width})`;
+  card.style.top=(ty+big+22)+"px"});
+ m.querySelector(".sm-bg").onclick=closeStoreMenu;
+ card.onclick=e=>{const b=e.target.closest("[data-a]");if(!b)return;haptic();const a=b.dataset.a;closeStoreMenu();
+  if(a==="story")openStory(k,0,btn);
+  else if(a==="open")enterStore(k,btn.querySelector(".ring"));
+  else if(a==="search"){enterStore(k,btn.querySelector(".ring"));setTimeout(()=>{const q=document.querySelector("#q");q&&q.focus()},450)}
+  else if(a==="pin"){SPREF.pin=SPREF.pin.includes(k)?SPREF.pin.filter(x=>x!==k):[k].concat(SPREF.pin);saveSPref();renderStories();toast(SPREF.pin.includes(k)?"📌 Закріплено першим":"Відкріплено")}
+  else if(a==="hide"){SPREF.hide.push(k);SPREF.pin=SPREF.pin.filter(x=>x!==k);saveSPref();renderStories();toast("Сховано. Повернути — затисни «Додати»")}
+  else if(a==="site")open(SITE_URL[k],"_blank","noopener");
+  else if(a==="add")openAddStore();
+  else if(a==="unhide"){SPREF.hide=[];saveSPref();renderStories();toast("Усі магазини знову видно")}
+  else if(a==="unpin"){SPREF.pin=[];saveSPref();renderStories();toast("Закріплення скинуто")}};
+ addEventListener("keydown",smEsc)}
+function smEsc(e){if(e.key==="Escape")closeStoreMenu()}
+function closeStoreMenu(){const m=$("smenu");if(!m)return;removeEventListener("keydown",smEsc);m.classList.remove("on");m.classList.add("off");setTimeout(()=>m.remove(),260)}
 let SV=null;
 const STORY_MS=7000;
 function openStory(k,i=0,fromEl=null,cube=null){

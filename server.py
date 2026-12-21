@@ -170,7 +170,8 @@ def get_html(url, tries=2):
     if last and "403" in last:
         msg += (" — сайт блокує запит. curl_cffi не встановлено для цього Python. Виконай у терміналі: "
                 + INSTALL_CMD + " і перезапусти програму") if not HAS_CFFI else \
-               " — сайт блокує навіть запит «як браузер» (Cloudflare). Спробуй пізніше або з іншої мережі/VPN"
+               " — сайт блокує навіть запит «як браузер» (Cloudflare)." + (" Сервер Vercel цей магазин блокує — онови його на Mac (звідти база теж піде в Supabase)."
+               if PUBLIC else " Спробуй пізніше або з іншої мережі/VPN")
     raise RuntimeError(msg)
 
 
@@ -3347,6 +3348,11 @@ def api_admin_db_clear():
             backup = None
         data["merged"] = datetime.now().isoformat(timespec="seconds")
         write_db(DB_FILE, data, keep, sync=False)
+    if scope in ("all", "store"):
+        with _admin_lock:                     # «продовжити з місця зупинки» після очищення починає спочатку
+            ad = load_admin()
+            ad["progress"] = {}
+            save_admin(ad)
     msg = f"Видалено {removed} товарів, лишилось {len(keep)}"
     if backup:
         msg += f". Резервна копія: {backup.name}" + (" (на Vercel вона тимчасова)" if PUBLIC else "")
