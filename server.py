@@ -56,6 +56,18 @@ if PUBLIC:
             shutil.copytree(_ROOT / "logos", DATA / "logos")
     except OSError:
         pass
+    if not (DATA / "tovars.json").exists():          # папка public/ на Vercel — лише для CDN, тож беремо базу звідти
+        try:
+            import requests as _rq
+            for _h in (os.environ.get("VERCEL_PROJECT_PRODUCTION_URL"), os.environ.get("VERCEL_URL")):
+                if not _h:
+                    continue
+                _r = _rq.get(f"https://{_h}/tovars.json", timeout=25)
+                if _r.ok and _r.content[:1] == b"{":
+                    (DATA / "tovars.json").write_bytes(_r.content)
+                    break
+        except Exception:
+            pass
 
 try:
     import lxml  # noqa: F401  — швидкий парсер HTML (у 5–10 разів швидший за вбудований)
@@ -2975,7 +2987,7 @@ def mobile_page():
 
 # ═════════════════════════ БАЗА ТОВАРІВ tovars.json ═════════════════════════
 DB_FILE = DATA / "tovars.json"
-_PUBLIC_OK = ("/", "/m", "/api/stores", "/api/db", "/api/db/info", "/api/site", "/favicon.ico", "/api/search1")
+_PUBLIC_OK = ("/", "/m", "/api/stores", "/api/db", "/api/db/info", "/api/site", "/favicon.ico", "/api/search1", "/api/promos")
 
 # ─────────── пароль адміністратора ───────────
 # У коді лише хеш (PBKDF2), самого пароля тут немає. Змінити пароль: змінна середовища ADMIN_PASSWORD
