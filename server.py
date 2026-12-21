@@ -1007,6 +1007,8 @@ STORES = [
     {"key": "brocard", "name": "Брокард", "emoji": "🔵", "color": "#1e7f8f", "host": "brocard.ua", "ready": True},
     {"key": "makeup", "name": "Мейкап", "emoji": "⚫️", "color": "#222222", "host": "makeup.com.ua", "ready": True},
     {"key": "jysk", "name": "JYSK", "emoji": "🔷", "color": "#143c8a", "host": "jysk.ua", "ready": True},
+    {"key": "sinsay", "name": "Sinsay", "emoji": "⚫️", "color": "#111111", "host": "sinsay.com", "ready": True},
+    {"key": "auchan", "name": "Ашан", "emoji": "🔴", "color": "#e2001a", "host": "auchan.ua", "ready": True},
 ]
 STORE = {s["key"]: s for s in STORES}
 NAME2KEY = {s["name"]: s["key"] for s in STORES}
@@ -1172,6 +1174,144 @@ def jysk_pages(soup, url, n_on_page):
 #   pager  — де шукати посилання пагінації
 #   more   — кнопка «Завантажити ще» замість сторінок (натискаємо її у браузері)
 #   search — адреса пошуку на сайті
+
+# ═════════════════════════ АШАН (express.auchan.ua) — товари є прямо в HTML ═════════════════════════
+AUCHAN = "https://express.auchan.ua/"
+
+
+def parse_auchan(soup):
+    """Картки акцій і пошуку: ціна-факт «priceFormatter» (9 ,90) або «176,90 грн», стара — *_price_value_old."""
+    out, seen = [], set()
+    for actual in soup.select("[class*='price_value_actual']"):
+        card = actual
+        for _ in range(9):
+            card = card.parent
+            if card is None or (card.select_one("img") and card.select_one("a[href]")):
+                break
+        if card is None:
+            continue
+        a = card.select_one("a[class*='data__name']") or card.select_one("a[title]") or card.select_one("a[href]")
+        if not a:
+            continue
+        url = urljoin(AUCHAN, a.get("href", ""))
+        if url in seen:
+            continue
+        seen.add(url)
+        for x in a.select("[class*='promotion']"):
+            x.decompose()
+        name = " ".join(a.get_text(" ", strip=True).split()) or a.get("title", "")
+        num = lambda el: to_float(re.sub(r"[^\d,.\s]", " ", "".join(
+            t for t in el.find_all(string=True, recursive=True)
+            if not (t.parent and "currency" in " ".join(t.parent.get("class", []))))).strip()) if el else None
+        new = num(actual)
+        old_el = card.select_one("[class*='price_value_old']")
+        old = num(old_el)
+        unit = ""
+        cur = actual.select_one("[class*='currency']")
+        if cur and "/" in cur.get_text():
+            unit = "за " + cur.get_text(" ", strip=True).split("/", 1)[1].strip()
+        disc_el = card.select_one("[class*='discount']") or card.select_one("[class*='percent']")
+        disc = int(to_float(disc_el.get_text()) or 0) if disc_el else None
+        img = card.select_one("img")
+        if not name or not new:
+            continue
+        row = make_row("Ашан", name, url, img_url(img, AUCHAN) if img else "",
+                       old if old and old > new else None, new, disc or None)
+        out.append(row)
+    return out
+
+
+def parse_auchan_promos(soup):
+    out = []
+    for li in soup.select("li[class*='_promo']"):
+        a = li.select_one("a[href*='/promotion/']")
+        if not a or "Завершена" in li.get_text(" "):
+            continue
+        img = li.select_one("img")
+        t = li.select_one("[class*='promo_title']")
+        out.append({"title": (t.get_text(" ", strip=True) if t else (img.get("alt") if img else "")) or "Акція Ашан",
+                    "url": urljoin(AUCHAN, a["href"]), "image": img_url(img, AUCHAN) if img else ""})
+    return out
+
+
+def auchan_pages(first, url, n1):
+    """Сторінки у вигляді …/l/page-5/ ."""
+    nums = [int(m.group(1)) for a in first.select("a[href*='/l/page-']")
+            for m in [re.search(r"/l/page-(\d+)/?", a.get("href", ""))] if m]
+    base = re.sub(r"/l/page-\d+/?$", "", url.split("?")[0].rstrip("/"))
+    return (max(nums) if nums else 1), (lambda p, base=base: f"{base}/l/page-{p}/" if p > 1 else base + "/")
+
+
+# ═════════════════════════ SINSAY — через їхній API (розпродаж) і Algolia (пошук) ═════════════════════════
+SINSAY = "https://www.sinsay.com/ua/uk/"
+SIN_SALE_API = ("https://arch.sinsay.com/api/1045/category/66595/productsWithoutFilters?"
+                "filters[sortBy]=3&dsVersion=spv_v1.0.1-white&flags[MappedSizes]=1&offset=0&pageSize=50")
+SIN_PAGE = 50
+_sin_algolia = {"t": 0, "cfg": ("4DBLBFMEJV", "566e6cfa36d8f8ff321859922732bbd3", "PRODUCT_SIN_UA_UK")}
+
+
+def sinsay_algolia():
+    """Публічний пошуковий ключ Algolia, який Sinsay сам віддає браузеру на головній (оновлюємо раз на 6 год)."""
+    if time.time() - _sin_algolia["t"] > 6 * 3600:
+        _sin_algolia["t"] = time.time()
+        try:
+            h = get_html(SINSAY)
+            m = [re.search(p + r"\s*:\s*['\"](\w+)['\"]", h) for p in ("applicationId", "searchApiKey", "productPrimaryIndex")]
+            if all(m):
+                _sin_algolia["cfg"] = tuple(x.group(1) for x in m)
+        except Exception:
+            pass
+    return _sin_algolia["cfg"]
+
+
+def _first_url(o):
+    if isinstance(o, str):
+        return o if o.startswith("http") else ""
+    if isinstance(o, dict):
+        for k in ("medium", "original", "front", "url", "small"):
+            if k in o:
+                u = _first_url(o[k])
+                if u:
+                    return u
+        o = list(o.values())
+    if isinstance(o, list):
+        for x in o:
+            u = _first_url(x)
+            if u:
+                return u
+    return ""
+
+
+def sinsay_row(p):
+    new = to_float(p.get("final_price") or p.get("mobile_final_price"))
+    old = to_float(p.get("price") or p.get("regular_price") or p.get("mobile_regular_price"))
+    img = _first_url(p.get("img") or p.get("images") or p.get("photos") or p.get("gallery"))
+    return make_row("Sinsay", str(p.get("name") or ""), p.get("url") or "", img,
+                    old if old and new and old > new else None, new, None)
+
+
+def sinsay_api_page(url):
+    """url: адреса API розпродажу (з offset) або сторінка пошуку …/?query=…&p=N."""
+    q = dict(parse_qsl(urlparse(url).query))
+    if "query" in q:                                      # пошук через Algolia
+        app, key, index = sinsay_algolia()
+        r = requests.post(f"https://{app.lower()}-dsn.algolia.net/1/indexes/{index}/query", timeout=25,
+                          headers={"x-algolia-application-id": app, "x-algolia-api-key": key, "Content-Type": "application/json"},
+                          data=json.dumps({"query": q["query"].replace("-", " "), "hitsPerPage": SIN_PAGE, "page": int(q.get("p", 1)) - 1}))
+        r.raise_for_status()
+        d = r.json()
+        return {"total": d.get("nbHits") or 0, "pages": d.get("nbPages") or 1}, [x for x in map(sinsay_row, d.get("hits") or []) if x["name"] and x["new_price"]]
+    d = json.loads(get_html(url))
+    return {"total": d.get("productsTotalAmount") or 0}, [x for x in map(sinsay_row, d.get("products") or []) if x["name"] and x["new_price"]]
+
+
+def sinsay_pages(data, url, n1):
+    if "query=" in url:
+        return max(1, int(data.get("pages") or 1)), (lambda p: with_page(url, p, "p"))
+    last = max(1, -(-int(data.get("total") or 0) // SIN_PAGE))
+    return last, (lambda p: with_page(url, (p - 1) * SIN_PAGE, "offset"))
+
+
 ADAPTERS = {
     "atb":    {"base": ATB, "parser": parse_atb, "pager": ".product-pagination a[href]", "param": "page",
                "promos_url": ATB + "/promo/all", "promos_parser": parse_atb_promos,
@@ -1206,6 +1346,14 @@ ADAPTERS = {
     "eva":    {"base": EVA, "parser": parse_eva, "pager": "a[href]", "param": "p",
                "promos_url": EVA + "/ua/promotion/", "promos_parser": parse_eva_promos,
                "search": lambda q: f"{EVA}/ua/search/?q={quote_plus(q)}"},
+    "sinsay": {"base": SINSAY, "api": sinsay_api_page, "pages": sinsay_pages,
+               "parser": lambda soup: [], "pager": ".nothing", "param": "offset",
+               "promos_static": [{"title": "До -50% РОЗПРОДАЖ", "url": SIN_SALE_API, "image": "",
+                                  "page": SINSAY + "all/rozprodazh-do-50"}],
+               "search": lambda q: f"{SINSAY}?query={quote(q.replace(' ', '-'))}"},
+    "auchan": {"base": AUCHAN, "parser": parse_auchan, "pager": "a[href*='/l/page-']", "param": "page",
+               "pages": auchan_pages, "promos_url": AUCHAN + "promotions/", "promos_parser": parse_auchan_promos,
+               "search": lambda q: f"{AUCHAN}search/{quote(q)}/"},
 }
 
 
@@ -2774,11 +2922,15 @@ def api_search1():
     job.limits = {name: SEARCH1_LIMIT}
     t0 = time.time()
     err = None
+    stop = threading.Timer(22, lambda: setattr(job, "cancel", True))   # довше не чекаємо — віддаємо, що встигли
+    stop.daemon = True
+    stop.start()
     try:
         run_listing(job, k, ADAPTERS[k]["search"](query), f"пошук «{query}»", is_promo=False,
                     keep=(lambda r: name_matches(r["name"], query, True)) if phrase else None)
     except Exception as e:
         err = str(e)[:200]
+    stop.cancel()
     rows = [e for e in job.events if e.get("name")]
     if not rows and not err:
         err = next((x["m"] for x in job.log if x["m"].startswith("⚠")), None)
@@ -2817,13 +2969,43 @@ def api_stores():
     return jsonify(STORES)
 
 
+PROMOS_FILE = DATA / "promos.json"                 # останні банери акцій, які вдалося завантажити
+
+
+def _promos_snapshot():
+    snap = {}
+    for f in (_ROOT / "promos.json", PROMOS_FILE):    # спершу знімок із репозиторію, поверх — свіжіший локальний
+        try:
+            snap.update(json.loads(f.read_text(encoding="utf-8")))
+        except Exception:
+            pass
+    return snap
+
+
 @app.route("/api/promos")
 def api_promos():
+    """Банери акцій магазину. Якщо сайт не пустив (напр. Cloudflare на Vercel) — останній збережений знімок."""
     key = request.args.get("store", "atb")
+    err = None
     try:
-        return jsonify(get_store_promos(key))
+        got = get_store_promos(key)
+        if got and any(p.get("image") for p in got):
+            try:
+                snap = {}
+                if PROMOS_FILE.exists():
+                    snap = json.loads(PROMOS_FILE.read_text(encoding="utf-8"))
+                snap[key] = got
+                PROMOS_FILE.write_text(json.dumps(snap, ensure_ascii=False), encoding="utf-8")
+            except Exception:
+                pass
+        if got:
+            return jsonify(got)
     except Exception as e:
-        return jsonify({"error": str(e)}), 502
+        err = str(e)
+    old = _promos_snapshot().get(key)
+    if old:
+        return jsonify(old)
+    return jsonify({"error": err or "акцій не знайдено"}), 502
 
 
 @app.route("/api/overview")

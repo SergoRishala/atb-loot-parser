@@ -15,6 +15,7 @@ cd "$REPO" && git pull --ff-only -q
 cp "$SRC"/server.py "$SRC"/mobile.html "$SRC"/index.html "$SRC"/app.js "$SRC"/style.css "$SRC"/start.command .
 mkdir -p public && cp "$SRC/tovars.json" public/tovars.json
 [ -f "$SRC/stores.json" ] && cp "$SRC/stores.json" .
+[ -f "$SRC/promos.json" ] && cp "$SRC/promos.json" .
 [ -d "$SRC/logos" ] && mkdir -p logos && cp -R "$SRC/logos/." logos/
 git add -A
 if git diff --cached --quiet; then echo "Нічого нового — сайт уже актуальний."; else
