@@ -1023,6 +1023,7 @@ STORES = [
     {"key": "jysk", "name": "JYSK", "emoji": "🔷", "color": "#143c8a", "host": "jysk.ua", "ready": True},
     {"key": "sinsay", "name": "Sinsay", "emoji": "⚫️", "color": "#111111", "host": "sinsay.com", "ready": True},
     {"key": "podorozhnyk", "name": "Подорожник", "emoji": "💊", "color": "#009F76", "host": "podorozhnyk.ua", "ready": True},
+    {"key": "blyzenko", "name": "Близенько", "emoji": "🥬", "color": "#8FC95C", "host": "blyzenko.ua", "ready": True},
     {"key": "rukavychka", "name": "Рукавичка", "emoji": "🧤", "color": "#F37021", "host": "rukavychka.ua", "ready": True},
     {"key": "auchan", "name": "Ашан", "emoji": "🔴", "color": "#e2001a", "host": "auchan.ua", "ready": True},
 ]
@@ -1474,6 +1475,54 @@ def ruk_pages(first, url, n1):
     return last, purl
 
 
+
+# ═════════════════════════ БЛИЗЕНЬКО (blyzenko.ua — WordPress, акції віддає wp-json) ═════════════════════════
+BLZ = "https://blyzenko.ua/"
+
+
+def blz_api_page(url):
+    """Сторінка «Акції» малюється Vue з /wp-json/wp/v2/blyzenko-page/promotions: acf.sale (тижневі) і acf.sale_suddenly («раптові»)."""
+    acf = (json.loads(get_html(BLZ + "wp-json/wp/v2/blyzenko-page/promotions")) or {}).get("acf") or {}
+    today = datetime.now().date()
+    rows, seen = [], set()
+    for grp, title in (("sale", "Акції тижня"), ("sale_suddenly", "Раптові знижки")):
+        for it in acf.get(grp) or []:
+            name = " ".join(str(it.get("name_product") or "").split()).capitalize()
+            extra = " ".join(str(it.get("producer") or "").split())
+            try:
+                if it.get("sale_period_to") and datetime.strptime(it["sale_period_to"], "%d/%m/%Y").date() < today:
+                    continue
+            except ValueError:
+                pass
+            full = f"{name}, {extra}" if extra else name
+            im = it.get("image_product") or {}
+            img = (im.get("sizes") or {}).get("medium") or im.get("url") or ""
+            slug = re.sub(r"[^a-z0-9]+", "-", (im.get("name") or "")).strip("-") or str(abs(hash(full)) % 10 ** 8)
+            u = f"{BLZ}promotions#{slug}"
+            if not name or u in seen:
+                continue
+            seen.add(u)
+            r = make_row("Близенько", full, u, img, to_float(it.get("product_price")), to_float(it.get("sale_price")))
+            r["promo"] = title
+            if it.get("sale_period_to"):
+                r["until"] = it["sale_period_to"].replace("/", ".")
+            rows.append(r)
+    return {"total": len(rows), "pages": 1}, rows
+
+
+def parse_blz_promos(soup):
+    out = []
+    try:
+        d = json.loads(get_html(BLZ + "wp-json/wp/v2/promo?page=1&per_page=100"))
+    except Exception:
+        d = {}
+    for it in d.get("posts") or []:
+        m = re.search(r'src="([^"]+)"', it.get("image") or "")
+        out.append({"title": " ".join(str(it.get("title") or "").split()) or "Акція Близенька",
+                    "url": it.get("url") or BLZ + "promotions", "image": m.group(1) if m else ""})
+    return out
+
+
 ADAPTERS = {
     "atb":    {"base": ATB, "parser": parse_atb, "pager": ".product-pagination a[href]", "param": "page",
                "promos_url": ATB + "/promo/all", "promos_parser": parse_atb_promos,
@@ -1513,6 +1562,9 @@ ADAPTERS = {
                "promos_static": [{"title": "До -50% РОЗПРОДАЖ", "url": SIN_SALE_API, "image": "",
                                   "page": SINSAY + "all/rozprodazh-do-50"}],
                "search": lambda q: f"{SINSAY}?query={quote(q.replace(' ', '-'))}"},
+    "blyzenko": {"base": BLZ, "api": blz_api_page, "pages": lambda data, url, n1: (1, lambda p: url), "parser": lambda soup: [],
+                 "pager": ".nothing", "param": "page", "banners": lambda: parse_blz_promos(None),
+                 "promos_static": [{"title": "Акції тижня", "url": BLZ + "promotions", "image": ""}]},
     "rukavychka": {"base": RUK, "parser": parse_ruk, "pager": ".pagination a[href]", "param": "page", "pages": ruk_pages,
                    "promos_static": [{"title": "Акції Рукавички", "url": RUK + "specials/", "image": ""}],
                    "search": lambda q: f"{RUK}search/?search={quote(q)}"},
@@ -3695,6 +3747,12 @@ def api_promos():
     err = None
     try:
         got = get_store_promos(key)
+        ad = ADAPTERS.get(key) or {}
+        if ad.get("banners"):                      # банери з фото, хоч товари й беруться одним списком
+            try:
+                got = list(got or []) + cached("banners:" + key, ad["banners"])
+            except Exception:
+                pass
         if got and any(p.get("image") for p in got):
             try:
                 snap = {}
