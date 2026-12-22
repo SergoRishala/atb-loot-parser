@@ -2859,7 +2859,16 @@ def ai_generate(body, timeout=90):
         r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                           headers={"x-goog-api-key": key}, json=body, timeout=timeout)
     if r.status_code != 200:
-        raise RuntimeError(f"ШІ відповів помилкою {r.status_code}: {r.text[:300]}")
+        t = r.text
+        m = re.search(r"project (\d+)", t)
+        if r.status_code == 403 and ("has not been used" in t or "SERVICE_DISABLED" in t):
+            raise RuntimeError("у Google Cloud не увімкнено Vertex AI API" + (f" (проєкт {m.group(1)})" if m else "") +
+                               " — увімкни його в console.cloud.google.com → APIs → Vertex AI API → Enable")
+        if r.status_code in (401, 403):
+            raise RuntimeError(f"ключ ШІ не підходить ({r.status_code})")
+        if r.status_code == 429:
+            raise RuntimeError("вичерпано ліміт запитів до ШІ, спробуй трохи згодом")
+        raise RuntimeError(f"помилка {r.status_code}")
     return r.json()
 
 
