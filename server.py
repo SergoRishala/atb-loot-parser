@@ -1037,6 +1037,8 @@ STORES = [
     {"key": "jysk", "name": "JYSK", "emoji": "🔷", "color": "#143c8a", "host": "jysk.ua", "ready": True},
     {"key": "sinsay", "name": "Sinsay", "emoji": "⚫️", "color": "#111111", "host": "sinsay.com", "ready": True},
     {"key": "podorozhnyk", "name": "Подорожник", "emoji": "💊", "color": "#009F76", "host": "podorozhnyk.ua", "ready": True},
+    {"key": "epicentr", "name": "Епіцентр", "emoji": "🏗", "color": "#0050A0", "host": "epicentrk.ua", "ready": True},
+    {"key": "rozetka", "name": "Rozetka", "emoji": "🟢", "color": "#00A046", "host": "rozetka.com.ua", "ready": True},
     {"key": "varus", "name": "Varus", "emoji": "🟠", "color": "#FF6100", "host": "varus.ua", "ready": True},
     {"key": "fora", "name": "Фора", "emoji": "🟢", "color": "#E2001A", "host": "fora.ua", "ready": True},
     {"key": "anc", "name": "АНЦ", "emoji": "💚", "color": "#00A651", "host": "anc.net.ua", "ready": True},
@@ -1713,8 +1715,11 @@ def anc_row(it):
     d = ((it.get("promotion") or {}).get("discount")) or 0
     cands = [x for x in (price * (100 - d) / 100 if price and d else None, to_float(it.get("pharmacyMinPrice"))) if x]
     new = round(min(cands), 2) if d and cands else price
+    pic = it.get("picture") or ""
+    if pic and not re.search(r"\.(webp|jpe?g|png|gif)(\?|$)", pic, re.I):
+        pic += ".webp"                                  # сайт додає .webp сам; без нього картинка не віддається
     return make_row("АНЦ", " ".join(str(it.get("name") or "").split()), ANC + "item/" + (it.get("link") or ""),
-                    it.get("picture") or "", price if new and price and new < price else None, new)
+                    pic, price if new and price and new < price else None, new)
 
 
 def anc_api_page(url):
@@ -1765,11 +1770,16 @@ def parse_911(soup):
         new_el, old_el = it.select_one(".price-new"), it.select_one(".price-old")
         disc = it.select_one(".g-tag-sales b, .g-tag-sales")
         img = it.select_one(".b-prod__thumb img") or it.select_one("img")
+        meta = it.select_one("meta[itemprop=contentUrl]")
+        lazy = re.search(r"https?://\S+?\.(?:jpe?g|png|webp)", (img.get("v-img-lazy-load") or "") if img else "")
+        image = (meta.get("content") if meta and meta.get("content") else "") or (lazy.group(0) if lazy else "") or (img_url(img, A911) if img else "")
+        if "noPhoto" in image:
+            image = ""
         name = " ".join(a.get_text(" ", strip=True).split())
         new = to_float(new_el.get_text(" ", strip=True)) if new_el else None
         if not name or not new:
             continue
-        out.append(make_row("Аптека 9-1-1", name, url, img_url(img, A911) if img else "",
+        out.append(make_row("Аптека 9-1-1", name, url, image,
                             to_float(old_el.get_text(" ", strip=True)) if old_el else None, new,
                             discount_in(disc.get_text(" ", strip=True)) if disc else None))
     return out
@@ -1786,6 +1796,177 @@ def parse_911_promos(soup):
         out.append({"title": (img.get("alt") if img else "") or " ".join(a.get_text(" ", strip=True).split()) or "Акція 9-1-1",
                     "url": urljoin(A911, a["href"]), "image": img_url(img, A911) if img else ""})
     return out
+
+
+# ═════════════════════════ ЕПІЦЕНТР (epicentrk.ua — HTML з data-атрибутами, сторінки ?PAGEN_1=N) ═════════════════════════
+EPI = "https://epicentrk.ua/"
+
+
+def _data_val(el):
+    d = el.select_one("data[itemprop=price]") or el.select_one("data[value]") if el else None
+    return to_float(d.get("value") or d.get("content")) if d else (to_float(el.get_text(" ", strip=True)) if el else None)
+
+
+def parse_epi(soup):
+    out, seen = [], set()
+    for nm in soup.select("[data-product-card-name]"):
+        card = nm
+        for _ in range(10):
+            card = card.parent
+            if card is None or (card.select_one("[data-product-price-main]") and card.select_one("[data-product-picture] img, img")):
+                break
+        if card is None:
+            continue
+        a = nm.select_one("a[href]") or card.select_one("a[data-product-picture][href]")
+        if not a:
+            continue
+        url = urljoin(EPI, a["href"]).split("?")[0]
+        if url in seen:
+            continue
+        seen.add(url)
+        img = card.select_one("a[data-product-picture] img") or card.select_one("img[itemprop=image]") or card.select_one("img")
+        new = _data_val(card.select_one("[data-product-price-main]"))
+        old = _data_val(card.select_one("[data-product-price-old]"))
+        st = card.select_one("[data-sticker-title]")
+        name = " ".join((a.get("title") or a.get_text(" ", strip=True)).split())
+        if not name or not new:
+            continue
+        out.append(make_row("Епіцентр", name, url, img_url(img, EPI) if img else "", old, new,
+                            discount_in(st.get("data-sticker-title")) if st else None))
+    return out
+
+
+def epi_pages(soup, url, n1):
+    nums, base = [], None
+    for a in soup.select('a[href*="PAGEN_1="]'):
+        m = re.search(r"PAGEN_1=(\d+)", a.get("href", ""))
+        if m:
+            nums.append(int(m.group(1)))
+            base = base or urljoin(EPI, a["href"])
+    last = max(nums) if nums else 1
+    base = base or url
+    return last, (lambda p: with_page(base, p, "PAGEN_1"))
+
+
+def epi_count(soup):
+    m = re.search(r"Всі товари\s*\((\d+)\)", soup.get_text(" ", strip=True))
+    return int(m.group(1)) if m else None
+
+
+def parse_epi_promos(soup):
+    out, seen = [], set()
+    for a in soup.select('a[href*="/actions/"]'):
+        href = a.get("href", "")
+        if not href.endswith(".html") or href in seen:
+            continue
+        seen.add(href)
+        m = re.search(r"url\(['\"]?([^'\")]+)", a.get("style") or "")
+        img = a.select_one("img")
+        out.append({"title": " ".join((a.get("title") or a.get_text(" ", strip=True) or "Акція Епіцентру").split()),
+                    "url": urljoin(EPI, href), "image": urljoin(EPI, m.group(1)) if m else (img_url(img, EPI) if img else "")})
+    return [p for p in out if p["image"] or p["title"] != "Акція Епіцентру"]
+
+
+def promo_sort_by_count(counter, workers=6):
+    """Спершу акції з найменшою кількістю товарів (сторінок), великі — в кінці."""
+    def sorter(promos):
+        def cnt(p):
+            try:
+                n = counter(p["url"])
+                return n if n is not None else 10 ** 8
+            except Exception:
+                return 10 ** 9
+        with ThreadPoolExecutor(workers) as ex:
+            counts = list(ex.map(cnt, promos))
+        for p, n in zip(promos, counts):
+            if n < 10 ** 8:
+                p["count"] = n
+        return [p for _, p in sorted(zip(counts, promos), key=lambda x: x[0])]
+    return sorter
+
+
+# ═════════════════════════ ROZETKA (rozetka.com.ua — Angular SSR; пошук через search API → сторінка категорії) ═════════════════════════
+RZ = "https://rozetka.com.ua/"
+RZ_PROMO_PAGES = 3                     # акцій сотні — беремо найсвіжіші з перших сторінок списку
+
+
+def parse_rz(soup):
+    out, seen = [], set()
+    for a in soup.select("a.tile-title[href]"):
+        card = a
+        for _ in range(8):
+            card = card.parent
+            if card is None or (card.select_one("[data-testid=tile-price]") and card.select_one("img")):
+                break
+        if card is None:
+            continue
+        url = urljoin(RZ, a["href"]).split("?")[0]
+        if url in seen:
+            continue
+        seen.add(url)
+        name = " ".join((a.get("title") or a.get_text(" ", strip=True)).split())
+        img = card.select_one("img.tile-image") or card.select_one("img")
+        new_el, old_el = card.select_one("[data-testid=tile-price]"), card.select_one("[data-testid=tile-old-price]")
+        new = to_float(new_el.get_text(" ", strip=True)) if new_el else None
+        if not name or not new:
+            continue
+        out.append(make_row("Rozetka", name, url, img_url(img, RZ) if img else "",
+                            to_float(old_el.get_text(" ", strip=True)) if old_el else None, new))
+    return out
+
+
+def rz_pages(soup, url, n1):
+    nums = [int(m.group(1)) for a in soup.select('a[href*="page="]') for m in [re.search(r"page=(\d+)", a.get("href", ""))] if m]
+    last = max(nums) if nums else 1
+    base = re.sub(r"page=\d+/?$", "", url.split("#")[0].split("?")[0].rstrip("/")).rstrip("/") + "/"
+    return last, (lambda p: base if p == 1 else f"{base}page={p}/")
+
+
+def rz_count(soup):
+    m = re.search(r"Знайдено\s*([\d\s]+)\s*товар", soup.get_text(" ", strip=True))
+    return int(re.sub(r"\D", "", m.group(1))) if m else None
+
+
+def parse_rz_promos(soup):
+    out, seen = [], set()
+    for a in soup.select("a.promo-tile[href]"):
+        url = urljoin(RZ, a["href"])
+        if url in seen:
+            continue
+        seen.add(url)
+        img = a.select_one("img")
+        body = a.select_one(".promo-tile__body")
+        title = (img.get("alt") if img else "") or (" ".join(body.get_text(" ", strip=True).split()) if body else "")
+        out.append({"title": title or "Акція Rozetka", "url": url, "image": img_url(img, RZ) if img else ""})
+    return out
+
+
+def rz_promos():
+    promos = []
+    for p in range(1, RZ_PROMO_PAGES + 1):
+        url = RZ + "ua/news-articles-promotions/promotions/" + ("" if p == 1 else f"page={p}/")
+        try:
+            got = parse_rz_promos(soup_of(url))
+        except Exception:
+            break
+        if not got:
+            break
+        promos += [g for g in got if g["url"] not in {x["url"] for x in promos}]
+    return promo_sort_by_count(lambda u: rz_count(soup_of(u)))(promos)
+
+
+def rz_search_url(q):
+    """Пошук Розетки веде на сторінку категорії з товарами — беремо її адресу з search API."""
+    try:
+        d = requests.get("https://search.rozetka.com.ua/ua/search/api/v7/", timeout=15,
+                         params={"front-type": "xl", "country": "UA", "lang": "ua", "text": q},
+                         headers={**HEADERS, "Accept": "application/json", "Referer": RZ}).json()
+        nav = ((d.get("data") or {}).get("meta") or {}).get("navigateTo") or {}
+        if nav.get("url"):
+            return nav["url"].split("#")[0]
+    except Exception:
+        pass
+    return f"{RZ}ua/search/?text={quote(q)}"
 
 
 # ═════════════════════════ АПТЕКА «БАЖАЄМО ЗДОРОВ'Я» (apteka.net.ua — товари віддає POST /api/search_result) ═════════════════════════
@@ -1932,18 +2113,27 @@ ADAPTERS = {
                "promos_static": [{"title": "До -50% РОЗПРОДАЖ", "url": SIN_SALE_API, "image": "",
                                   "page": SINSAY + "all/rozprodazh-do-50"}],
                "search": lambda q: f"{SINSAY}?query={quote(q.replace(' ', '-'))}"},
+    "epicentr": {"base": EPI, "parser": parse_epi, "pager": ".nothing", "param": "PAGEN_1", "pages": epi_pages,
+                 "promos_url": EPI + "ua/actions/", "promos_parser": parse_epi_promos,
+                 "promos_sort": promo_sort_by_count(lambda u: epi_count(soup_of(u))),
+                 "search": lambda q: f"{EPI}ua/search/?q={quote(q)}"},
+    "rozetka": {"base": RZ, "parser": parse_rz, "pager": ".nothing", "param": "page", "pages": rz_pages,
+                "promos_loader": rz_promos, "search": rz_search_url},
     "varus": {"base": VRS, "api": vrs_api_page, "pages": lambda data, url, n1: (max(1, int(data.get("pages") or 1)), lambda p: with_page(url, p, "_p")),
               "parser": lambda soup: [], "pager": ".nothing", "param": "_p", "promos_url": VRS + "promotion", "promos_parser": parse_vrs_promos,
+              "promos_sort": promo_sort_by_count(lambda u: vrs_api_page(u)[0].get("total")),
               "search": lambda q: f"{VRS}search?q={quote(q)}"},
     "fora": {"base": FORA, "api": fora_api_page, "pages": lambda data, url, n1: (max(1, int(data.get("pages") or 1)), lambda p: with_page(url, p, "_p")),
              "parser": lambda soup: [], "pager": ".nothing", "param": "_p", "promos_loader": fora_promos,
              "search": lambda q: f"{FORA}search/all?find={quote(q)}"},
     "anc": {"base": ANC, "api": anc_api_page, "pages": lambda data, url, n1: (max(1, int(data.get("pages") or 1)), lambda p: with_page(url, p, "_p")),
             "parser": lambda soup: [], "pager": ".nothing", "param": "_p", "promos_url": ANC + "discounts", "promos_parser": parse_anc_promos,
+            "promos_sort": promo_sort_by_count(lambda u: anc_api_page(u)[0].get("total")),
             "search": lambda q: f"{ANC}search/{quote(q)}"},
     "apteka911": {"base": A911, "parser": parse_911, "pager": ".nothing", "param": "page",
                   "pages": lambda soup, url, n1: (1, lambda p: url),
                   "promos_url": A911 + "ua/shop/actions", "promos_parser": parse_911_promos,
+                  "promos_sort": promo_sort_by_count(lambda u: len(parse_911(soup_of(u)))),
                   "search": lambda q: f"{A911}ua/shop/search?query={quote(q)}"},
     "apteka": {"base": APT, "api": apt_api_page, "pages": apt_pages, "parser": lambda soup: [], "pager": ".nothing", "param": "_p",
                "promos_url": APT + "promotions_and_discounts", "promos_parser": parse_apt_promos,
