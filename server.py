@@ -1728,11 +1728,21 @@ def anc_api_page(url):
     q = dict(parse_qsl(u.query))
     p = max(1, int(q.get("_p") or 1))
     path = re.sub(r"/page-\d+/?$", "", u.path.rstrip("/"))
-    data = (nuxt_data(get_html(ANC.rstrip("/") + path + ("" if p == 1 else f"/page-{p}"))).get("data") or {})
-    block = next((v for v in data.values() if isinstance(v, dict) and isinstance(v.get("products"), list)), {})
-    total, per = int(block.get("total") or 0), int(block.get("page_size") or 15)
+    def load(pth):
+        data = (nuxt_data(get_html(ANC.rstrip("/") + pth + ("" if p == 1 else f"/page-{p}"))).get("data") or {})
+        return next((v for v in data.values() if isinstance(v, dict) and "products" in v), {})
+    block = load(path)
+    if not (block.get("products") or []) and path.startswith("/search/"):
+        # пошук АНЦ на бренд / групу препаратів одразу перекидає на /product/<бренд> (напр. «метіда»)
+        rb, rc = block.get("redirectToBrand"), block.get("redirectToCategory")
+        alt = f"/product/{rb}" if isinstance(rb, str) and rb else (rc if isinstance(rc, str) and rc.startswith("/") else None)
+        if alt:
+            path = alt.rstrip("/")
+            block = load(path)
+    total = int(block.get("total") or block.get("products_total") or 0)
+    per = int(block.get("page_size") or 0) or max(15, len(block.get("products") or []))
     rows = [r for r in map(anc_row, block.get("products") or []) if r["name"] and r["new_price"]]
-    title = block.get("name")
+    title = block.get("name") if "/discounts/" in path else None
     if title and "/discounts/" in path:
         for r in rows:
             r["promo"] = title
@@ -2831,20 +2841,35 @@ def _trim_html(el, limit=3500):
     return str(el)[:limit]
 
 
+def ai_key():
+    """Ключ Gemini: змінна середовища GEMINI_API_KEY (Vercel) або поле в адмін-панелі (admin.json). У коді ключа немає."""
+    return (os.environ.get("GEMINI_API_KEY") or os.environ.get("AI_KEY") or load_admin()["site"].get("ai_key") or "").strip()
+
+
+def ai_generate(body, timeout=90):
+    """Виклик Gemini. Ключі «AQ.…» — Vertex AI (express), «AIza…» — Google AI Studio."""
+    key = ai_key()
+    if not key:
+        raise RuntimeError("Немає ключа ШІ")
+    model = (os.environ.get("GEMINI_MODEL") or load_admin()["site"].get("ai_model") or "gemini-2.5-flash").strip()
+    if key.startswith("AQ."):
+        r = requests.post(f"https://aiplatform.googleapis.com/v1/publishers/google/models/{model}:generateContent",
+                          params={"key": key}, json=body, timeout=timeout)
+    else:
+        r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                          headers={"x-goog-api-key": key}, json=body, timeout=timeout)
+    if r.status_code != 200:
+        raise RuntimeError(f"ШІ відповів помилкою {r.status_code}: {r.text[:300]}")
+    return r.json()
+
+
 def ai_json(prompt):
     """Запит до ШІ (Google Gemini). Ключ і модель — в адмін-панелі. Повертає dict або None."""
-    site = load_admin()["site"]
-    key = (site.get("ai_key") or "").strip()
-    if not key:
+    if not ai_key():
         return None
-    model = (site.get("ai_model") or "gemini-2.5-flash").strip()
-    r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                      headers={"x-goog-api-key": key}, timeout=90,
-                      json={"contents": [{"parts": [{"text": prompt}]}],
-                            "generationConfig": {"temperature": 0, "responseMimeType": "application/json"}})
-    if r.status_code != 200:
-        raise RuntimeError(f"ШІ відповів помилкою {r.status_code}: {r.text[:200]}")
-    txt = r.json()["candidates"][0]["content"]["parts"][0]["text"]
+    d = ai_generate({"contents": [{"role": "user", "parts": [{"text": prompt}]}],
+                     "generationConfig": {"temperature": 0, "responseMimeType": "application/json"}})
+    txt = d["candidates"][0]["content"]["parts"][0]["text"]
     return json.loads(txt)
 
 
@@ -3795,6 +3820,182 @@ def api_search1():
     return jsonify(out)
 
 
+# ═════════════════════════ ШІ-ПОМІЧНИК ПОКУПЦЯ (чат на сайті) ═════════════════════════
+_ai_rate = {}
+AI_COLS = "key,store,name,new_price,old_price,discount,image,url,volume,unit_price,unit_label,promo,category,subcategory,until,pop"
+AI_SYSTEM = """Ти — ШІ-помічник сайту «Акції», який збирає акційні товари з магазинів України (АТБ, Сільпо, Varus, Фора, Ева, Аврора, аптеки тощо).
+Твоя мета — знайти людині НАЙВИГІДНІШІ товари і пояснити, де і як їх купити.
+Правила:
+- Завжди шукай через інструменти, нічого не вигадуй: ціни, магазини й наявність — лише з результатів інструментів.
+- Спершу search_db (база акцій сайту). Якщо там мало або нічого — search_live (живий пошук на сайтах магазинів, повільніше).
+- Шукай коротко: 1–3 ключових слова (назва товару, бренд), без зайвого. Пробуй синоніми й інші форми слова, якщо порожньо.
+- Для списку покупок / рецепта (напр. «на борщ») розбий на інгредієнти й шукай кожен окремо, далі склади кошик з найдешевших варіантів і порахуй суму.
+- Порівнюй ціну за одиницю (за кг / л / шт — поле unit), а не лише ціну упаковки; зважай на знижку і до якої дати діє акція.
+- Якщо бракує важливого (бюджет, бренд, скільки треба, в яких магазинах людина буває / яке місто) — постав ОДНЕ коротке уточнення, але одразу дай найкращі варіанти з того, що вже є.
+- Якщо людина назвала магазини, бюджет чи бренд — передавай це в інструменти (stores, max_price, brand).
+- Коли радиш товар — став його позначку в квадратних дужках, напр. [P3] (лише позначки з результатів). Картки товарів покажуться під відповіддю.
+- Коли варто показати людині всі результати пошуку на сайті — виклич show_search.
+- Пиши українською, коротко й по-людськи: 2–6 речень або короткий список. Без markdown-заголовків."""
+AI_TOOLS = [
+    {"name": "search_db", "description": "Пошук акційних товарів у базі сайту (всі магазини). Повертає товари з позначками P1, P2…",
+     "parameters": {"type": "OBJECT", "properties": {
+         "query": {"type": "STRING", "description": "1–3 ключові слова: товар і/або бренд"},
+         "max_price": {"type": "NUMBER", "description": "максимальна ціна, грн"},
+         "min_price": {"type": "NUMBER", "description": "мінімальна ціна, грн"},
+         "stores": {"type": "ARRAY", "items": {"type": "STRING"}, "description": "назви магазинів, якщо людина їх назвала"},
+         "sort": {"type": "STRING", "enum": ["price", "discount", "unit_price"], "description": "як сортувати (за замовчуванням ціна за одиницю)"},
+         "limit": {"type": "INTEGER", "description": "скільки повернути, до 25"}}, "required": ["query"]}},
+    {"name": "search_live", "description": "Живий пошук на сайтах магазинів (повільно, ~10–25 с). Коли в базі нічого не знайшлось.",
+     "parameters": {"type": "OBJECT", "properties": {
+         "query": {"type": "STRING"}, "stores": {"type": "ARRAY", "items": {"type": "STRING"}, "description": "до 6 магазинів; порожньо — найбільші"}},
+         "required": ["query"]}},
+    {"name": "list_stores", "description": "Список магазинів на сайті і скільки в кожному акцій", "parameters": {"type": "OBJECT", "properties": {}}},
+    {"name": "show_search", "description": "Показати людині на сайті результати пошуку за цим запитом (з'явиться кнопка)",
+     "parameters": {"type": "OBJECT", "properties": {"query": {"type": "STRING"}}, "required": ["query"]}},
+]
+
+
+def _ai_stem(w):
+    w = re.sub(r"[^\w'’-]", "", w.lower())
+    return w[:max(4, len(w) - 2)] if len(w) > 5 else w
+
+
+def _store_keys(names):
+    out = []
+    for n in names or []:
+        n = str(n).strip().lower()
+        for st in STORES:
+            if n and (n in st["name"].lower() or n == st["key"] or st["name"].lower() in n):
+                out.append(st)
+    return out
+
+
+def ai_search_db(a):
+    q = " ".join(str(a.get("query") or "").split())[:80]
+    words = [_ai_stem(w) for w in q.split() if len(w) >= 2][:4]
+    if not words:
+        return []
+    f = [("select", AI_COLS), ("limit", str(max(5, min(25, int(a.get("limit") or 15)))))]
+    f.append(("and", "(" + ",".join(f"name.ilike.*{w.replace(',', ' ').replace('(', ' ').replace(')', ' ')}*" for w in words) + ")"))
+    if a.get("max_price"):
+        f.append(("new_price", f"lte.{float(a['max_price'])}"))
+    if a.get("min_price"):
+        f.append(("new_price", f"gte.{float(a['min_price'])}"))
+    sts = _store_keys(a.get("stores"))
+    if sts:
+        f.append(("store", "in.(" + ",".join('"' + st["name"].replace('"', "") + '"' for st in sts) + ")"))
+    srt = a.get("sort") or "unit_price"
+    f.append(("order", {"price": "new_price.asc", "discount": "discount.desc.nullslast", "unit_price": "unit_price.asc.nullslast,new_price.asc"}.get(srt, "new_price.asc")))
+    try:
+        return supa_req("GET", "products?" + urlencode(f, safe="*(),.\"")).json()
+    except Exception:
+        return []
+
+
+def ai_search_live(a):
+    q = " ".join(str(a.get("query") or "").split())[:80]
+    sts = [st["key"] for st in _store_keys(a.get("stores"))] or ["silpo", "atb", "varus", "fora", "auchan", "eva", "podorozhnyk", "anc"]
+    sts = [k for k in sts if ADAPTERS.get(k, {}).get("search")][:6]
+    out = []
+
+    def one(k):
+        try:
+            if PUBLIC and k in MAC_SEARCH and supa_on():
+                return search_via_mac(k, q).get("rows") or []
+            return search_one(k, q).get("rows") or []
+        except Exception:
+            return []
+    with ThreadPoolExecutor(6) as ex:
+        for rows in ex.map(one, sts):
+            out += sorted(rows, key=lambda r: (r.get("unit_price") or r.get("new_price") or 1e9))[:6]
+    return out
+
+
+def api_ai_chat():
+    """ШІ-помічник: людина пише, що хоче купити — ШІ шукає в базі й на сайтах і радить найвигідніше."""
+    ip = (request.headers.get("X-Forwarded-For") or request.remote_addr or "").split(",")[0].strip()
+    now = time.time()
+    hits = [t for t in _ai_rate.get(ip, []) if now - t < 600]
+    if len(hits) >= 30 and not is_admin():
+        return jsonify({"error": "Забагато запитів до ШІ — спробуй за кілька хвилин"}), 429
+    _ai_rate[ip] = hits + [now]
+    if not ai_key():
+        return jsonify({"error": "ШІ ще не налаштований: додай ключ у адмін-панелі (або GEMINI_API_KEY на Vercel)"}), 503
+    d = request.get_json(silent=True) or {}
+    msgs = [m for m in (d.get("messages") or []) if isinstance(m, dict) and str(m.get("text") or "").strip()][-14:]
+    if not msgs:
+        return jsonify({"error": "Порожнє повідомлення"}), 400
+    ctx = d.get("ctx") or {}
+    sys = AI_SYSTEM + f"\nСьогодні {datetime.now().strftime('%d.%m.%Y')}."
+    if ctx.get("hidden"):
+        sys += "\nЛюдина вимкнула магазини (не радь їх): " + ", ".join(map(str, ctx["hidden"][:20]))
+    contents = [{"role": "model" if m.get("role") == "ai" else "user", "parts": [{"text": str(m["text"])[:1500]}]} for m in msgs]
+    if contents[0]["role"] != "user":
+        contents = contents[1:]
+    found, order, actions, steps = {}, [], [], []
+
+    def remember(rows):
+        out = []
+        for r in rows:
+            k = r.get("key")
+            if not k:
+                continue
+            pid = next((p for p, x in found.items() if x.get("key") == k), None)
+            if not pid:
+                pid = f"P{len(found) + 1}"
+                found[pid] = r
+                order.append(pid)
+            out.append({"id": pid, "store": r.get("store"), "name": r.get("name"), "price": r.get("new_price"), "old": r.get("old_price"),
+                        "disc": r.get("discount"), "unit": f"{r['unit_price']} грн/{r.get('unit_label') or 'од.'}" if r.get("unit_price") else None,
+                        "volume": r.get("volume"), "until": r.get("until"), "promo": r.get("promo")})
+        return out
+    text = ""
+    try:
+        for _ in range(6):
+            resp = ai_generate({"systemInstruction": {"parts": [{"text": sys}]}, "contents": contents,
+                                "tools": [{"functionDeclarations": AI_TOOLS}], "generationConfig": {"temperature": 0.3}}, timeout=60)
+            cand = (resp.get("candidates") or [{}])[0]
+            parts = ((cand.get("content") or {}).get("parts")) or []
+            calls = [p_["functionCall"] for p_ in parts if "functionCall" in p_]
+            text = "".join(p_.get("text", "") for p_ in parts if "text" in p_).strip()
+            if not calls:
+                break
+            contents.append({"role": "model", "parts": parts})
+            res_parts = []
+            for c in calls:
+                name, args = c.get("name"), c.get("args") or {}
+                if name == "search_db":
+                    r = {"items": remember(ai_search_db(args))}
+                    steps.append({"t": "db", "q": args.get("query"), "n": len(r["items"])})
+                elif name == "search_live":
+                    r = {"items": remember(ai_search_live(args))}
+                    steps.append({"t": "live", "q": args.get("query"), "n": len(r["items"])})
+                elif name == "list_stores":
+                    try:
+                        cnt = {x["store"]: x for x in (supa_req("GET", "stores_summary?select=*").json() or [])}
+                    except Exception:
+                        cnt = {}
+                    r = {"stores": [{"name": st["name"], "group": st.get("group"), "items": (cnt.get(st["name"]) or {}).get("n")} for st in STORES]}
+                elif name == "show_search":
+                    actions.append({"type": "search", "q": str(args.get("query") or "")[:80]})
+                    r = {"ok": True}
+                else:
+                    r = {"error": "немає такого інструмента"}
+                res_parts.append({"functionResponse": {"name": name, "response": r}})
+            contents.append({"role": "user", "parts": res_parts})
+    except Exception as e:
+        log_exc("ШІ-помічник")
+        return jsonify({"error": "ШІ зараз не відповідає: " + str(e)[:200]}), 502
+    ids = []
+    for m in re.finditer(r"\[(P\d+)\]", text):
+        if m.group(1) in found and m.group(1) not in ids:
+            ids.append(m.group(1))
+    if not ids:
+        ids = order[:6]
+    return jsonify({"text": text or "Не вдалось сформулювати відповідь — спробуй інакше.", "products": [dict(found[i], pid=i) for i in ids[:12]],
+                    "actions": actions, "steps": steps})
+
+
 # АТБ видає результати пошуку лише українським адресам, Ева/Аврора/JYSK не пускають сервери Vercel —
 # тож на сайті пошук у цих магазинах іде через програму на Mac (якщо вона увімкнена)
 MAC_SEARCH = {"atb", "eva", "avrora", "jysk"}
@@ -3871,6 +4072,7 @@ def job_atb_listing(url, title, label, catalog=False):
 # ═════════════════════════ ВЕБ-ІНТЕРФЕЙС ═════════════════════════
 app = Flask(__name__)
 app.add_url_rule("/api/search1", view_func=api_search1)
+app.add_url_rule("/api/ai/chat", view_func=api_ai_chat, methods=["POST"])
 
 
 @app.route("/api/stores")
@@ -5139,7 +5341,7 @@ def _guard():
         return None
     if request.method in ("GET", "HEAD") and (p in _PUBLIC_OK or p.startswith(("/logos/", "/static/"))):
         return None
-    if request.method == "POST" and p in ("/api/suggest", "/api/track"):   # пропозиція магазину і статистика — від будь-кого
+    if request.method == "POST" and p in ("/api/suggest", "/api/track", "/api/ai/chat"):   # пропозиція магазину і статистика — від будь-кого
         return None
     return jsonify({"error": "Це дія для адміністратора — увійди на /admin"}), 403
 AUTO_UPDATE_AT = (0, 1)                 # щодня о 00:01
@@ -5776,7 +5978,7 @@ def api_site():
     st = load_admin()["site"]
     it = get_intro()
     sc = supa_cfg()
-    return jsonify({"marquee_speed": st.get("marquee_speed", 25), "ai": bool((st.get("ai_key") or "").strip()) and not PUBLIC,
+    return jsonify({"marquee_speed": st.get("marquee_speed", 25), "ai_chat": bool(ai_key()), "ai": bool((st.get("ai_key") or "").strip()) and not PUBLIC,
                     "public": PUBLIC, "admin": is_admin(), "intro": it["on"], "intro_cfg": it["cfg"],
                     "supabase": ({"url": sc["url"], "anon": sc["anon"]} if sc["url"] and sc["anon"] else None)})
 
