@@ -2842,19 +2842,38 @@ def _trim_html(el, limit=3500):
     return str(el)[:limit]
 
 
+_KEY_RE = re.compile(r"^(AIza[\w-]{30,}|AQ\.[\w.-]{30,})$")
+
+
+def user_ai_key():
+    """Власний ключ відвідувача (заголовок X-AI-Key) — ШІ-помічник працює на ньому, а не на ключі сайту. Ніде не зберігається."""
+    try:
+        k = (request.headers.get("X-AI-Key") or "").strip()
+    except RuntimeError:
+        return ""
+    return k if _KEY_RE.match(k) else ""
+
+
 def ai_key():
-    """Ключ Gemini: змінна середовища GEMINI_API_KEY (Vercel) або поле в адмін-панелі (admin.json). У коді ключа немає."""
-    return (os.environ.get("GEMINI_API_KEY") or os.environ.get("AI_KEY") or load_admin()["site"].get("ai_key") or "").strip()
+    """Ключ Gemini: ключ відвідувача, інакше змінна середовища GEMINI_API_KEY (Vercel) або поле в адмін-панелі. У коді ключа немає."""
+    return user_ai_key() or (os.environ.get("GEMINI_API_KEY") or os.environ.get("AI_KEY") or load_admin()["site"].get("ai_key") or "").strip()
 
 
-_AI_MODELS = {"t": 0, "list": []}
+def ai_chat_key_ok():
+    """ШІ-помічник: відвідувач — лише зі своїм ключем; адмін може й з ключем сайту."""
+    return bool(user_ai_key() or (is_admin() and ai_key()))
+
+
+_AI_MODELS = {}
 _GL = "https://generativelanguage.googleapis.com/v1beta"
 
 
 def _ai_models(key):
     """Текстові моделі, доступні цьому ключу (кеш 6 год). Спершу flash-lite (найбільший безкоштовний ліміт), потім flash."""
-    if _AI_MODELS["list"] and time.time() - _AI_MODELS["t"] < 6 * 3600:
-        return _AI_MODELS["list"]
+    ck = hashlib.sha256(key.encode()).hexdigest()[:16]
+    c = _AI_MODELS.get(ck)
+    if c and c["list"] and time.time() - c["t"] < 6 * 3600:
+        return c["list"]
     out = []
     try:
         r = requests.get(f"{_GL}/models", headers={"x-goog-api-key": key}, params={"pageSize": 200}, timeout=20)
@@ -2872,7 +2891,9 @@ def _ai_models(key):
         return float(v.group(1)) if v else 0
     rank = lambda n: (0 if "flash-lite" in n else 1 if "flash" in n else 2, -ver(n), n.count("-"))
     out.sort(key=rank)
-    _AI_MODELS.update(t=time.time(), list=out)
+    if len(_AI_MODELS) > 500:
+        _AI_MODELS.clear()
+    _AI_MODELS[ck] = {"t": time.time(), "list": out}
     return out
 
 
@@ -4119,12 +4140,12 @@ ASK_SCHEMA = _S("OBJECT", properties={"specific": _S("BOOLEAN"), "q": _S("STRING
 AI_ASK = """Ти — ШІ-помічник покупця в Україні. Людина написала, що хоче купити. Якщо товар загальний (напр. «спеції», «чипси», «сир», «щось до чаю», «подарунок»),
 придумай уточнення: які різновиди/смаки/види цього товару бувають у супермаркетах України. Поверни JSON:
 {"specific": false, "q": "коротке питання, напр. «Які саме спеції?»", "options": ["10–12 варіантів, кожен починається з РІЗНОГО емодзі, що асоціюється саме з цим варіантом (для піци: «🧀 4 сири», «🍍 Гавайська», «🍄 З грибами», «🌶 Пепероні» — не однакові 🍕), і 1–3 слова, напр. «🌿 Базилік», «🥩 Приправа до м'яса», «🌶 Червоний перець», «🧄 Часник сушений»"]}
-Якщо людина вже назвала конкретний товар/смак/бренд достатньо точно — {"specific": true}."""
+Майже завжди пропонуй варіанти — навіть для досить конкретного запиту (напр. «Coca-Cola» → об'єм/Zero/банка/скло, «молоко Галичина» → жирність/об'єм). {"specific": true} — лише якщо вже названо і вид, і смак/жирність, і об'єм."""
 
 
 def api_ai_ask():
     """Крок 0: різновиди товару кнопками (смаки, види) — для того, чого немає в готовому списку на сторінці."""
-    if not ai_key():
+    if not ai_chat_key_ok():
         return jsonify({"specific": True})
     if _ai_ratelimit():
         return jsonify({"specific": True})
@@ -4150,7 +4171,7 @@ def _ai_ratelimit():
     ip = (request.headers.get("X-Forwarded-For") or request.remote_addr or "").split(",")[0].strip()
     now = time.time()
     hits = [t for t in _ai_rate.get(ip, []) if now - t < 600]
-    if len(hits) >= 60 and not is_admin():
+    if len(hits) >= 60 and not is_admin() and not user_ai_key():
         return True
     _ai_rate[ip] = hits + [now]
     return False
@@ -4207,8 +4228,8 @@ def _ai_call_json(system, user, temp=0.2, schema=None):
 
 def api_ai_plan():
     """Крок 1: ШІ розуміє запит і складає пошукові запити (пошук робить сторінка — по всіх магазинах, як звичайний пошук)."""
-    if not ai_key():
-        return jsonify({"error": "ШІ ще не налаштований (немає ключа)"}), 503
+    if not ai_chat_key_ok():
+        return jsonify({"error": "Потрібен твій ключ Gemini — встав його в налаштуваннях ШІ (🔑)", "need_key": True}), 401
     if _ai_ratelimit():
         return jsonify({"error": "Забагато запитів до ШІ — спробуй за кілька хвилин"}), 429
     b = request.get_json(silent=True) or {}
@@ -4228,8 +4249,8 @@ def api_ai_plan():
 
 def api_ai_pick():
     """Крок 2: ШІ переглядає всі знайдені товари, прибирає зайві магазини й товари, сортує і радить."""
-    if not ai_key():
-        return jsonify({"error": "ШІ ще не налаштований (немає ключа)"}), 503
+    if not ai_chat_key_ok():
+        return jsonify({"error": "Потрібен твій ключ Gemini — встав його в налаштуваннях ШІ (🔑)", "need_key": True}), 401
     if _ai_ratelimit():
         return jsonify({"error": "Забагато запитів до ШІ — спробуй за кілька хвилин"}), 429
     b = request.get_json(silent=True) or {}
@@ -4433,6 +4454,23 @@ app.add_url_rule("/api/search1", view_func=api_search1)
 app.add_url_rule("/api/ai/chat", view_func=api_ai_chat, methods=["POST"])
 app.add_url_rule("/api/ai/plan", view_func=api_ai_plan, methods=["POST"])
 app.add_url_rule("/api/ai/ask", view_func=api_ai_ask, methods=["POST"])
+
+
+def api_ai_check():
+    """Перевірка ключа відвідувача: чи пускає Google."""
+    k = user_ai_key()
+    if not k:
+        return jsonify({"ok": False, "error": "Це не схоже на ключ Gemini (має починатися з AIza… або AQ.…)"})
+    try:
+        r = requests.get(f"{_GL}/models", headers={"x-goog-api-key": k}, params={"pageSize": 5}, timeout=15)
+    except Exception:
+        return jsonify({"ok": False, "error": "Не вдалося перевірити — немає зв'язку з Google"})
+    if r.status_code == 200:
+        return jsonify({"ok": True})
+    return jsonify({"ok": False, "error": "Google не прийняв цей ключ" + (" (вичерпано ліміт)" if r.status_code == 429 else "")})
+
+
+app.add_url_rule("/api/ai/check", view_func=api_ai_check, methods=["POST"])
 app.add_url_rule("/api/ai/pick", view_func=api_ai_pick, methods=["POST"])
 
 
@@ -5702,7 +5740,7 @@ def _guard():
         return None
     if request.method in ("GET", "HEAD") and (p in _PUBLIC_OK or p.startswith(("/logos/", "/static/"))):
         return None
-    if request.method == "POST" and p in ("/api/suggest", "/api/track", "/api/ai/chat", "/api/ai/plan", "/api/ai/pick", "/api/ai/ask"):   # пропозиція магазину і статистика — від будь-кого
+    if request.method == "POST" and p in ("/api/suggest", "/api/track", "/api/ai/chat", "/api/ai/plan", "/api/ai/pick", "/api/ai/ask", "/api/ai/check"):   # пропозиція магазину і статистика — від будь-кого
         return None
     return jsonify({"error": "Це дія для адміністратора — увійди на /admin"}), 403
 AUTO_UPDATE_AT = (0, 1)                 # щодня о 00:01

@@ -137,6 +137,9 @@ details.aisteps summary{list-style:none;cursor:pointer;font-weight:600;color:#3c
 .aich-go{display:flex;gap:8px;justify-content:flex-end}.aich-go button{border:0;border-radius:999px;padding:10px 16px;font:inherit;font-size:14.5px;font-weight:700;cursor:pointer}
 .aich-any{background:#e9eaec;color:#111}.aich-ok{background:#111;color:#fff}.aich-ok:disabled{opacity:.35}
 .aisep{flex:none;align-self:center;font-size:11.5px;font-weight:700;color:#8a8d93;text-align:center;padding:0 4px;line-height:1.3}
+.aikey{max-width:100%!important;white-space:normal!important;font-size:14px}.aikey b{font-size:15.5px}.aikey p{margin:6px 0;color:#4b4f56}.aikey ol{margin:6px 0 10px;padding-left:20px;line-height:1.5}.aikey a{color:#1a5fd0;font-weight:600}
+.aikey-in{display:flex;gap:8px}.aikey-in input{flex:1;min-width:0;border:1.5px solid #e3e5e8;border-radius:12px;padding:10px 12px;font:inherit;font-size:16px}.aikey-in button{border:0;background:#111;color:#fff;border-radius:12px;padding:0 16px;font:inherit;font-weight:700}
+.aikey-msg{font-size:12.5px;color:#8a8d93;margin-top:6px}.aikey-msg.err{color:#b91c1c}.aikey-del{margin-top:8px;border:0;background:none;color:#b91c1c;font:inherit;font-size:13px;padding:0}
 .aimore{flex:none;align-self:center;padding:0 16px;font-weight:800;color:#6b6f76}
 .aiprods::after{content:"";flex:none;width:2px}
 .aisort{font-size:12.5px;color:#6b6f76;margin:2px 2px -4px;align-self:flex-start}
@@ -1065,7 +1068,7 @@ svg.fxbg path{fill:var(--bc)}
   <form class="sform" id="sform" action="javascript:void 0" onsubmit="event.preventDefault();doSearch();return false"><label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
    <input id="q" placeholder="Пошук товарів або брендів" autocomplete="off" enterkeyhint="search"><button type="button" class="clr hidden" id="qx" aria-label="Очистити">✕</button><button type="button" class="sgo ex hidden" id="qex">Точний</button><button type="submit" class="sgo" id="qgo">Пошук</button></label></form>
   <button class="round" onclick="openSort()" aria-label="Сортувати"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#222" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/></svg><span class="dot hidden" id="sortDot"></span></button>
-  <span class="sver" id="sver" title="Версія сайту">v 22.21</span>
+  <span class="sver" id="sver" title="Версія сайту">v 22.22</span>
  </div>
  <div id="dbView" class="dbv hidden"><div class="dbv-h"><b>🗄 База товарів</b><input id="dbq" placeholder="Пошук у базі: назва, магазин, акція…" oninput="dbRender(0)" autocomplete="off">
   <select id="dbs" onchange="dbRender(0)"></select><span id="dbn" class="dbn"></span><button class="xbtn" onclick="closeDbView()">✕</button></div>
@@ -1102,7 +1105,7 @@ svg.fxbg path{fill:var(--bc)}
 </nav>
 
 <div class="aip" id="aip" aria-hidden="true">
- <div class="aip-h"><button class="aip-x" onclick="closeAi()" aria-label="Назад">←</button><div><b>✨ ШІ-помічник</b><small>Підбере найвигідніші товари з усіх магазинів</small></div><button class="aip-new" onclick="aiReset()" title="Нова розмова">↺</button></div>
+ <div class="aip-h"><button class="aip-x" onclick="closeAi()" aria-label="Назад">←</button><div><b>✨ ШІ-помічник</b><small>Підбере найвигідніші товари з усіх магазинів</small></div><button class="aip-new" onclick="aiKeyOpen()" title="Мій ключ ШІ">🔑</button><button class="aip-new" onclick="aiReset()" title="Нова розмова">↺</button></div>
  <div class="aip-msgs" id="aiMsgs"></div>
  <form class="aip-in" id="aiForm"><textarea id="aiText" rows="1" placeholder="Що хочеш купити? Напр.: продукти на борщ до 300 ₴"></textarea><button id="aiSend" aria-label="Надіслати">➤</button></form>
 </div>
@@ -2358,7 +2361,7 @@ const SGRP0=1;const SGRP=[["food","🛒 Продукти"],["home","🏠 Для 
 let AIPEND=null;   // {text, queue:[ask...], ans:[], stores:null}
 function aiAskHtml(m,idx){const a=m.ask,sel=new Set(a.sel||[]),done=!!m.done;
  const chip=k=>{const s=SBY[k]||{};return `<button class="aich st${sel.has(k)?" on":""}" ${done?"disabled":""} onclick="aiPickOpt(${idx},'${k}')"><span class="slogo" style="--c:${s.c}">${logoHtml(s)}</span><span>${esc(s.l||s.n||k)}</span></button>`};
- const opts=a.kind==="stores"?SGRP.concat([["",""]]).map(([g,n])=>{const L=a.o.filter(k=>g?(SBY[k]||{}).g===g:!SGRP.some(x=>x[0]===(SBY[k]||{}).g));return L.length?`${n?`<div class="aigh">${n}</div>`:""}${L.map(chip).join("")}`:""}).join("")
+ const opts=a.kind==="stores"?SGRP.concat([["",""]]).map(([g,n])=>{const L=a.o.filter(k=>g?(SBY[k]||{}).g===g:!SGRP.some(x=>x[0]===(SBY[k]||{}).g));return L.map(chip).join("")}).join("")
   :emoFix(a.o).map((o,i)=>`<button class="aich${sel.has(o)?" on":""}" ${done?"disabled":""} onclick="aiPickOpt(${idx},this.dataset.v)" data-v="${esc(a.o[i])}">${esc(o)}</button>`).join("");
  return `<div class="am a">${esc(a.q)}</div><div class="aichs${done?" done":""}">${opts}</div>${done?"":`<div class="aich-go"><button class="aich-any" onclick="aiAnswer(${idx},1)">${a.kind==="stores"?"🌍 Усі магазини":"🤷 Будь-який"}</button><button class="aich-ok" onclick="aiAnswer(${idx})" ${sel.size?"":"disabled"}>Далі →</button></div>`}`}
 function aiPickOpt(idx,v){const m=AIM[idx];if(!m||m.done)return;const s=new Set(m.ask.sel||[]);s.has(v)?s.delete(v):s.add(v);m.ask.sel=[...s];haptic&&haptic();
@@ -2386,7 +2389,7 @@ function aiMsgHtml(m,idx){
  const stepH=s=>`<div class="ais ${s.st}"><i>${s.st==="run"?'<b class="spin"></b>':s.st==="err"?"⚠️":s.ic||"✓"}</i><span>${s.h||esc(s.t)}</span></div>`;
  if(m.steps&&m.steps.length){
   if(m.run){const cur=m.steps[m.steps.length-1];const k=m.steps.length+"|"+(cur.t||"");const nw=m._lk!==k;m._lk=k;
-   h+=`<div class="am a aisteps live"><div class="${nw?"nw":""}">${stepH(cur)}</div>${m.stat?`<div class="aistat">${m.stat}</div>`:""}</div>`}
+   h+=`<div class="am a aisteps live"><div class="${nw?"nw":""}">${stepH(cur)}</div><div class="aistat">${m.stat?m.stat+" · ":""}⏱ <span class="aitime">${aiSec(Date.now()-(m.t0||Date.now()))}</span></div></div>`}
   else h+=`<details class="am a aisteps"><summary>${m.sum||"✅ Готово"} <span class="aidet">що я робив ›</span></summary>${m.steps.map(stepH).join("")}</details>`}
  const P=m.products||[];
  if(P.length){const top=new Set(m.top||[]);const lim=m.run?150:P.length;
@@ -2395,6 +2398,7 @@ function aiMsgHtml(m,idx){
  if(!m.run&&m.q)h+=`<button class="aiact" onclick="aiShowSearch('${esc(m.q).replace(/'/g,"\\'")}')">🔎 Показати всі результати «${esc(m.q)}» на сайті</button>`;
  return h}
 function aiRender(){const box=$("aiMsgs");
+ if(aiNeedKey()||AIKEYUI){box.innerHTML=AIM.map((m,i)=>m.role==="user"?aiMsgHtml(m,i):`<div class="aiw" data-ai="${i}">${aiMsgHtml(m,i)}</div>`).join("")+aiKeyHtml();return}
  if(!AIM.length){box.innerHTML=`<div class="am a">Привіт! Я знайду, де зараз найвигідніше купити те, що тобі треба 🛒\nНапиши список покупок, страву, бюджет чи бренд — я пошукаю в усіх магазинах, приберу зайве і порахую, де дешевше.</div><div class="aisug">${AISUG.map(x=>`<button onclick="aiAsk(this.textContent)">${esc(x)}</button>`).join("")}</div>`;return}
  const near=box.scrollHeight-box.scrollTop-box.clientHeight<160;
  box.innerHTML=AIM.map((m,i)=>m.role==="user"?aiMsgHtml(m,i):`<div class="aiw" data-ai="${i}">${aiMsgHtml(m,i)}</div>`).join("");
@@ -2409,11 +2413,31 @@ function aiLive(now){clearTimeout(AIRT);const go=()=>{const box=$("aiMsgs"),i=AI
   if(box.scrollHeight-box.scrollTop-box.clientHeight<260)box.scrollTop=box.scrollHeight};
  if(now)go();else AIRT=setTimeout(go,250)}
 const aiWait=ms=>new Promise(r=>setTimeout(r,ms));
-let AICTL=null;
+let AICTL=null;const aiSec=ms=>(ms/1000).toFixed(ms<10000?1:0).replace(".",",")+" с";
 function aiBusy(on){AIBUSY=on;const b=$("aiSend");b.disabled=false;b.classList.toggle("stop",on);b.innerHTML=on?'<i class="stopi"></i>':"➤";b.setAttribute("aria-label",on?"Зупинити":"Надіслати")}
 function aiStop(){if(AICTL)AICTL.abort()}
-async function aiPost(url,body){const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal:AICTL&&AICTL.signal});
- const d=await r.json().catch(()=>({error:"Помилка відповіді"}));if(!r.ok||d.error)throw new Error(d.error||"ШІ не відповів");return d}
+// ── власний ключ Gemini відвідувача: зберігається лише в цьому браузері, сайт пересилає його в Google ──
+let AIKEY=(()=>{try{return localStorage.getItem("aikey")||""}catch(e){return ""}})(),AIKEYUI=false;
+const aiNeedKey=()=>!AIKEY&&!IS_ADMIN;
+function aiKeyHtml(){return `<div class="am a aikey"><b>🔑 Підключи свій безкоштовний ключ ШІ</b>
+ <p>Помічник працює на Google Gemini через твій особистий ключ — так у тебе власний безкоштовний ліміт, і він не залежить від інших.</p>
+ <ol><li>Відкрий <a href="https://aistudio.google.com/api-keys" target="_blank" rel="noopener">aistudio.google.com/api-keys</a> і увійди в Google-акаунт.</li>
+ <li>Натисни <b>Create API key</b> (вибери будь-який проєкт або створи новий).</li>
+ <li>Натисни на ключ → <b>Copy key</b> і встав його сюди.</li></ol>
+ <div class="aikey-in"><input id="aiKeyIn" type="password" autocomplete="off" placeholder="AIza… або AQ.…" value="${esc(AIKEY)}"><button onclick="aiKeySave()">Зберегти</button></div>
+ <div class="aikey-msg" id="aiKeyMsg">Ключ зберігається тільки на цьому пристрої. Нікому його не показуй.</div>
+ ${AIKEY?`<button class="aikey-del" onclick="aiKeyDel()">Видалити ключ</button>`:""}</div>`}
+async function aiKeySave(){const v=$("aiKeyIn").value.trim(),m=$("aiKeyMsg");if(!v){m.textContent="Встав ключ";return}
+ m.textContent="Перевіряю ключ…";
+ try{const d=await (await fetch("/api/ai/check",{method:"POST",headers:{"X-AI-Key":v}})).json();
+  if(!d.ok){m.textContent="⚠️ "+(d.error||"Ключ не підходить");m.classList.add("err");return}
+  AIKEY=v;try{localStorage.setItem("aikey",v)}catch(e){}AIKEYUI=false;toast("Ключ підключено ✓");aiRender()}
+ catch(e){m.textContent="⚠️ Немає зв'язку з сервером"}}
+function aiKeyDel(){AIKEY="";try{localStorage.removeItem("aikey")}catch(e){}aiRender()}
+function aiKeyOpen(){AIKEYUI=!AIKEYUI;aiRender();aiScroll()}
+async function aiPost(url,body){const h={"Content-Type":"application/json"};if(AIKEY)h["X-AI-Key"]=AIKEY;
+ const r=await fetch(url,{method:"POST",headers:h,body:JSON.stringify(body),signal:AICTL&&AICTL.signal});
+ const d=await r.json().catch(()=>({error:"Помилка відповіді"}));if(d.need_key){AIKEYUI=true}if(!r.ok||d.error)throw new Error(d.error||"ШІ не відповів");return d}
 function aiRank(rows,sort){
  if(sort==="price")return rows.sort((a,b)=>(a.new_price||1e9)-(b.new_price||1e9));
  if(sort==="discount")return rows.sort((a,b)=>(b.discount||0)-(a.discount||0)||(a.new_price||1e9)-(b.new_price||1e9));
@@ -2423,12 +2447,13 @@ function aiRank(rows,sort){
  return A.concat(B)}
 // шукаємо так само, як звичайний пошук сайту: база + кожен магазин окремо
 async function aiSearchQ(q,keys,onRows){const words=normT(q).split(" ").filter(Boolean);const top=AICTL;
- const loc=ROWS.filter(r=>{const n=r._n||(r._n=" "+normT(r.name)+" "+normT(r.store)+" ");return words.every(w=>n.includes(w))});
+ const kset=new Set(keys);const loc=ROWS.filter(r=>{const st0=SBY[r.store];if(!st0||!kset.has(st0.k))return false;const n=r._n||(r._n=" "+normT(r.name)+" "+normT(r.store)+" ");return words.every(w=>n.includes(w))});
  onRows("База",loc);
  await Promise.all(keys.map(async k=>{const ac=new AbortController(),t=setTimeout(()=>ac.abort(),25000);if(top)top.signal.addEventListener("abort",()=>ac.abort());
   try{const d=await (await fetch(`/api/search1?store=${encodeURIComponent(k)}&q=${encodeURIComponent(q)}`,{signal:ac.signal})).json();onRows(SBY[k].n,d.rows||[])}
   catch(e){onRows(SBY[k].n,[])}finally{clearTimeout(t)}}));if(top&&top.signal.aborted)throw new Error("stop")}
 async function aiAsk(text){text=String(text||"").trim();if(!text||AIBUSY)return;
+ if(aiNeedKey()){aiRender();aiScroll();toast("Спершу підключи свій ключ ШІ");$("aiText").value=text;return}
  // відкрите питання з кнопками, а людина написала текстом — це відповідь на нього
  const last=AIM[AIM.length-1];
  if(AIPEND&&last&&last.ask&&!last.done){last.done=true;AIM.push({role:"user",text});
@@ -2448,7 +2473,8 @@ async function aiAsk(text){text=String(text||"").trim();if(!text||AIBUSY)return;
  aiRun(text,null)}
 async function aiRun(text,onlyStores){if(AIBUSY)return;
  const M={role:"ai",run:true,steps:[],products:[]};AIM.push(M);const idx=AIM.length-1;
- AICTL=new AbortController();aiBusy(true);aiRender();let found=0,removed=0,plan={};
+ AICTL=new AbortController();aiBusy(true);M.t0=Date.now();aiRender();let found=0,removed=0,plan={};
+ const tick=setInterval(()=>{const e=document.querySelector(`[data-ai="${idx}"] .aitime`);if(e)e.textContent=aiSec(Date.now()-M.t0)},100);
  track("search",{q:text,ai:1});
  const step=(t,st="run",ic)=>{const s={t,st,ic};M.steps.push(s);aiLive(1);return s};
  const conv=AIM.filter(m=>m.role==="user"||(m.text&&!m.run&&!m.err)).slice(-12).map(m=>({role:m.role==="user"?"user":"ai",text:m.text}));
@@ -2524,6 +2550,7 @@ async function aiRun(text,onlyStores){if(AIBUSY)return;
   else if(e&&e.message){M.err=true;M.text=e.message;const r=M.steps.find(x=>x.st==="run");if(r)r.st="err"}}
  M.steps.forEach(x=>{if(x.st==="run")x.st="ok"});M.run=false;M.products=M.products.slice(0,80);
  M.sum=found?`🔎 Знайшов ${found}${removed?` · 🧹 прибрав ${removed}`:""} · ✅ ${M.exact!=null&&M.exact<M.products.length?`${M.exact} точно + ${M.products.length-M.exact} схожих`:plural(M.products.length,"підхожий","підхожі","підхожих")}`:"";delete M.stat;
+ clearInterval(tick);M.ms=Date.now()-M.t0;M.sum=(M.sum?M.sum+" · ":"")+"⏱ "+aiSec(M.ms);
  AICTL=null;aiBusy(false);aiSave();aiLive(1);aiScroll()}
 $("aiForm").addEventListener("submit",e=>{e.preventDefault();if(AIBUSY){aiStop();return}const t=$("aiText");const v=t.value;t.value="";t.style.height="";aiAsk(v)});
 $("aiText").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();$("aiForm").requestSubmit()}});
