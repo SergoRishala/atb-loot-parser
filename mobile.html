@@ -98,12 +98,18 @@ input{font:inherit}
 .tabs .aib{flex:none;width:74px;margin-top:-26px;color:#111!important}
 .tabs .aib .aic{width:58px;height:58px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:conic-gradient(from 210deg,#7c3aed,#2563eb,#06b6d4,#E30713,#f59e0b,#7c3aed);box-shadow:0 6px 18px rgba(124,58,237,.45),0 0 0 4px #fff;animation:aiglow 6s linear infinite}
 @keyframes aiglow{to{filter:hue-rotate(360deg)}}
-.aip{position:fixed;inset:0;z-index:60;background:#F3F4F6;display:flex;flex-direction:column;transform:translateY(105%);transition:transform .32s cubic-bezier(.2,.9,.25,1);max-width:760px;margin:0 auto;box-shadow:0 0 60px rgba(0,0,0,.25)}
-.aip.on{transform:none}
+.aip{position:fixed;inset:0;z-index:60;background:#F3F4F6;display:none;flex-direction:column;height:100%;height:100dvh;overflow:hidden}
+.aip.on{display:flex;animation:aipIn .22s ease-out}
+body.aiopen .shade{z-index:62}body.aiopen .sheet{z-index:63}
+@keyframes aipIn{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}
+.aip-h,.aip-in{flex:none}
+.aip-h>*,.aip-in>*{min-width:0}
+@media(min-width:800px){.aip-msgs{padding-left:calc(50% - 370px)!important;padding-right:calc(50% - 370px)!important}.aip-in{padding-left:calc(50% - 370px);padding-right:calc(50% - 370px)}}
 .aip-h{display:flex;align-items:center;gap:12px;padding:calc(12px + env(safe-area-inset-top)) 14px 12px;background:#fff;border-bottom:1px solid #eceef1}
 .aip-h div{flex:1}.aip-h b{display:block;font-size:17px}.aip-h small{color:#8a8d93;font-size:12.5px}
 .aip-x,.aip-new{width:38px;height:38px;border-radius:50%;border:0;background:#f0f1f3;font-size:16px;cursor:pointer}
-.aip-msgs{flex:1;overflow:auto;padding:14px 12px 20px;display:flex;flex-direction:column;gap:10px}
+.aip-msgs{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;padding:14px 12px 20px;display:flex;flex-direction:column;gap:10px}
+.aip-msgs>*{flex:none}
 .am{max-width:88%;padding:10px 13px;border-radius:18px;font-size:15px;line-height:1.45;white-space:pre-wrap;word-wrap:break-word}
 .am.u{align-self:flex-end;background:#111;color:#fff;border-bottom-right-radius:6px}
 .am.a{align-self:flex-start;background:#fff;border-bottom-left-radius:6px;box-shadow:0 1px 2px rgba(0,0,0,.05)}
@@ -111,7 +117,8 @@ input{font:inherit}
 .am .steps{display:block;margin-top:6px;font-size:12px;color:#8a8d93}
 .am.typing{display:flex;gap:5px;align-items:center}.am.typing i{width:7px;height:7px;border-radius:50%;background:#bbb;animation:aidot 1s infinite}.am.typing i:nth-child(2){animation-delay:.15s}.am.typing i:nth-child(3){animation-delay:.3s}
 @keyframes aidot{50%{opacity:.25;transform:translateY(-3px)}}
-.aiprods{display:flex;gap:9px;overflow-x:auto;padding:2px 2px 6px;scrollbar-width:none;align-self:stretch}
+.aiprods{display:flex;gap:9px;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;touch-action:pan-x pan-y;scroll-snap-type:x proximity;padding:2px 12px 6px;margin:0 -12px;scrollbar-width:none;align-self:stretch;min-width:0;max-width:none}
+.aiprods .aipc{scroll-snap-align:start}
 .aiprods::-webkit-scrollbar{display:none}
 .aipc{flex:none;width:158px;background:#fff;border-radius:16px;padding:9px;box-shadow:0 1px 3px rgba(0,0,0,.07);cursor:pointer;display:flex;flex-direction:column;gap:4px;position:relative}
 .aipc img,.aipc .ni{width:100%;aspect-ratio:1;object-fit:contain;border-radius:10px;background:#fafafa;display:flex;align-items:center;justify-content:center;font-size:34px}
@@ -1036,7 +1043,7 @@ svg.fxbg path{fill:var(--bc)}
   <form class="sform" id="sform" action="javascript:void 0" onsubmit="event.preventDefault();doSearch();return false"><label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
    <input id="q" placeholder="Пошук товарів або брендів" autocomplete="off" enterkeyhint="search"><button type="button" class="clr hidden" id="qx" aria-label="Очистити">✕</button><button type="button" class="sgo ex hidden" id="qex">Точний</button><button type="submit" class="sgo" id="qgo">Пошук</button></label></form>
   <button class="round" onclick="openSort()" aria-label="Сортувати"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#222" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/></svg><span class="dot hidden" id="sortDot"></span></button>
-  <span class="sver" id="sver" title="Версія сайту">v 22.15</span>
+  <span class="sver" id="sver" title="Версія сайту">v 22.16</span>
  </div>
  <div id="dbView" class="dbv hidden"><div class="dbv-h"><b>🗄 База товарів</b><input id="dbq" placeholder="Пошук у базі: назва, магазин, акція…" oninput="dbRender(0)" autocomplete="off">
   <select id="dbs" onchange="dbRender(0)"></select><span id="dbn" class="dbn"></span><button class="xbtn" onclick="closeDbView()">✕</button></div>
@@ -1073,7 +1080,7 @@ svg.fxbg path{fill:var(--bc)}
 </nav>
 
 <div class="aip" id="aip" aria-hidden="true">
- <div class="aip-h"><button class="aip-x" onclick="closeAi()" aria-label="Закрити">✕</button><div><b>✨ ШІ-помічник</b><small>Підбере найвигідніші товари з усіх магазинів</small></div><button class="aip-new" onclick="aiReset()" title="Нова розмова">↺</button></div>
+ <div class="aip-h"><button class="aip-x" onclick="closeAi()" aria-label="Назад">←</button><div><b>✨ ШІ-помічник</b><small>Підбере найвигідніші товари з усіх магазинів</small></div><button class="aip-new" onclick="aiReset()" title="Нова розмова">↺</button></div>
  <div class="aip-msgs" id="aiMsgs"></div>
  <form class="aip-in" id="aiForm"><textarea id="aiText" rows="1" placeholder="Що хочеш купити? Напр.: продукти на борщ до 300 ₴"></textarea><button id="aiSend" aria-label="Надіслати">➤</button></form>
 </div>
@@ -2244,8 +2251,14 @@ async function loadFull(){
 let AIM=(()=>{try{return JSON.parse(sessionStorage.getItem("aim")||"[]")}catch(e){return []}})(),AIBUSY=false;
 const AISUG=["Продукти на борщ на 4 людини до 300 ₴","Найвигідніший туалетний папір","Кава в зернах зі знижкою","Пральний порошок — що найдешевше за кг?","Подарунок до Нового року до 500 ₴","Ліки від застуди: що зараз по акції?"];
 function aiSave(){try{sessionStorage.setItem("aim",JSON.stringify(AIM.slice(-30)))}catch(e){}}
-function openAi(){$("aip").classList.add("on");$("aip").setAttribute("aria-hidden","false");document.body.style.overflow="hidden";aiRender();setTimeout(()=>$("aiText").focus(),320);track("tab",{tab:"ai"})}
-function closeAi(){$("aip").classList.remove("on");$("aip").setAttribute("aria-hidden","true");document.body.style.overflow=""}
+// чат — окрема сторінка (#ai): кнопка «Назад» телефону/браузера повертає на сайт
+let AIY=0;
+function aiShow(){if($("aip").classList.contains("on"))return;AIY=scrollY;$("aip").classList.add("on");document.body.classList.add("aiopen");$("aip").setAttribute("aria-hidden","false");document.documentElement.style.overflow=document.body.style.overflow="hidden";aiRender();track("tab",{tab:"ai"})}
+function aiHide(){if(!$("aip").classList.contains("on"))return;$("aip").classList.remove("on");document.body.classList.remove("aiopen");$("aip").setAttribute("aria-hidden","true");document.documentElement.style.overflow=document.body.style.overflow="";requestAnimationFrame(()=>scrollTo(0,AIY))}
+function openAi(){if(location.hash!=="#ai")history.pushState({ai:1},"","#ai");aiShow()}
+function closeAi(){if(location.hash==="#ai"&&history.state&&history.state.ai)history.back();else{if(location.hash==="#ai")history.replaceState(null,"",location.pathname+location.search);aiHide()}}
+addEventListener("popstate",()=>{location.hash==="#ai"?aiShow():aiHide()});
+if(location.hash==="#ai")setTimeout(aiShow,0);
 function aiReset(){AIM=[];aiSave();aiRender()}
 function aiCard(r){const s=SBY[r.store]||{c:"#888",l:r.store};if(!findRow(r.key))BYK.set(r.key,r);
  return `<div class="aipc" onclick="openProduct('${esc(r.key).replace(/'/g,"\\'")}')">${r.discount?`<span class="d">-${r.discount}%</span>`:""}<button class="add" onclick="event.stopPropagation();addCart('${esc(r.key).replace(/'/g,"\\'")}');haptic&&haptic();toast('У кошику')">+</button>
@@ -2259,7 +2272,9 @@ function aiRender(){const box=$("aiMsgs");
   (m.products&&m.products.length?`<div class="aiprods">${m.products.map(aiCard).join("")}</div>`:"")+
   (m.actions||[]).filter(a=>a.type==="search"&&a.q).map(a=>`<button class="aiact" onclick="aiShowSearch('${esc(a.q).replace(/'/g,"\\'")}')">🔎 Показати всі результати «${esc(a.q)}»</button>`).join("")).join("")+
   (AIBUSY?`<div class="am a typing"><i></i><i></i><i></i><span style="margin-left:6px;color:#8a8d93;font-size:13px">шукаю по магазинах…</span></div>`:"");
- requestAnimationFrame(()=>box.scrollTop=box.scrollHeight)}
+ aiScroll()}
+function aiScroll(){const box=$("aiMsgs");const go=()=>box.scrollTo({top:box.scrollHeight,behavior:"smooth"});requestAnimationFrame(go);setTimeout(go,250)
+ box.querySelectorAll("img").forEach(i=>{if(!i.complete)i.addEventListener("load",()=>{if(box.scrollHeight-box.scrollTop-box.clientHeight<400)go()},{once:true})})}
 function aiShowSearch(q){closeAi();goTab&&goTab("home");$("q").value=q;doSearch()}
 async function aiAsk(text){text=String(text||"").trim();if(!text||AIBUSY)return;AIM.push({role:"user",text});AIBUSY=true;aiSave();aiRender();$("aiSend").disabled=true;
  track("search",{q:text,ai:1});
