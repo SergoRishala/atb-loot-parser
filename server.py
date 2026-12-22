@@ -4068,6 +4068,111 @@ def ai_search_live(a):
     return out
 
 
+AI_PLAN = """Ти — мозок ШІ-помічника покупця на сайті акцій магазинів України. Тобі дають розмову з людиною.
+Зрозумій, ЩО саме людина хоче купити, і склади пошукові запити для пошуку на сайтах магазинів.
+Поверни JSON:
+{"goal": "коротко, що саме шукаємо і які вимоги (бренд, об'єм, бюджет)",
+ "queries": ["2–6 коротких запитів: назва товару/бренду різними способами — українською, як пишуть на упаковці латиницею, розмовні назви. Напр. для «пепсі чи колу двушку»: \"кока кола\", \"coca-cola\", \"пепсі\", \"pepsi\". Без об'єму і зайвих слів."],
+ "size": "бажаний об'єм/вага, якщо назвали (\"2 л\"), інакше null",
+ "max_price": число або null,
+ "sort": "unit — для їжі, напоїв, побутової хімії (порівнюємо ціну за л/кг); discount — для одягу, косметики, техніки, іграшок; price — якщо людина просить найдешевше",
+ "skip_stores": ["ключі магазинів, де такого точно не продають (напр. для коли — аптеки, одяг, косметика); якщо сумніваєшся — не пропускай"],
+ "say": "одне коротке речення людині, що зараз робитимеш",
+ "question": "лише якщо без уточнення шукати неможливо — коротке питання; інакше null"}
+Магазини (ключ — назва — тип): """
+
+AI_PICK = """Ти — ШІ-помічник покупця. Людина хоче: {goal}
+Остання репліка людини: {last}
+Нижче всі товари, знайдені в пошуку по магазинах (рядок: id | магазин | назва | ціна ₴ | знижка | об'єм | ціна за одиницю).
+Відбери ЛИШЕ те, що людина справді хоче. Прибери:
+- цілі магазини, де такого не продають (знайдені там товари — сувеніри, одяг, косметика з назвою бренду тощо);
+- сторонні товари: інший товар з тим самим брендом чи словом у назві (напр. для «пепсі» — чипси Doritos /Pepsico/, шкарпетки з принтом Pepsi, ароматизатор Pepsi, «пепсин» у добавках; для «коли» — цукерки зі смаком коли, алкоголь «ром-кола», якщо не просили).
+Залиш усе, що підходить (навіть дорожче). Потім обери 5–10 найвигідніших з урахуванням бажаного об'єму, ціни за л/кг і знижки.
+Поверни JSON:
+{"drop_stores": [{"store": "назва магазину", "why": "дуже коротко"}],
+ "drop": [{"why": "що це за зайве, 2–5 слів", "ids": [id, ...]}],
+ "sort": "unit | discount | price",
+ "top": [id, ... від найвигіднішого, 5–10 штук],
+ "text": "відповідь людині українською, 2–5 речень: що найвигідніше, де і за скільки, чому (ціна за л/кг, знижка, до якої дати). Без markdown-заголовків. Можна одне коротке уточнення в кінці (напр. в яких магазинах буває)."}"""
+
+
+def _ai_conv(msgs):
+    return "\n".join(("Людина: " if m.get("role") != "ai" else "Помічник: ") + str(m.get("text") or "")[:800] for m in msgs[-10:])
+
+
+def _ai_ratelimit():
+    ip = (request.headers.get("X-Forwarded-For") or request.remote_addr or "").split(",")[0].strip()
+    now = time.time()
+    hits = [t for t in _ai_rate.get(ip, []) if now - t < 600]
+    if len(hits) >= 60 and not is_admin():
+        return True
+    _ai_rate[ip] = hits + [now]
+    return False
+
+
+def _ai_call_json(system, user, temp=0.2):
+    d = ai_generate({"systemInstruction": {"parts": [{"text": system}]},
+                     "contents": [{"role": "user", "parts": [{"text": user}]}],
+                     "generationConfig": {"temperature": temp, "responseMimeType": "application/json"}}, timeout=55)
+    parts = (((d.get("candidates") or [{}])[0].get("content") or {}).get("parts")) or []
+    txt = "".join(p_.get("text", "") for p_ in parts).strip()
+    txt = re.sub(r"^```(?:json)?|```$", "", txt).strip()
+    return json.loads(txt)
+
+
+def api_ai_plan():
+    """Крок 1: ШІ розуміє запит і складає пошукові запити (пошук робить сторінка — по всіх магазинах, як звичайний пошук)."""
+    if not ai_key():
+        return jsonify({"error": "ШІ ще не налаштований (немає ключа)"}), 503
+    if _ai_ratelimit():
+        return jsonify({"error": "Забагато запитів до ШІ — спробуй за кілька хвилин"}), 429
+    b = request.get_json(silent=True) or {}
+    msgs = [m for m in (b.get("messages") or []) if isinstance(m, dict) and m.get("text")][-10:]
+    if not msgs:
+        return jsonify({"error": "порожньо"}), 400
+    stores = "; ".join(f"{x.get('k')} — {x.get('n')} — {x.get('g') or ''}" for x in (b.get("stores") or [])[:40] if isinstance(x, dict))
+    try:
+        plan = _ai_call_json(AI_PLAN + stores, _ai_conv(msgs))
+    except Exception as e:
+        log_exc("ШІ план")
+        return jsonify({"error": "ШІ зараз не відповідає: " + str(e)[:200]}), 502
+    q = [" ".join(str(x).split())[:60] for x in (plan.get("queries") or []) if str(x).strip()]
+    plan["queries"] = list(dict.fromkeys(q))[:6]
+    return jsonify(plan)
+
+
+def api_ai_pick():
+    """Крок 2: ШІ переглядає всі знайдені товари, прибирає зайві магазини й товари, сортує і радить."""
+    if not ai_key():
+        return jsonify({"error": "ШІ ще не налаштований (немає ключа)"}), 503
+    if _ai_ratelimit():
+        return jsonify({"error": "Забагато запитів до ШІ — спробуй за кілька хвилин"}), 429
+    b = request.get_json(silent=True) or {}
+    items = [x for x in (b.get("items") or []) if isinstance(x, dict)][:450]
+    if not items:
+        return jsonify({"drop_stores": [], "drop": [], "top": [], "sort": "unit", "text": "Нічого не знайшов — спробуй назвати товар інакше."})
+    lines = []
+    for x in items:
+        lines.append(" | ".join(str(v) for v in (x.get("i"), x.get("s"), str(x.get("n") or "")[:100], x.get("p"),
+                                                   f"-{x['d']}%" if x.get("d") else "", x.get("v") or "", x.get("u") or "")))
+    msgs = [m for m in (b.get("messages") or []) if isinstance(m, dict)]
+    last = next((str(m.get("text")) for m in reversed(msgs) if m.get("role") != "ai"), "")
+    try:
+        out = _ai_call_json(AI_PICK.replace("{goal}", str(b.get("goal") or last)[:300]).replace("{last}", last[:500]),
+                            "Розмова:\n" + _ai_conv(msgs) + "\n\nТовари:\n" + "\n".join(lines))
+    except Exception as e:
+        log_exc("ШІ відбір")
+        return jsonify({"error": "ШІ зараз не відповідає: " + str(e)[:200]}), 502
+    ok = {x.get("i") for x in items}
+    norm = lambda L: [i for i in (int(v) if str(v).lstrip("-").isdigit() else None for v in (L or [])) if i in ok]
+    out["drop"] = [{"why": str(g.get("why") or "зайве")[:60], "ids": norm(g.get("ids"))} for g in (out.get("drop") or []) if isinstance(g, dict)]
+    out["drop"] = [g for g in out["drop"] if g["ids"]]
+    out["drop_stores"] = [{"store": str(g.get("store")), "why": str(g.get("why") or "")[:60]} for g in (out.get("drop_stores") or []) if isinstance(g, dict) and g.get("store")]
+    out["top"] = norm(out.get("top"))[:12]
+    out["text"] = str(out.get("text") or "")
+    return jsonify(out)
+
+
 def api_ai_chat():
     """ШІ-помічник: людина пише, що хоче купити — ШІ шукає в базі й на сайтах і радить найвигідніше."""
     ip = (request.headers.get("X-Forwarded-For") or request.remote_addr or "").split(",")[0].strip()
@@ -4241,6 +4346,8 @@ def job_atb_listing(url, title, label, catalog=False):
 app = Flask(__name__)
 app.add_url_rule("/api/search1", view_func=api_search1)
 app.add_url_rule("/api/ai/chat", view_func=api_ai_chat, methods=["POST"])
+app.add_url_rule("/api/ai/plan", view_func=api_ai_plan, methods=["POST"])
+app.add_url_rule("/api/ai/pick", view_func=api_ai_pick, methods=["POST"])
 
 
 @app.route("/api/stores")
@@ -5509,7 +5616,7 @@ def _guard():
         return None
     if request.method in ("GET", "HEAD") and (p in _PUBLIC_OK or p.startswith(("/logos/", "/static/"))):
         return None
-    if request.method == "POST" and p in ("/api/suggest", "/api/track", "/api/ai/chat"):   # пропозиція магазину і статистика — від будь-кого
+    if request.method == "POST" and p in ("/api/suggest", "/api/track", "/api/ai/chat", "/api/ai/plan", "/api/ai/pick"):   # пропозиція магазину і статистика — від будь-кого
         return None
     return jsonify({"error": "Це дія для адміністратора — увійди на /admin"}), 403
 AUTO_UPDATE_AT = (0, 1)                 # щодня о 00:01
