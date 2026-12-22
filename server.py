@@ -3843,6 +3843,66 @@ def api_admin_events():
         return jsonify({"error": str(e)[:300]}), 502
 
 
+# ─────────── сторінка «Магазини»: категорії й магазини (у т.ч. «скоро»), редагує лише адмін ───────────
+SHOPS_FILE = DATA / "shops.json"
+
+
+def clean_shops(d):
+    cats, stores = [], []
+    for c in (d.get("cats") or [])[:30]:
+        k = re.sub(r"[^a-z0-9_]", "", str(c.get("k") or ""))[:30]
+        if k:
+            cats.append({"k": k, "n": str(c.get("n") or "")[:40], "e": str(c.get("e") or "")[:8]})
+    for x in (d.get("stores") or [])[:120]:
+        k = re.sub(r"[^a-z0-9_]", "", str(x.get("k") or ""))[:30]
+        if not k:
+            continue
+        img = str(x.get("img") or "")
+        if img and (not img.startswith("data:image/") or len(img) > 200_000):
+            img = ""
+        col = lambda v, dflt: v if re.fullmatch(r"#[0-9a-fA-F]{3,8}", str(v or "")) else dflt
+        stores.append({"k": k, "name": str(x.get("name") or "")[:40], "g": re.sub(r"[^a-z0-9_]", "", str(x.get("g") or ""))[:30],
+                       "rc": col(x.get("rc"), "#D9D9DB"), "c": col(x.get("c"), "#EFF1F3"), "img": img or None,
+                       "url": str(x.get("url") or "")[:300], "soon": bool(x.get("soon")), "hidden": bool(x.get("hidden")),
+                       "new": bool(x.get("new"))})
+    return {"cats": cats, "stores": stores, "updated": datetime.now().isoformat(timespec="seconds")}
+
+
+@app.route("/api/shops")
+def api_shops():
+    if supa_read_on():
+        try:
+            r = supa_req("GET", "meta?k=eq.shops&select=v").json()
+            return jsonify((r or [{}])[0].get("v") or {})
+        except Exception:
+            pass
+    try:
+        return jsonify(json.loads(SHOPS_FILE.read_text(encoding="utf-8")))
+    except Exception:
+        return jsonify({})
+
+
+@app.route("/api/admin/shops", methods=["POST"])
+def api_admin_shops():
+    cfg = clean_shops(request.get_json(force=True) or {})
+    saved = []
+    if supa_on():
+        try:
+            supa_req("POST", "meta?on_conflict=k", data=json.dumps([{"k": "shops", "v": cfg}], ensure_ascii=False).encode(),
+                     headers={"Prefer": "resolution=merge-duplicates,return=minimal"})
+            saved.append("Supabase")
+        except Exception as e:
+            log_exc("Збереження сторінки «Магазини»")
+            return jsonify({"error": "Supabase: " + str(e)[:200]}), 502
+    try:
+        SHOPS_FILE.write_text(json.dumps(cfg, ensure_ascii=False), encoding="utf-8")
+        saved.append("файл")
+    except Exception:
+        pass
+    log_event("info", f"Сторінку «Магазини» змінено: {len(cfg['cats'])} категорій, {len(cfg['stores'])} магазинів")
+    return jsonify({"ok": True, "saved": saved, "cfg": cfg})
+
+
 _probe_t = deque(maxlen=30)
 
 
@@ -4070,7 +4130,7 @@ def mobile_page():
 
 # ═════════════════════════ БАЗА ТОВАРІВ tovars.json ═════════════════════════
 DB_FILE = DATA / "tovars.json"
-_PUBLIC_OK = ("/", "/m", "/api/stores", "/api/db", "/api/db/info", "/api/site", "/favicon.ico", "/api/search1", "/api/promos", "/api/suggest", "/api/probe")
+_PUBLIC_OK = ("/", "/m", "/api/stores", "/api/db", "/api/db/info", "/api/site", "/favicon.ico", "/api/search1", "/api/promos", "/api/suggest", "/api/probe", "/api/shops")
 
 # ─────────── пароль адміністратора ───────────
 # У коді лише хеш (PBKDF2), самого пароля тут немає. Змінити пароль: змінна середовища ADMIN_PASSWORD

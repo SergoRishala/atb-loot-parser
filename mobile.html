@@ -540,7 +540,8 @@ svg.fxbg path{fill:var(--bc)}
  .search svg{width:22px;height:22px}.search input{font-size:17px}
  .round{width:52px;height:52px}.round svg{width:24px;height:24px}
  .plink{display:flex;align-items:center;height:52px;padding:0 20px;border-radius:26px;background:#111;color:#fff;font-weight:600;text-decoration:none;margin-left:auto}
- .sver{display:flex;align-items:center;margin-left:auto;padding:0 6px;color:#9a9da3;font-size:14px;font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums}
+ .sver{display:flex;align-items:center;position:absolute;right:40px;top:18px;height:52px;padding:0 6px;color:#9a9da3;font-size:14px;font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums}
+ .top .search{max-width:760px}
  .stories{padding-left:40px;padding-right:40px;justify-content:flex-start}
  .chips#groups{padding-left:40px}
  .st:hover .ring{transform:scale(1.05)}
@@ -888,6 +889,72 @@ svg.fxbg path{fill:var(--bc)}
 #intro .iv.pop{animation:ipop .55s cubic-bezier(.2,1.4,.4,1) both}
 @keyframes ipop{from{opacity:0;scale:.2}to{opacity:1;scale:1}}
 #stories.intro-hide{visibility:hidden}
+/* ── сторінка «Магазини» ── */
+.sp{position:fixed;inset:0;z-index:700;background:#fff;overflow-y:auto;-webkit-overflow-scrolling:touch;transform:translateX(100%);transition:transform .38s cubic-bezier(.2,.9,.25,1);--rs:clamp(58px,19vw,96px);--pad:clamp(14px,4vw,40px);padding-bottom:calc(60px + env(safe-area-inset-bottom))}
+.sp.on{transform:none}
+.sp>*{max-width:1180px;margin-left:auto;margin-right:auto}
+.sp-hd{position:sticky;top:0;z-index:3;background:rgba(255,255,255,.9);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);display:flex;align-items:center;gap:10px;padding:calc(12px + env(safe-area-inset-top)) var(--pad) 10px;max-width:none}
+.sp-hd h1{font-size:clamp(20px,5.5vw,28px);font-weight:800;flex:1;margin:0}
+.sp-ic{width:40px;height:40px;border-radius:50%;border:0;background:#EFF1F3;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:18px;color:#111;flex:none}
+.sp-edit{height:40px;border-radius:20px;border:0;background:#EFF1F3;font:600 15px inherit;font-family:inherit;padding:0 16px;cursor:pointer;color:#111}
+.sp.editing .sp-edit{background:#111;color:#fff}
+.sp-adm{font-size:12px;font-weight:700;background:#e9f8ee;color:#0a7a32;border-radius:10px;padding:4px 9px;display:none}.sp.admin .sp-adm{display:inline-block}
+.sp-sec{padding:18px var(--pad) 4px}
+.sp-sh{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.sp-sh h2{font-size:clamp(24px,7.5vw,36px);font-weight:800;letter-spacing:-.02em;flex:1;margin:0;min-width:0}
+.sp-sh .n{font-size:13px;color:#8a8d93;font-weight:600;background:#EFF1F3;border-radius:10px;padding:3px 8px}
+.sp-tools{display:none;gap:6px}.sp.editing .sp-tools{display:flex}
+.sp-tools button{width:34px;height:34px;border-radius:50%;border:0;background:#EFF1F3;cursor:pointer;font-size:14px;color:#111}
+.sp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(calc(var(--rs) + 10px),1fr));gap:16px 6px}
+.sp-av{display:flex;flex-direction:column;align-items:center;gap:7px;cursor:pointer;position:relative;user-select:none;-webkit-user-select:none;animation:sppop .45s cubic-bezier(.2,1.4,.4,1) both}
+.sp-av .r{width:var(--rs);height:var(--rs);border-radius:50%;border:calc(var(--rs)*.045) solid var(--rc);padding:calc(var(--rs)*.04);background:#fff;transition:transform .2s}
+.sp-av:active .r{transform:scale(.92)}
+.sp-av .lg{width:100%;height:100%;border-radius:50%;overflow:hidden;background:var(--c);display:flex;align-items:center;justify-content:center}
+.sp-av .lg img{width:100%;height:100%;object-fit:cover}.sp-av .lg svg{width:58%;height:58%}
+.sp-av .lg .lt{font:800 calc(var(--rs)*.36) Inter,sans-serif;color:#fff}
+.sp-av b{font-size:clamp(11px,3.2vw,14px);font-weight:600;white-space:nowrap;max-width:calc(var(--rs) + 14px);overflow:hidden;text-overflow:ellipsis;color:#111}
+.sp-av.soon .r{opacity:.42}.sp-av.soon b{color:#8a8d93}
+.sp-av .bdg{position:absolute;top:-2px;right:calc(50% - var(--rs)/2 - 6px);background:#111;color:#fff;font-size:10px;font-weight:700;border-radius:9px;padding:2px 6px;border:2px solid #fff}
+.sp-av.soon .bdg{background:#ff9f0a}
+.sp-av.sp-add .r{border-color:#d9d9db}.sp-av.sp-add .lg{background:#EFF1F3}.sp-av.sp-add .lg svg{width:40%;height:40%}
+.sp.editing .sp-av:not(.sp-add){animation:spwig .32s ease-in-out infinite alternate}.sp.editing .sp-av:nth-child(2n){animation-delay:-.16s}
+.sp.editing .sp-av:not(.sp-add)::after{content:"✎";position:absolute;top:-4px;left:calc(50% - var(--rs)/2 - 4px);width:22px;height:22px;border-radius:50%;background:#111;color:#fff;font-size:12px;display:flex;align-items:center;justify-content:center}
+@keyframes sppop{from{opacity:0;transform:scale(.4)}to{opacity:1;transform:none}}
+@keyframes spwig{from{transform:rotate(-1.6deg)}to{transform:rotate(1.6deg)}}
+.sp-newcat{display:block;margin:26px auto 0;width:calc(100% - 2*var(--pad));max-width:1100px;height:64px;border-radius:22px;border:2px dashed #d0d2d6;background:none;font:700 17px inherit;font-family:inherit;color:#5a5d63;cursor:pointer}
+.sp-leg{display:flex;gap:14px;justify-content:center;font-size:12px;color:#8a8d93;padding:14px 0 0}.sp-leg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.sp-sht{position:fixed;inset:0;z-index:760;display:flex;align-items:flex-end;justify-content:center;pointer-events:none}
+.sp-sht .bg{position:absolute;inset:0;background:rgba(0,0,0,.35);opacity:0;transition:opacity .25s}
+.sp-sht .bx{position:relative;width:100%;max-width:520px;background:#fff;border-radius:28px 28px 0 0;padding:10px 18px calc(22px + env(safe-area-inset-bottom));transform:translateY(100%);transition:transform .35s cubic-bezier(.2,.9,.25,1);max-height:92vh;overflow:auto;color:#111}
+.sp-sht.on{pointer-events:auto}.sp-sht.on .bg{opacity:1}.sp-sht.on .bx{transform:none}
+@media(min-width:760px){.sp-sht{align-items:center}.sp-sht .bx{border-radius:28px;transform:translateY(30px) scale(.97);opacity:0;transition:transform .3s cubic-bezier(.2,.9,.25,1),opacity .25s}.sp-sht.on .bx{transform:none;opacity:1}}
+.sp-sht .grab{width:40px;height:5px;border-radius:3px;background:#ddd;margin:0 auto 12px}
+.sp-sht h3{font-size:21px;font-weight:800;margin:0 0 14px;display:flex;align-items:center;justify-content:space-between}
+.sp-mut{color:#8a8d93;margin:-6px 0 14px}
+.sp-up{display:flex;gap:16px;align-items:center;margin-bottom:16px}.sp-up .sp-av{animation:none;cursor:default}
+.sp-up .col{flex:1;display:flex;flex-direction:column;gap:8px}
+.sp-up label{height:48px;border-radius:16px;background:#EFF1F3;display:flex;align-items:center;justify-content:center;gap:8px;font-weight:600;cursor:pointer;padding:0 12px;text-align:center}
+.sp-up label.ghost{background:#fff;box-shadow:inset 0 0 0 1.5px #e3e5e8}.sp-up input{display:none}
+.sp-f{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}.sp-f>span{font-size:13px;font-weight:600;color:#5a5d63}
+.sp-f input[type=text],.sp-f input[type=url],.sp-f input[type=password],.sp-f select{height:48px;border-radius:14px;border:0;background:#EFF1F3;font:500 16px inherit;font-family:inherit;padding:0 14px;outline:0;color:#111;width:100%}
+.sp-f input:focus,.sp-f select:focus{box-shadow:0 0 0 2px #111}
+.sp-pin{font-weight:700!important;font-size:28px!important;letter-spacing:.4em;text-align:center}
+.sp-err{color:#d92b2b;font-size:13px;font-weight:600;min-height:18px;text-align:center}
+.shake{animation:spshk .4s}@keyframes spshk{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
+.sp-seg{display:flex;background:#EFF1F3;border-radius:14px;padding:4px;gap:4px}.sp-seg button{flex:1;height:40px;border:0;border-radius:11px;background:none;font:600 14px inherit;font-family:inherit;cursor:pointer;color:#111}
+.sp-seg button.on{background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.1)}
+.sp-cols{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.sp-cols button{width:32px;height:32px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px #ddd;cursor:pointer}
+.sp-cols button.on{box-shadow:0 0 0 2px #111}.sp-cols input{width:36px;height:36px;border:0;padding:0;background:none}.sp-cols small{color:#8a8d93;font-size:12px}
+.sp-emo{display:flex;gap:8px;flex-wrap:wrap}.sp-emo button{width:42px;height:42px;border-radius:12px;border:0;background:#EFF1F3;font-size:21px;cursor:pointer}.sp-emo button.on{box-shadow:0 0 0 2px #111}
+.sp-act{display:flex;gap:10px;margin-top:8px}.sp-act button{flex:1;height:52px;border-radius:16px;border:0;font:700 16px inherit;font-family:inherit;cursor:pointer}
+.sp-act .pri{background:#111;color:#fff}.sp-act .sec2{background:#EFF1F3;color:#111}.sp-act .del{background:#fff0f0;color:#d92b2b;flex:none;width:52px}
+.sp-crop{position:relative;width:min(78vw,340px);aspect-ratio:1;margin:4px auto 14px;border-radius:22px;overflow:hidden;background:#111;touch-action:none;cursor:grab}
+.sp-crop img{position:absolute;left:0;top:0;transform-origin:0 0;user-select:none;-webkit-user-drag:none;pointer-events:none;max-width:none}
+.sp-crop .mask{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at center,transparent 0 calc(50% - 6px),rgba(0,0,0,.55) calc(50% - 5px))}
+.sp-crop .ring{position:absolute;inset:6px;border-radius:50%;box-shadow:0 0 0 2px rgba(255,255,255,.9);pointer-events:none}
+.sp-zoom{display:flex;align-items:center;gap:12px;margin-bottom:12px}.sp-zoom input{flex:1;accent-color:#111}
+.sp-ctools{display:flex;gap:8px;justify-content:center;margin-bottom:10px}.sp-ctools button{height:38px;border-radius:12px;border:0;background:#EFF1F3;font:600 13px inherit;font-family:inherit;padding:0 12px;cursor:pointer;color:#111}
+#groups .chip.shopsb{background:#111;color:#fff}
 </style>
 </head>
 <link rel="preconnect" href="https://juxscgcipxuaedbnzhbn.supabase.co" crossorigin><link rel="preconnect" href="https://wsrv.nl">
@@ -899,7 +966,7 @@ svg.fxbg path{fill:var(--bc)}
   <form class="sform" id="sform" action="javascript:void 0" onsubmit="event.preventDefault();doSearch();return false"><label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
    <input id="q" placeholder="Пошук товарів або брендів" autocomplete="off" enterkeyhint="search"><button type="button" class="clr hidden" id="qx" aria-label="Очистити">✕</button><button type="submit" class="sgo" id="qgo">Пошук</button></label></form>
   <button class="round" onclick="openSort()" aria-label="Сортувати"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#222" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/></svg><span class="dot hidden" id="sortDot"></span></button>
-  <span class="sver" id="sver" title="Версія сайту">v 22.5</span>
+  <span class="sver" id="sver" title="Версія сайту">v 22.6</span>
  </div>
  <div id="dbView" class="dbv hidden"><div class="dbv-h"><b>🗄 База товарів</b><input id="dbq" placeholder="Пошук у базі: назва, магазин, акція…" oninput="dbRender(0)" autocomplete="off">
   <select id="dbs" onchange="dbRender(0)"></select><span id="dbn" class="dbn"></span><button class="xbtn" onclick="closeDbView()">✕</button></div>
@@ -1645,7 +1712,8 @@ function card(r){
 }
 function renderGroups(){
  const CW=[281,566,426,426,426,426];
- $("groups").innerHTML=GROUPS.map((g,i)=>`<button class="chip${GROUP===g.k?" on":""}" style="--w:${CW[i]||426}" onclick="setGroup('${g.k}')">${g.n}</button>`).join("");
+ $("groups").innerHTML=`<button class="chip shopsb" style="--w:560" onclick="openShops()">🏬 Магазини</button>`+
+  GROUPS.map((g,i)=>`<button class="chip${GROUP===g.k?" on":""}" style="--w:${CW[i]||Math.max(380,(g.n.length+2)*58)}" onclick="setGroup('${g.k}')">${g.n}</button>`).join("");
 }
 function bcard(r,x){                       // картка в стрічці магазину (як у макеті)
  const c=CART[r.key];
@@ -1945,6 +2013,7 @@ async function load(){
 }
 async function afterLoad(){
  indexRows(ROWS);
+ await Promise.race([loadShops(),new Promise(r=>setTimeout(r,2500))]);
  if(SRC==="db"){try{(await (await fetch("/api/stores",{cache:"no-store"})).json()).filter(s=>s.custom).forEach(addCustomStore)}catch(e){}}
  renderAll();
 }
@@ -1972,6 +2041,160 @@ async function loadFull(){
 function getK(){return innerWidth>=900?.27:$("app").clientWidth/2160}
 function setK(){$("app").style.setProperty("--k",getK()+"px")}
 setK();addEventListener("resize",setK);
+// ══════════ сторінка «Магазини»: категорії, магазини (і ті, що «скоро»), редагує лише адмін ══════════
+let SHOPS=null;                                   // збережене налаштування {cats, stores}
+const SHOP_BASE=STORES.map(s=>({...s}));          // вбудовані магазини — щоб можна було «скинути»
+async function loadShops(){
+ try{let v=null;
+  if(SB){const r=await sbGet("meta?k=eq.shops&select=v");if(r.ok)v=((await r.json())[0]||{}).v}
+  else if(/^https?:/.test(location.protocol))v=await (await fetch("/api/shops",{cache:"no-store"})).json();
+  if(v&&(v.cats||v.stores)){SHOPS=v;applyShops(v)}}catch(e){}}
+function applyShops(v){
+ if(v.cats&&v.cats.length){GROUPS.splice(0,GROUPS.length,{k:"",n:"Усе"},...v.cats.map(c=>({k:c.k,n:(c.e?c.e+" ":"")+c.n,e:c.e,t:c.n})))}
+ const order=[];
+ for(const x of v.stores||[]){let s=SBY[x.k];
+  if(!s){s={k:x.k,n:x.name,l:x.name,t:x.name,shop:1};STORES.push(s);SBY[x.k]=s;SBY[x.name]=s}
+  if(x.name){s.t=x.name;if(s.shop){s.l=x.name;s.n=x.name;SBY[x.name]=s}}
+  if(x.img)s.logo=x.img,delete s.svg;
+  if(x.rc)s.rc=x.rc;if(x.c)s.c=x.c;if(x.g)s.g=x.g;s.url=x.url||s.url;s.soon=!!x.soon;s.hidden=!!x.hidden;order.push(s)}
+ // порядок як на сторінці «Магазини», решта — як було
+ const rest=STORES.filter(s=>!order.includes(s));STORES.splice(0,STORES.length,...order,...rest);
+ for(let i=STORES.length-1;i>=0;i--)if(STORES[i].hidden)STORES.splice(i,1)}
+function shopsCfg(){return {cats:GROUPS.filter(g=>g.k).map(g=>({k:g.k,n:g.t||g.n.replace(/^\S+\s/,""),e:g.e||(g.n.match(/^\S+/)||[""])[0]})),
+ stores:STORES.map(s=>({k:s.k,name:s.t||s.l||s.n,g:s.g,rc:s.rc||s.c,c:s.c,img:/^data:/.test(s.logo||"")?s.logo:null,url:s.url||"",soon:!!s.soon,new:!!s.shop}))
+  .concat((SHOPS&&SHOPS.stores||[]).filter(x=>x.hidden))}}
+async function saveShops(msg){try{const r=await fetch("/api/admin/shops",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(shopsCfg())});
+ const d=await r.json();if(!r.ok)throw new Error(d.error||r.status);SHOPS=d.cfg;toast(msg||"Збережено")}catch(e){toast("⚠ Не збереглось: "+(e.message||e))}
+ renderStories();renderGroups();renderShops()}
+const shCnt=s=>ROWS.filter(r=>r.store===s.n).length;
+const shOn=s=>!s.soon&&shCnt(s)>0;
+function shAv(s){const n=shCnt(s),on=shOn(s);
+ return `<div class="sp-av ${on?"":"soon"}" data-k="${s.k}" style="--c:${s.c};--rc:${s.rc||s.c}"><div class="r"><div class="lg lg-${s.k}">${logoHtml(s)}</div></div>
+  <span class="bdg">${on?(n>999?Math.round(n/100)/10+"k":n):"скоро"}</span><b>${esc(s.t||s.l)}</b></div>`}
+const SP_PLUS='<svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16" stroke="#c4c6ca" stroke-width="2.4" stroke-linecap="round"/></svg>';
+let SP_EDIT=false;
+function openShops(){track("tab",{tab:"shops"});let el=$("shopsPage");
+ if(!el){el=document.createElement("div");el.id="shopsPage";el.className="sp";document.body.appendChild(el)}
+ el.innerHTML=`<div class="sp-hd"><button class="sp-ic" onclick="closeShops()" aria-label="Назад">←</button><h1>Магазини</h1><span class="sp-adm">адмін</span>
+  <button class="sp-edit" id="spEdit" onclick="spToggle()">${IS_ADMIN?"Змінити":"🔒 Змінити"}</button></div><div id="spSecs"></div>
+  <button class="sp-newcat" onclick="spNeed(()=>spCat())">＋ Нова категорія</button>
+  <div class="sp-leg"><span><i style="background:#111"></i>є акції</span><span><i style="background:#ff9f0a"></i>скоро — ще без товарів</span></div>`;
+ el.classList.toggle("admin",IS_ADMIN);document.body.style.overflow="hidden";requestAnimationFrame(()=>el.classList.add("on"));renderShops()}
+function closeShops(){const el=$("shopsPage");if(!el)return;el.classList.remove("on");document.body.style.overflow="";SP_EDIT=false;el.classList.remove("editing")}
+function renderShops(){const box=$("spSecs");if(!box)return;
+ box.innerHTML=GROUPS.filter(g=>g.k).map((c,ci)=>{const L=STORES.filter(s=>s.g===c.k);
+  return `<section class="sp-sec" data-c="${c.k}"><div class="sp-sh"><h2>${esc(c.n)}</h2><span class="n">${L.length}</span>
+   <div class="sp-tools"><button onclick="spMove(${ci},-1)">↑</button><button onclick="spMove(${ci},1)">↓</button><button onclick="spNeed(()=>spCat('${c.k}'))">✎</button></div></div>
+   <div class="sp-grid">${L.map(shAv).join("")}<div class="sp-av sp-add" data-add="${c.k}"><div class="r"><div class="lg">${SP_PLUS}</div></div><b>Додати</b></div></div></section>`}).join("")+
+  (STORES.some(s=>!GROUPS.some(g=>g.k&&g.k===s.g))?`<section class="sp-sec"><div class="sp-sh"><h2>Без категорії</h2></div><div class="sp-grid">${STORES.filter(s=>!GROUPS.some(g=>g.k&&g.k===s.g)).map(shAv).join("")}</div></section>`:"")}
+// натискання: звичайний відвідувач — у магазин; адмін у режимі «Змінити» — редагування
+document.addEventListener("click",e=>{const a=e.target.closest("#shopsPage .sp-av");if(!a)return;
+ if(a.classList.contains("sp-add")){spNeed(()=>spStore(null,a.dataset.add));return}
+ const s=SBY[a.dataset.k];if(!s)return;
+ if(SP_EDIT&&IS_ADMIN){spStore(s);return}
+ if(shOn(s)){closeShops();enterStore(s.k,null)}else toast(`«${s.t||s.l}» скоро — товарів ще немає`)});
+let spLp=0;document.addEventListener("pointerdown",e=>{const a=e.target.closest("#shopsPage .sp-av:not(.sp-add)");if(!a)return;
+ spLp=setTimeout(()=>{haptic(true);spNeed(()=>spStore(SBY[a.dataset.k]))},480)});
+["pointerup","pointercancel","pointermove"].forEach(t=>document.addEventListener(t,()=>clearTimeout(spLp)));
+function spToggle(){if(!IS_ADMIN){spNeed(spToggle);return}SP_EDIT=!SP_EDIT;$("spEdit").textContent=SP_EDIT?"Готово":"Змінити";$("shopsPage").classList.toggle("editing",SP_EDIT)}
+function spMove(i,d){const c=GROUPS.filter(g=>g.k),j=i+d;if(j<0||j>=c.length)return;[c[i],c[j]]=[c[j],c[i]];GROUPS.splice(1,GROUPS.length-1,...c);saveShops("Порядок змінено")}
+// ── шторка сторінки «Магазини» ──
+function spSh(html){let s=$("spSh");if(!s){s=document.createElement("div");s.id="spSh";s.className="sp-sht";s.innerHTML='<div class="bg" onclick="spClose()"></div><div class="bx" id="spBx"></div>';document.body.appendChild(s)}
+ $("spBx").innerHTML='<div class="grab"></div>'+html;requestAnimationFrame(()=>s.classList.add("on"))}
+function spClose(){const s=$("spSh");s&&s.classList.remove("on")}
+let SP_AFTER=null;
+function spNeed(cb){if(IS_ADMIN){cb();return}SP_AFTER=cb;
+ spSh(`<h3>🔒 Лише для адміна<button class="sp-ic" onclick="spClose()">✕</button></h3><p class="sp-mut">Щоб змінювати магазини й категорії, введи пароль адміністратора.</p>
+  <div class="sp-f"><input type="password" id="spPw" class="sp-pin" inputmode="numeric" autocomplete="current-password" placeholder="••••" onkeydown="if(event.key==='Enter')spLogin()"></div>
+  <div class="sp-err" id="spErr"></div><div class="sp-act"><button class="sec2" onclick="spClose()">Скасувати</button><button class="pri" id="spPwB" onclick="spLogin()">Увійти</button></div>`);
+ setTimeout(()=>$("spPw")&&$("spPw").focus(),300)}
+async function spLogin(){const v=$("spPw").value;if(!v)return;$("spPwB").textContent="Перевіряю…";
+ try{const r=await fetch("/api/admin/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password:v})});const d=await r.json().catch(()=>({}));
+  if(!r.ok){$("spErr").textContent=d.error||"Неправильний пароль";$("spPw").value="";$("spPw").classList.remove("shake");void $("spPw").offsetWidth;$("spPw").classList.add("shake");haptic(true);return}}
+ finally{const b=$("spPwB");if(b)b.textContent="Увійти"}
+ IS_ADMIN=true;const el=$("shopsPage");if(el){el.classList.add("admin");$("spEdit").textContent=SP_EDIT?"Готово":"Змінити"}
+ spClose();toast("Ти увійшов як адмін");const cb=SP_AFTER;SP_AFTER=null;if(cb)setTimeout(cb,320)}
+const SP_PAL=["#E30713","#FF7908","#FDD501","#73BF43","#448E99","#143c8a","#6C4594","#111111"];
+let SD=null,SD_NEW=false;
+function spStore(s,cat,keep){
+ if(!keep){SD=s?{k:s.k,name:s.t||s.l,g:s.g,rc:s.rc||s.c,c:s.c,logo:s.logo,svg:s.svg,url:s.url||"",soon:!!s.soon,shop:!!s.shop}
+  :{k:"s"+Date.now().toString(36),name:"",g:cat,rc:"#D9D9DB",c:"#EFF1F3",soon:true,shop:true,url:""};SD_NEW=!s}
+ spSh(`<h3>${SD_NEW?"Новий магазин":"Магазин"}<button class="sp-ic" onclick="spClose()">✕</button></h3>
+  <div class="sp-up"><div id="spPrev"></div><div class="col"><label>📷 ${SD.logo||SD.svg?"Інше фото":"Завантажити фото"}<input type="file" accept="image/*" onchange="spPick(this)"></label>
+   ${SD.src?`<label class="ghost" onclick="spCrop(SD.src)">✂️ Обрізати / наблизити</label>`:""}</div></div>
+  <div class="sp-f"><span>Назва</span><input type="text" id="spN" value="${esc(SD.name)}" placeholder="Напр. Подорожник" oninput="SD.name=this.value;spPrevD()"></div>
+  ${SD.shop?`<div class="sp-f"><span>Сайт акцій</span><input type="url" value="${esc(SD.url)}" placeholder="https://…/akcii" oninput="SD.url=this.value"></div>`:""}
+  <div class="sp-f"><span>Категорія</span><select onchange="SD.g=this.value">${GROUPS.filter(g=>g.k).map(c=>`<option value="${c.k}" ${c.k===SD.g?"selected":""}>${esc(c.n)}</option>`).join("")}</select></div>
+  <div class="sp-f"><span>Стан</span><div class="sp-seg"><button class="${SD.soon?"on":""}" onclick="spSoon(1,this)">🕓 Скоро</button><button class="${SD.soon?"":"on"}" onclick="spSoon(0,this)">✅ Показувати</button></div></div>
+  <div class="sp-f"><span>Колір обводки</span><div class="sp-cols" id="spCols"></div></div>
+  <div class="sp-act">${SD_NEW?"":`<button class="del" onclick="spDel()">🗑</button>`}<button class="sec2" onclick="spClose()">Скасувати</button><button class="pri" onclick="spSave()">${SD_NEW?"Додати":"Зберегти"}</button></div>`);
+ spPrevD();spCols()}
+function spSoon(v,b){SD.soon=!!v;b.parentNode.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));spPrevD()}
+function spPrevD(){const s={k:SD.k,t:SD.name||"Назва",c:SD.c,rc:SD.rc,logo:SD.logo,svg:SD.svg,soon:SD.soon,n:"__"};$("spPrev").innerHTML=shAv(s)}
+function spCols(){$("spCols").innerHTML=SP_PAL.map(c=>`<button style="background:${c}" class="${c===SD.rc?"on":""}" onclick="SD.rc='${c}';spCols();spPrevD()"></button>`).join("")+
+ `<input type="color" value="${/^#[0-9a-f]{6}$/i.test(SD.rc)?SD.rc:"#cccccc"}" oninput="SD.rc=this.value;spPrevD()"><small>${SD.auto?"підібрано з лого":""}</small>`}
+function spPick(inp){const f=inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{
+  const m=Math.min(1,1200/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=im.width*m;c.height=im.height*m;
+  c.getContext("2d").drawImage(im,0,0,c.width,c.height);SD.src=c.toDataURL("image/jpeg",.9);SD.crop=null;spCrop(SD.src)};im.src=r.result};r.readAsDataURL(f)}
+// ── редактор фото: перетягнути, наблизити (повзунок / колесо / двома пальцями), повернути ──
+let CR=null;
+function spCrop(src){
+ spSh(`<h3>Аватарка<button class="sp-ic" onclick="spStore(null,null,1)">✕</button></h3>
+  <div class="sp-crop" id="spCropB"><img id="spCimg" src="${src}" alt=""><div class="mask"></div><div class="ring"></div></div>
+  <div class="sp-zoom"><span>－</span><input type="range" id="spZ" min="1" max="4" step="0.01" value="1"><span>＋</span></div>
+  <div class="sp-ctools"><button onclick="crRot()">↻ Повернути</button><button onclick="crReset()">По центру</button></div>
+  <div class="sp-act"><button class="sec2" onclick="spStore(null,null,1)">Назад</button><button class="pri" onclick="crDone()">Готово</button></div>`);
+ const img=$("spCimg"),box=$("spCropB");
+ img.onload=()=>{CR={W:box.clientWidth,iw:img.naturalWidth,ih:img.naturalHeight,rot:0,z:1,x:0,y:0};
+  if(SD.crop&&SD.crop.src===src)Object.assign(CR,SD.crop,{W:box.clientWidth});else crReset();crApply()};
+ if(img.complete&&img.naturalWidth)img.onload();
+ $("spZ").oninput=e=>crZoom(+e.target.value);
+ const pts=new Map();let last=null,pinch=null;
+ box.onpointerdown=e=>{box.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY});last={x:e.clientX,y:e.clientY};
+  if(pts.size===2){const[a,b]=[...pts.values()];pinch={d:Math.hypot(a.x-b.x,a.y-b.y),z:CR.z}}};
+ box.onpointermove=e=>{if(!pts.has(e.pointerId))return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pts.size===2&&pinch){const[a,b]=[...pts.values()];crZoom(pinch.z*Math.hypot(a.x-b.x,a.y-b.y)/pinch.d);return}
+  if(last){CR.x+=e.clientX-last.x;CR.y+=e.clientY-last.y;last={x:e.clientX,y:e.clientY};crApply()}};
+ box.onpointerup=box.onpointercancel=e=>{pts.delete(e.pointerId);pinch=null;last=pts.size?[...pts.values()][0]:null};
+ box.onwheel=e=>{e.preventDefault();crZoom(CR.z*(e.deltaY<0?1.08:1/1.08))}}
+const crDims=()=>{const r=CR.rot%180!==0;return {w:r?CR.ih:CR.iw,h:r?CR.iw:CR.ih}};
+const crBase=()=>{const d=crDims();return CR.W/Math.min(d.w,d.h)};
+function crZoom(z){const o=CR.z;CR.z=Math.max(1,Math.min(4,z));const k=CR.z/o,c=CR.W/2;CR.x=c-(c-CR.x)*k;CR.y=c-(c-CR.y)*k;$("spZ").value=CR.z;crApply()}
+function crReset(){const d=crDims(),s=crBase();CR.z=1;CR.x=(CR.W-d.w*s)/2;CR.y=(CR.W-d.h*s)/2;if($("spZ"))$("spZ").value=1;crApply()}
+function crRot(){CR.rot=(CR.rot+90)%360;crReset()}
+function crApply(){if(!CR)return;const d=crDims(),s=crBase()*CR.z,w=d.w*s,h=d.h*s;
+ CR.x=Math.min(0,Math.max(CR.W-w,CR.x));CR.y=Math.min(0,Math.max(CR.W-h,CR.y));
+ const img=$("spCimg");if(!img)return;img.style.width=CR.iw+"px";img.style.height=CR.ih+"px";
+ img.style.transform=`translate(${CR.x+w/2}px,${CR.y+h/2}px) scale(${s}) rotate(${CR.rot}deg) translate(${-CR.iw/2}px,${-CR.ih/2}px)`}
+function crDone(){const z=320,c=document.createElement("canvas");c.width=c.height=z;const x=c.getContext("2d"),k=z/CR.W,d=crDims(),s=crBase()*CR.z;
+ x.fillStyle="#fff";x.fillRect(0,0,z,z);x.translate((CR.x+d.w*s/2)*k,(CR.y+d.h*s/2)*k);x.scale(s*k,s*k);x.rotate(CR.rot*Math.PI/180);
+ x.drawImage($("spCimg"),-CR.iw/2,-CR.ih/2);SD.logo=c.toDataURL("image/jpeg",.86);delete SD.svg;SD.crop={...CR,src:SD.src};
+ const px=x.getImageData(0,0,z,z).data,b={};for(let i=0;i<px.length;i+=16){const r=px[i],g=px[i+1],bb=px[i+2],mx=Math.max(r,g,bb),mn=Math.min(r,g,bb);
+  if((mx>235&&mn>225)||mx<25)continue;const key=[r,g,bb].map(v=>v>>5).join();b[key]=(b[key]||0)+1+(mx-mn)/40}
+ const top=Object.entries(b).sort((p,q)=>q[1]-p[1])[0];if(top){SD.rc="#"+top[0].split(",").map(v=>((+v<<5)+16).toString(16).padStart(2,"0")).join("");SD.auto=1}
+ SD.c="#fff";spStore(null,null,1)}
+function spSave(){const name=(SD.name||"").trim();if(!name){$("spN").focus();toast("Впиши назву");return}
+ let s=SBY[SD.k];
+ if(!s){s={k:SD.k,n:name,l:name,t:name,shop:1};STORES.push(s);SBY[SD.k]=s;SBY[name]=s}
+ s.t=name;if(s.shop){s.l=name;s.n=name;SBY[name]=s;s.url=SD.url}
+ s.g=SD.g;s.rc=SD.rc;s.c=SD.c;s.soon=SD.soon;if(SD.logo){s.logo=SD.logo;if(!SD.svg)delete s.svg}
+ spClose();saveShops(SD_NEW?(SD.soon?"Додано — поки сірий, у кінці рядка":"Додано"):"Збережено")}
+function spDel(){const s=SBY[SD.k];if(!s||!confirm(`Прибрати «${SD.name}» зі списку?`))return;
+ const i=STORES.indexOf(s);if(i>=0)STORES.splice(i,1);
+ if(!s.shop){SHOPS=SHOPS||{stores:[]};SHOPS.stores=(SHOPS.stores||[]).filter(x=>x.k!==s.k).concat([{k:s.k,hidden:true,name:s.t||s.l}])}
+ spClose();saveShops("Прибрано")}
+const SP_EMO=["🥦","🧽","💄","🛋","👕","💊","🐾","🍼","🔌","📚","🎁","🏠","⚽️","🍷","🧸","🌿"];
+function spCat(k){const g=k?GROUPS.find(x=>x.k===k):null,c=g?{k,n:g.t||g.n.replace(/^\S+\s/,""),e:g.e||(g.n.match(/^\S+/)||[""])[0]}:{k:"c"+Date.now().toString(36),n:"",e:"🎁"};
+ spSh(`<h3>${k?"Категорія":"Нова категорія"}<button class="sp-ic" onclick="spClose()">✕</button></h3>
+  <div class="sp-f"><span>Назва</span><input type="text" id="spCn" value="${esc(c.n)}" placeholder="Напр. Зоотовари"></div>
+  <div class="sp-f"><span>Значок</span><div class="sp-emo">${SP_EMO.map(e=>`<button class="${e===c.e?"on":""}" onclick="this.parentNode.querySelectorAll('button').forEach(b=>b.classList.remove('on'));this.classList.add('on')">${e}</button>`).join("")}</div></div>
+  <div class="sp-act">${k?`<button class="del" onclick="spCatDel('${k}')">🗑</button>`:""}<button class="sec2" onclick="spClose()">Скасувати</button><button class="pri" onclick="spCatSave('${c.k}',${!k})">${k?"Зберегти":"Створити"}</button></div>`);
+ setTimeout(()=>$("spCn")&&$("spCn").focus(),300)}
+function spCatSave(k,isNew){const n=$("spCn").value.trim();if(!n){toast("Впиши назву");return}const e=($("spBx").querySelector(".sp-emo .on")||{}).textContent||"🎁";
+ const g={k,n:e+" "+n,e,t:n};if(isNew)GROUPS.push(g);else Object.assign(GROUPS.find(x=>x.k===k),g);spClose();saveShops(isNew?"Категорію створено":"Збережено")}
+function spCatDel(k){const n=STORES.filter(s=>s.g===k).length;if(n){toast(`Спершу перенеси ${n} магазин(и) в іншу категорію`);return}
+ GROUPS.splice(GROUPS.findIndex(x=>x.k===k),1);spClose();saveShops("Категорію видалено")}
+
 // ── які дії записуємо в статистику ──
 (()=>{const wrap=(name,fn)=>{const o=window[name];if(typeof o!=="function")return;window[name]=function(...a){try{fn(...a)}catch(e){}return o.apply(this,a)}};
  const nm=k=>{const r=typeof findRow==="function"&&findRow(k);return r?{key:k,name:r.name,store:r.store,price:r.new_price,disc:r.discount}:{key:k}};
