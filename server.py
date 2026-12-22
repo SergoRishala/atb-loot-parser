@@ -1037,6 +1037,10 @@ STORES = [
     {"key": "jysk", "name": "JYSK", "emoji": "🔷", "color": "#143c8a", "host": "jysk.ua", "ready": True},
     {"key": "sinsay", "name": "Sinsay", "emoji": "⚫️", "color": "#111111", "host": "sinsay.com", "ready": True},
     {"key": "podorozhnyk", "name": "Подорожник", "emoji": "💊", "color": "#009F76", "host": "podorozhnyk.ua", "ready": True},
+    {"key": "varus", "name": "Varus", "emoji": "🟠", "color": "#FF6100", "host": "varus.ua", "ready": True},
+    {"key": "fora", "name": "Фора", "emoji": "🟢", "color": "#E2001A", "host": "fora.ua", "ready": True},
+    {"key": "anc", "name": "АНЦ", "emoji": "💚", "color": "#00A651", "host": "anc.net.ua", "ready": True},
+    {"key": "apteka911", "name": "Аптека 9-1-1", "emoji": "❤️", "color": "#E31E24", "host": "apteka911.ua", "ready": True},
     {"key": "apteka", "name": "Бажаємо здоров'я", "emoji": "💙", "color": "#0A5DB5", "host": "apteka.net.ua", "ready": True},
     {"key": "blyzenko", "name": "Близенько", "emoji": "🥬", "color": "#8FC95C", "host": "blyzenko.ua", "ready": True},
     {"key": "rukavychka", "name": "Рукавичка", "emoji": "🧤", "color": "#F37021", "host": "rukavychka.ua", "ready": True},
@@ -1491,6 +1495,299 @@ def ruk_pages(first, url, n1):
 
 
 
+# ═════════════════════════ VARUS (varus.ua — Vue Storefront: товари з /api/catalog, пошук через multisearch.io) ═════════════════════════
+VRS = "https://varus.ua/"
+VRS_INC = "name,sku,url_key,category,fv_image_timestamp,sqpp_data_region_default,weight,volume"
+VRS_PER = 40
+VRS_MS = {"id": "12138", "key": "177bd4f7593c0ab03369b1890606a63a"}     # публічний ключ пошуку з сайту Varus
+
+
+def vrs_catalog(filters, frm=0, size=VRS_PER):
+    req = {"_availableFilters": [], "_appliedSort": [], "_searchText": "",
+           "_appliedFilters": [{"attribute": "visibility", "value": {"in": [2, 4]}, "scope": "default"},
+                               {"attribute": "status", "value": {"in": [0, 1]}, "scope": "default"}] + filters}
+    q = {"_source_exclude": "", "_source_include": VRS_INC, "from": frm,
+         "request": json.dumps(req, ensure_ascii=False, separators=(",", ":")), "request_format": "search-query",
+         "response_format": "compact", "shop_id": 3, "size": size, "sort": ""}
+    r = requests.get(VRS + "api/catalog/vue_storefront_catalog_2/product_v2/_search?" + urlencode(q), timeout=30,
+                     headers={**HEADERS, "Accept": "application/json", "Referer": VRS})
+    r.raise_for_status()
+    return r.json()
+
+
+def vrs_row(h):
+    sq = h.get("sqpp_data_region_default") or {}
+    price, sp = to_float(sq.get("price")), to_float(sq.get("special_price"))
+    new = sp if sp and (not price or sp < price) else price
+    cats = [c for c in (h.get("category") or []) if c.get("is_product_category") and (c.get("level") or 0) > 1]
+    row = make_row("Varus", " ".join(str(h.get("name") or "").split()), VRS + (h.get("url_key") or ""),
+                   f"{VRS}img/product/414/414/{h.get('sku')}" + (f"?t={h['fv_image_timestamp']}" if h.get("fv_image_timestamp") else ""),
+                   price if new and price and new < price else None, new, sq.get("special_price_discount") or None)
+    if cats:
+        cats.sort(key=lambda c: c.get("level") or 0)
+        row["category"] = cats[0].get("name") or ""
+        row["subcategory"] = cats[-1].get("name") or ""
+    if sq.get("special_price_to_date"):
+        row["until"] = sq["special_price_to_date"]
+    return row
+
+
+def vrs_state(html):
+    i = html.find("window.__INITIAL_STATE__=")
+    if i < 0:
+        return {}
+    try:
+        return json.JSONDecoder().raw_decode(html, i + len("window.__INITIAL_STATE__="))[0]
+    except ValueError:
+        return {}
+
+
+def vrs_walk(o, hit):
+    if isinstance(o, dict):
+        if hit(o):
+            yield o
+        for v in o.values():
+            yield from vrs_walk(v, hit)
+    elif isinstance(o, list):
+        for v in o:
+            yield from vrs_walk(v, hit)
+
+
+def vrs_promo_id(slug):
+    st = vrs_state(get_html(f"{VRS}promotion/{slug}"))
+    for o in vrs_walk(st, lambda d: d.get("slug") == slug and "is_salesrule_based" in d):
+        return o.get("id")
+    return None
+
+
+def vrs_api_page(url):
+    """/promotion/<slug>?_pid=198 — товари акції; /search?q=… — пошук. Сторінка — параметр _p (з 1)."""
+    u = urlparse(url)
+    q = dict(parse_qsl(u.query))
+    p = max(1, int(q.get("_p") or 1))
+    if u.path.rstrip("/").endswith("/search"):
+        text = q.get("q") or ""
+        ms = requests.get("https://api.multisearch.io/", timeout=20, headers={**HEADERS, "Accept": "application/json", "Referer": VRS},
+                          params={"id": VRS_MS["id"], "query": text, "uid": "guest", "lang": "uk", "tags": 1, "key": VRS_MS["key"],
+                                  "location": "default", "limit": VRS_PER, "offset": (p - 1) * VRS_PER, "categories": 0,
+                                  "fields": "id", "sort": "relevance", "filters": "{}"}).json()
+        ids = [str(x.get("id")) for x in ((ms.get("results") or {}).get("items") or []) if x.get("id")]
+        total = int(ms.get("total") or len(ids))
+        hits = vrs_catalog([{"attribute": "id", "value": {"in": ids}, "scope": "default"}], 0, len(ids) or 1).get("hits") if ids else []
+        order = {k: i for i, k in enumerate(ids)}
+        hits = sorted(hits or [], key=lambda h: order.get(str(h.get("id")), 999))
+    else:
+        slug = u.path.rstrip("/").rsplit("/", 1)[-1]
+        pid = q.get("_pid") or vrs_promo_id(slug)
+        if not pid:
+            return {"total": 0, "pages": 1}, []
+        d = vrs_catalog([{"attribute": "promotion_page_id", "value": {"eq": int(pid)}, "scope": "default"},
+                         {"attribute": "markdown_id", "value": {"nin": None}, "scope": "default"}], (p - 1) * VRS_PER)
+        hits, total = d.get("hits") or [], int(((d.get("total") or {}).get("value")) or 0)
+    rows = [r for r in map(vrs_row, hits) if r["name"] and r["new_price"]]
+    return {"total": total, "pages": max(1, -(-total // VRS_PER))}, rows
+
+
+def parse_vrs_promos(soup):
+    """Список акцій зі стану сторінки /promotion (там є id, назва, банер і дати)."""
+    out, seen = [], set()
+    today = datetime.now().strftime("%Y-%m-%d")
+    for o in vrs_walk(vrs_state(str(soup)), lambda d: "is_salesrule_based" in d and d.get("slug")):
+        if str(o.get("is_active", "1")) != "1" or o["slug"] in seen or (o.get("date_to") and str(o["date_to"])[:10] < today):
+            continue
+        seen.add(o["slug"])
+        img = o.get("desktop_image") or o.get("mobile_image") or ""
+        out.append({"title": " ".join(str(o.get("name") or "").split()) or "Акція Varus",
+                    "url": f"{VRS}promotion/{o['slug']}?_pid={o.get('id')}",
+                    "image": f"{VRS}img/media/584/250{img}" if img.startswith("/") else img,
+                    "count": None if o.get("has_products") else 0})
+    return [x for x in out if x.get("count") != 0]
+
+
+# ═════════════════════════ ФОРА (fora.ua — та сама група, що Сільпо; API api.catalog.ecom.fora.ua) ═════════════════════════
+FORA = "https://fora.ua/"
+FORA_API = "https://api.catalog.ecom.fora.ua/api/2.0/exec/EcomCatalogGlobal"
+FORA_BASE = {"merchantId": 2, "deliveryType": 2, "filialId": 3805, "businessId": 1}
+FORA_PER = 30
+
+
+def fora_call(method, data):
+    r = requests.post(FORA_API, json={"method": method, "data": data}, timeout=30,
+                      headers={**HEADERS, "Accept": "application/json", "Origin": FORA.rstrip("/"), "Referer": FORA})
+    r.raise_for_status()
+    return r.json()
+
+
+def fora_row(it):
+    cats = it.get("categories") or []
+    row = make_row("Фора", " ".join(str(it.get("name") or "").split()), FORA + "product/" + (it.get("slug") or str(it.get("id") or "")),
+                   it.get("mainImage") or "", to_float(it.get("oldPrice")), to_float(it.get("price")))
+    if it.get("promoTitle"):
+        row["promo"] = it["promoTitle"]
+    if cats:
+        row["category"] = cats[0].get("name") or ""
+        row["subcategory"] = cats[-1].get("name") or ""
+    if it.get("priceStopAfter"):
+        row["until"] = it["priceStopAfter"]
+    return row
+
+
+def fora_api_page(url):
+    """/offers/<id> — товари акції; /search/all?find=… — пошук; інакше всі акційні. Сторінка — _p (з 1)."""
+    u = urlparse(url)
+    q = dict(parse_qsl(u.query))
+    p = max(1, int(q.get("_p") or 1))
+    data = {**FORA_BASE, "From": (p - 1) * FORA_PER + 1, "To": p * FORA_PER, "RangeFilters": {}, "MultiFilters": {},
+            "UniversalFilters": [], "CategoryFilter": [], "Promos": []}
+    if q.get("find"):
+        data["customFilter"] = q["find"]
+    else:
+        data["onlyPromo"] = True
+        m = re.search(r"/offers/([^/?#]+)", u.path)
+        if m:
+            data["Promos"] = [m.group(1)]
+    d = fora_call("GetSimpleCatalogItems", data)
+    total = int(d.get("itemsCount") or 0)
+    rows = [r for r in map(fora_row, d.get("items") or []) if r["name"] and r["new_price"]]
+    return {"total": total, "pages": max(1, -(-total // FORA_PER))}, rows
+
+
+def fora_promos():
+    """Акції Фори з фільтра «Акції» — від найменших до найбільших."""
+    d = fora_call("GetFilters", {**FORA_BASE, "From": 1, "slug": "", "To": 30, "onlyPromo": True, "RangeFilters": {},
+                                 "MultiFilters": {}, "UniversalFilters": [], "CategoryFilter": [], "PromoFilter": []})
+    items = []
+    for f in d.get("filters") or []:
+        if f.get("typeId") == 4:
+            items = (f.get("props") or {}).get("items") or []
+    items = [x for x in items if x.get("id") and (x.get("itemsCount") or 0) > 0]
+    items.sort(key=lambda x: x.get("itemsCount") or 0)
+    return [{"title": " ".join(str(x.get("name") or "").split()), "url": f"{FORA}offers/{x['id']}", "image": "",
+             "count": x.get("itemsCount")} for x in items]
+
+
+# ═════════════════════════ АНЦ (anc.net.ua — Nuxt: товари в __NUXT_DATA__ сторінки) ═════════════════════════
+ANC = "https://anc.net.ua/"
+_NUXT_WRAP = {"ShallowReactive", "Reactive", "Ref", "ShallowRef", "EmptyRef", "EmptyShallowRef", "NuxtError"}
+
+
+def nuxt_data(html):
+    m = re.search(r'<script[^>]*id="__NUXT_DATA__"[^>]*>(.*?)</script>', html, re.S)
+    if not m:
+        return {}
+    arr = json.loads(m.group(1))
+    memo = {}
+
+    def res(i):
+        if not isinstance(i, int) or isinstance(i, bool):
+            return i
+        if i < 0 or i >= len(arr):
+            return None
+        if i in memo:
+            return memo[i]
+        v = arr[i]
+        if isinstance(v, list):
+            if v and isinstance(v[0], str) and v[0] in _NUXT_WRAP:
+                memo[i] = res(v[1]) if len(v) > 1 else None
+                return memo[i]
+            if v and v[0] in ("Set", "Map", "Date", "BigInt", "RegExp"):
+                memo[i] = v
+                return v
+            out = []
+            memo[i] = out
+            out.extend(res(x) for x in v)
+            return out
+        if isinstance(v, dict):
+            out = {}
+            memo[i] = out
+            for k, x in v.items():
+                out[k] = res(x)
+            return out
+        memo[i] = v
+        return v
+    return res(0) or {}
+
+
+def anc_row(it):
+    price = to_float(it.get("price"))
+    d = ((it.get("promotion") or {}).get("discount")) or 0
+    cands = [x for x in (price * (100 - d) / 100 if price and d else None, to_float(it.get("pharmacyMinPrice"))) if x]
+    new = round(min(cands), 2) if d and cands else price
+    return make_row("АНЦ", " ".join(str(it.get("name") or "").split()), ANC + "item/" + (it.get("link") or ""),
+                    it.get("picture") or "", price if new and price and new < price else None, new)
+
+
+def anc_api_page(url):
+    """/discounts/<акція> або /search/<запит>; сторінка _p (з 1) → /page-N."""
+    u = urlparse(url)
+    q = dict(parse_qsl(u.query))
+    p = max(1, int(q.get("_p") or 1))
+    path = re.sub(r"/page-\d+/?$", "", u.path.rstrip("/"))
+    data = (nuxt_data(get_html(ANC.rstrip("/") + path + ("" if p == 1 else f"/page-{p}"))).get("data") or {})
+    block = next((v for v in data.values() if isinstance(v, dict) and isinstance(v.get("products"), list)), {})
+    total, per = int(block.get("total") or 0), int(block.get("page_size") or 15)
+    rows = [r for r in map(anc_row, block.get("products") or []) if r["name"] and r["new_price"]]
+    title = block.get("name")
+    if title and "/discounts/" in path:
+        for r in rows:
+            r["promo"] = title
+    return {"total": total or len(rows), "pages": max(1, -(-total // per)) if total else 1}, rows
+
+
+def parse_anc_promos(soup):
+    out, seen = [], set()
+    for a in soup.select('a[href^="/discounts/"]'):
+        img = a.select_one("img")
+        href = a.get("href", "")
+        if not img or href in seen or "page-" in href:
+            continue
+        seen.add(href)
+        t = a.select_one(".text-size-16") or a
+        out.append({"title": a.get("alt") or " ".join(t.get_text(" ", strip=True).split())[:80] or "Акція АНЦ",
+                    "url": urljoin(ANC, href), "image": img_url(img, ANC)})
+    return out
+
+
+# ═════════════════════════ АПТЕКА 9-1-1 (apteka911.ua — звичайний HTML) ═════════════════════════
+A911 = "https://apteka911.ua/"
+
+
+def parse_911(soup):
+    out, seen = [], set()
+    for it in soup.select(".b-prod__tile, .block-prod-full"):
+        a = it.select_one(".prod__header a[href]") or it.select_one("a[href*='-p']")
+        if not a:
+            continue
+        url = urljoin(A911, a["href"]).split("#")[0]
+        if url in seen:
+            continue
+        seen.add(url)
+        new_el, old_el = it.select_one(".price-new"), it.select_one(".price-old")
+        disc = it.select_one(".g-tag-sales b, .g-tag-sales")
+        img = it.select_one(".b-prod__thumb img") or it.select_one("img")
+        name = " ".join(a.get_text(" ", strip=True).split())
+        new = to_float(new_el.get_text(" ", strip=True)) if new_el else None
+        if not name or not new:
+            continue
+        out.append(make_row("Аптека 9-1-1", name, url, img_url(img, A911) if img else "",
+                            to_float(old_el.get_text(" ", strip=True)) if old_el else None, new,
+                            discount_in(disc.get_text(" ", strip=True)) if disc else None))
+    return out
+
+
+def parse_911_promos(soup):
+    out, seen = [], set()
+    for it in soup.select(".actions-list__item"):
+        a = it.select_one("a[href]")
+        if not a or a["href"] in seen:
+            continue
+        seen.add(a["href"])
+        img = it.select_one("img")
+        out.append({"title": (img.get("alt") if img else "") or " ".join(a.get_text(" ", strip=True).split()) or "Акція 9-1-1",
+                    "url": urljoin(A911, a["href"]), "image": img_url(img, A911) if img else ""})
+    return out
+
+
 # ═════════════════════════ АПТЕКА «БАЖАЄМО ЗДОРОВ'Я» (apteka.net.ua — товари віддає POST /api/search_result) ═════════════════════════
 APT = "https://apteka.net.ua/"
 
@@ -1635,6 +1932,19 @@ ADAPTERS = {
                "promos_static": [{"title": "До -50% РОЗПРОДАЖ", "url": SIN_SALE_API, "image": "",
                                   "page": SINSAY + "all/rozprodazh-do-50"}],
                "search": lambda q: f"{SINSAY}?query={quote(q.replace(' ', '-'))}"},
+    "varus": {"base": VRS, "api": vrs_api_page, "pages": lambda data, url, n1: (max(1, int(data.get("pages") or 1)), lambda p: with_page(url, p, "_p")),
+              "parser": lambda soup: [], "pager": ".nothing", "param": "_p", "promos_url": VRS + "promotion", "promos_parser": parse_vrs_promos,
+              "search": lambda q: f"{VRS}search?q={quote(q)}"},
+    "fora": {"base": FORA, "api": fora_api_page, "pages": lambda data, url, n1: (max(1, int(data.get("pages") or 1)), lambda p: with_page(url, p, "_p")),
+             "parser": lambda soup: [], "pager": ".nothing", "param": "_p", "promos_loader": fora_promos,
+             "search": lambda q: f"{FORA}search/all?find={quote(q)}"},
+    "anc": {"base": ANC, "api": anc_api_page, "pages": lambda data, url, n1: (max(1, int(data.get("pages") or 1)), lambda p: with_page(url, p, "_p")),
+            "parser": lambda soup: [], "pager": ".nothing", "param": "_p", "promos_url": ANC + "discounts", "promos_parser": parse_anc_promos,
+            "search": lambda q: f"{ANC}search/{quote(q)}"},
+    "apteka911": {"base": A911, "parser": parse_911, "pager": ".nothing", "param": "page",
+                  "pages": lambda soup, url, n1: (1, lambda p: url),
+                  "promos_url": A911 + "ua/shop/actions", "promos_parser": parse_911_promos,
+                  "search": lambda q: f"{A911}ua/shop/search?query={quote(q)}"},
     "apteka": {"base": APT, "api": apt_api_page, "pages": apt_pages, "parser": lambda soup: [], "pager": ".nothing", "param": "_p",
                "promos_url": APT + "promotions_and_discounts", "promos_parser": parse_apt_promos,
                "search": lambda q: f"{APT}search/result?search={quote(q)}"},
