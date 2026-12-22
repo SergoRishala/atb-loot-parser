@@ -189,7 +189,7 @@ function reload(){S.R=S.V=S.DB=S.AD=null;render()}
 
 const SECTIONS=[
  ["sep","Відвідувачі"],["overview","🏠","Огляд"],["live","🟢","Наживо"],["visitors","👥","Гості"],["retention","🔁","Утримання"],["sources","🌐","Звідки приходять"],["devices","📱","Пристрої й місця"],
- ["sep","Поведінка"],["search","🔎","Пошук"],["stores","🏪","Магазини"],["products","🛍","Товари"],["nav","🧭","Навігація"],["funnel","🪜","Воронка"],
+ ["sep","Поведінка"],["search","🔎","Пошук"],["ai","🤖","ШІ-помічник"],["stores","🏪","Магазини"],["products","🛍","Товари"],["nav","🧭","Навігація"],["funnel","🪜","Воронка"],
  ["sep","Система"],["db","🗄","База даних"],["jobs","⚙️","Оновлення й черга"],["errors","🧯","Помилки"],["admin","🛡","Дії адміна"],["ident","🪪","Як впізнаємо гостей"]];
 function nav(){$("nav").innerHTML=SECTIONS.map(s=>s[0]==="sep"?`<div class="sep">${s[1]}</div>`:`<button class="${S.sec===s[0]?"on":""}" onclick="go('${s[0]}')"><span>${s[1]}</span>${s[2]}${s[0]==="live"?'<span class="badge" id="liveBadge"></span>':""}</button>`).join("");
  $("period").innerHTML=[[1,"Сьогодні"],[7,"7 днів"],[30,"30 днів"],[90,"90 днів"],[365,"Рік"]].map(([d,t])=>`<button class="${S.days===d?"on":""}" onclick="setDays(${d})">${t}</button>`).join("")}
@@ -204,6 +204,22 @@ async function render(){nav();const sec=SECTIONS.find(s=>s[0]===S.sec)||SECTIONS
  v.classList.remove("loading");if(S.R&&S.R.live)$("liveBadge")&&($("liveBadge").textContent=S.R.live.now5||"")}
 
 const VIEWS={
+// ═══ ШІ-ПОМІЧНИК: переписки й налаштування ═══
+async ai(){const [L,C]=await Promise.all([api(`/api/admin/ai_chats?days=${Math.max(S.days,1)}&q=${encodeURIComponent(S.aiq||"")}`),api("/api/admin/ai_cfg")]);
+ S.aicfg=C;const it=L.items||[],c=C.cfg||{};
+ const tot=it.length,avg=tot?Math.round(it.reduce((a,x)=>a+(x.ms||0),0)/tot/100)/10:0,own=it.filter(x=>x.own_key).length;
+ return `<div class="grid g4">${kpi("Переписок",tot)}${kpi("Відвідувачів",new Set(it.map(x=>x.vid)).size)}${kpi("Сер. час відповіді, с",avg)}${kpi("Зі своїм ключем",own)}</div>
+ <div class="card" style="margin-top:16px"><h3>💬 Переписки<span class="r"><input id="aiq" placeholder="пошук у запитах" value="${esc(S.aiq||"")}" onkeydown="if(event.key==='Enter'){S.aiq=this.value;render()}" style="padding:6px 10px;border:1px solid #ddd;border-radius:8px"></span></h3>
+  ${tot?`<div class="tw"><table><thead><tr><th>Коли</th><th>Перший запит</th><th>Повідомл.</th><th>Знайшов</th><th>Показав</th><th>Час</th><th>Гість</th></tr></thead><tbody>${it.map(x=>`<tr style="cursor:pointer" onclick="openAiChat('${esc(x.id)}')"><td>${new Date(x.updated).toLocaleString("uk",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}</td><td><b>${esc(x.q||"—")}</b></td><td>${x.turns||0}</td><td>${x.n_found||0}</td><td>${x.n_kept||0}</td><td>${x.ms?Math.round(x.ms/100)/10+" с":"—"}</td><td><a href="javascript:void 0" onclick="event.stopPropagation();openVisitor('${esc(x.vid)}')">${esc((x.vid||"").slice(0,8))}</a>${x.own_key?" 🔑":""}</td></tr>`).join("")}</tbody></table></div>`:'<div class="empty">Поки немає переписок за цей період</div>'}</div>
+ <div class="card" style="margin-top:16px"><h3>⚙️ Налаштування ШІ-помічника</h3>
+  <div class="grid g3" style="gap:12px">
+   <label>Мінімум знайдених товарів (шукає ще, поки менше)<br><input id="cf_min_found" type="number" value="${c.min_found||20}" style="width:100%;padding:8px"></label>
+   <label>Мінімум показаних товарів (доповнює схожими)<br><input id="cf_min_show" type="number" value="${c.min_show||10}" style="width:100%;padding:8px"></label>
+   <label>Максимум пошукових запитів<br><input id="cf_max_queries" type="number" value="${c.max_queries||8}" style="width:100%;padding:8px"></label></div>
+  ${[["ask_prompt","1) Варіанти товару (кнопки з емодзі)"],["plan_prompt","2) Розуміння запиту й пошукові запити (в кінці додається список магазинів)"],["pick_prompt","3) Відбір товарів і відповідь (обов'язково {goal} і {last})"]].map(([k,t])=>`<label style="display:block;margin-top:12px"><b>${t}</b> <small style="color:#888">порожньо — вбудований промт</small><br>
+   <textarea id="cf_${k}" rows="8" style="width:100%;font:12.5px/1.45 ui-monospace,monospace;padding:8px;border:1px solid #ddd;border-radius:8px" placeholder="${esc((C.defaults||{})[k]||"")}">${esc(c[k]||"")}</textarea>
+   <button onclick="$('cf_${k}').value=S.aicfg.defaults['${k}']" style="margin-top:4px">Вставити вбудований для редагування</button></label>`).join("")}
+  <div style="margin-top:12px"><button onclick="saveAiCfg()" style="background:#111;color:#fff;border:0;border-radius:10px;padding:10px 18px;font-weight:700">Зберегти</button> <span id="cfMsg"></span></div></div>`},
 // ═══ ОГЛЯД ═══
 async overview(){const R=await loadReport(),k=R.kpi||{},p=R.kpi_prev||{},bd=R.by_day||[];
  const ret=Math.max(0,(k.visitors||0)-(k.new_visitors||0));
@@ -374,6 +390,17 @@ function feed(L,full){if(!L.length)return'<div class="empty">Тиша…</div>';
 function openSearch(q){S.sq=q;go("search")}
 
 // ── картка гостя ──
+async function saveAiCfg(){const b={};["min_found","min_show","max_queries"].forEach(k=>b[k]=+$("cf_"+k).value);["ask_prompt","plan_prompt","pick_prompt"].forEach(k=>b[k]=$("cf_"+k).value);
+ $("cfMsg").textContent="Зберігаю…";try{const r=await fetch("/api/admin/ai_cfg",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)});const d=await r.json();if(d.error)throw new Error(d.error);$("cfMsg").textContent="✓ Збережено"}catch(e){$("cfMsg").textContent="⚠ "+e.message}}
+async function openAiChat(id){$("drawer").classList.add("show");$("pane").innerHTML='<div class="empty">Завантажую…</div>';
+ try{const d=await api("/api/admin/ai_chats?id="+encodeURIComponent(id)),it=d.item;if(!it)throw new Error("Не знайдено");
+  $("pane").innerHTML=`<h2 style="margin:0 0 6px">🤖 ${esc(it.q||"Переписка")}</h2><div style="color:#888;font-size:13px;margin-bottom:12px">${new Date(it.created).toLocaleString("uk")} · гість ${esc(it.vid||"")}${it.own_key?" · свій ключ 🔑":""}</div>`+
+  (it.data||[]).map(m=>m.role==="user"?`<div style="margin:8px 0 8px auto;max-width:85%;background:#111;color:#fff;border-radius:14px;padding:8px 12px;width:fit-content">${esc(m.text)}</div>`
+   :m.ask?`<div style="margin:8px 0;background:#f4f5f7;border-radius:14px;padding:8px 12px"><b>${esc(m.ask.q)}</b><div style="font-size:12.5px;color:#666;margin-top:4px">${m.ask.kind==="stores"?"вибір магазинів":esc((m.ask.o||[]).join(" · "))}</div>${(m.ask.sel||[]).length?`<div style="margin-top:4px">✅ ${esc(m.ask.sel.join(", "))}</div>`:""}</div>`
+   :`<div style="margin:8px 0;background:#f4f5f7;border-radius:14px;padding:8px 12px">${m.sum?`<div style="font-weight:700">${esc(m.sum)}</div>`:""}${(m.steps||[]).length?`<details><summary style="cursor:pointer;color:#666;font-size:13px">кроки (${m.steps.length})</summary><ol style="font-size:12.5px;color:#555">${m.steps.map(t=>`<li>${esc(t)}</li>`).join("")}</ol></details>`:""}
+     ${m.text?`<div style="margin-top:6px;white-space:pre-wrap${m.err?";color:#b91c1c":""}">${esc(m.text)}</div>`:""}
+     ${(m.products||[]).length?`<div style="display:flex;gap:8px;overflow-x:auto;margin-top:8px">${m.products.map(r=>`<a href="${esc(r.url||"#")}" target="_blank" style="flex:none;width:120px;background:#fff;border-radius:10px;padding:6px;text-decoration:none;color:#111;font-size:11.5px">${r.image?`<img src="${esc(r.image)}" style="width:100%;aspect-ratio:1;object-fit:contain">`:""}<div style="color:#888">${esc(r.store)}</div><div style="height:30px;overflow:hidden">${esc(r.name)}</div><b>${r.new_price} ₴</b>${r.discount?` <span style="color:#E30713">-${r.discount}%</span>`:""}</a>`).join("")}</div>`:""}</div>`).join("")}
+ catch(e){$("pane").innerHTML=`<div class="err">⚠ ${esc(e.message)}</div>`}}
 async function openVisitor(vid){$("drawer").classList.add("show");$("pane").innerHTML='<div class="empty">Завантажую…</div>';
  try{const d=await api("/api/admin/an/visitor?vid="+encodeURIComponent(vid));S.cur={vid,d};$("pane").innerHTML=visitorHtml(vid,d)}catch(e){$("pane").innerHTML=`<div class="err">${esc(e.message)}</div>`}}
 function closeDrawer(){$("drawer").classList.remove("show")}

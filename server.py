@@ -4102,7 +4102,7 @@ AI_PLAN = """Ти — мозок ШІ-помічника покупця на с�
 Зрозумій, ЩО саме людина хоче купити, і склади пошукові запити для пошуку на сайтах магазинів.
 Поверни JSON:
 {"goal": "коротко, що саме шукаємо і які вимоги (бренд, об'єм, бюджет)",
- "queries": ["2–6 коротких запитів: назва товару/бренду різними способами — українською, як пишуть на упаковці латиницею, розмовні назви. Напр. для «пепсі чи колу двушку»: \"кока кола\", \"coca-cola\", \"пепсі\", \"pepsi\". Без об'єму і зайвих слів."],
+ "queries": ["4–8 коротких запитів, від найточніших до ширших (щоб знайти щонайменше 20 товарів): назва товару/бренду різними способами — українською, як пишуть на упаковці латиницею, розмовні назви. Напр. для «пепсі чи колу двушку»: \"кока кола\", \"coca-cola\", \"пепсі\", \"pepsi\". Без об'єму і зайвих слів."],
  "size": "бажаний об'єм/вага, якщо назвали (\"2 л\"), інакше null",
  "max_price": число або null,
  "sort": "discount — за замовчуванням (найбільша знижка першою); unit — лише якщо людина просить найвигідніше за літр/кг; price — якщо просить найдешевше",
@@ -4140,7 +4140,25 @@ ASK_SCHEMA = _S("OBJECT", properties={"specific": _S("BOOLEAN"), "q": _S("STRING
 AI_ASK = """Ти — ШІ-помічник покупця в Україні. Людина написала, що хоче купити. Якщо товар загальний (напр. «спеції», «чипси», «сир», «щось до чаю», «подарунок»),
 придумай уточнення: які різновиди/смаки/види цього товару бувають у супермаркетах України. Поверни JSON:
 {"specific": false, "q": "коротке питання, напр. «Які саме спеції?»", "options": ["10–12 варіантів, кожен починається з РІЗНОГО емодзі, що асоціюється саме з цим варіантом (для піци: «🧀 4 сири», «🍍 Гавайська», «🍄 З грибами», «🌶 Пепероні» — не однакові 🍕), і 1–3 слова, напр. «🌿 Базилік», «🥩 Приправа до м'яса», «🌶 Червоний перець», «🧄 Часник сушений»"]}
-Майже завжди пропонуй варіанти — навіть для досить конкретного запиту (напр. «Coca-Cola» → об'єм/Zero/банка/скло, «молоко Галичина» → жирність/об'єм). {"specific": true} — лише якщо вже названо і вид, і смак/жирність, і об'єм."""
+ЗАВЖДИ пропонуй варіанти (напр. «каша» → «🌾 Гречка», «🍚 Рис», «🥣 Вівсянка», «🌽 Кукурудзяна», «🍯 Пшоно», «👶 Дитяча», «⚡ Швидкого приготування»…). Майже завжди пропонуй варіанти — навіть для досить конкретного запиту (напр. «Coca-Cola» → об'єм/Zero/банка/скло, «молоко Галичина» → жирність/об'єм). {"specific": true} — лише якщо вже названо і вид, і смак/жирність, і об'єм."""
+
+
+AI_CFG_DEF = {"min_found": 20, "min_show": 10, "max_queries": 8, "ask_prompt": "", "plan_prompt": "", "pick_prompt": ""}
+_ai_cfg_c = {"t": 0, "v": None}
+
+
+def ai_cfg():
+    """Налаштування ШІ-помічника з адмінки (Supabase meta k=ai): промти й кількості. Порожній промт — вбудований."""
+    if _ai_cfg_c["v"] is not None and time.time() - _ai_cfg_c["t"] < 60:
+        return _ai_cfg_c["v"]
+    v = dict(AI_CFG_DEF)
+    try:
+        if supa_on():
+            v.update(((supa_req("GET", "meta?k=eq.ai&select=v").json() or [{}])[0].get("v")) or {})
+    except Exception:
+        pass
+    _ai_cfg_c.update(t=time.time(), v=v)
+    return v
 
 
 def api_ai_ask():
@@ -4154,7 +4172,7 @@ def api_ai_ask():
     if not t:
         return jsonify({"specific": True})
     try:
-        out = _ai_call_json(AI_ASK, t, temp=0.4, schema=ASK_SCHEMA)
+        out = _ai_call_json(ai_cfg().get("ask_prompt") or AI_ASK, t, temp=0.4, schema=ASK_SCHEMA)
     except Exception:
         return jsonify({"specific": True})
     opts = [" ".join(str(x).split())[:40] for x in (out.get("options") or []) if str(x).strip()][:12]
@@ -4238,12 +4256,14 @@ def api_ai_plan():
         return jsonify({"error": "порожньо"}), 400
     stores = "; ".join(f"{x.get('k')} — {x.get('n')} — {x.get('g') or ''}" for x in (b.get("stores") or [])[:40] if isinstance(x, dict))
     try:
-        plan = _ai_call_json(AI_PLAN + stores, _ai_conv(msgs), schema=PLAN_SCHEMA)
+        plan = _ai_call_json((ai_cfg().get("plan_prompt") or AI_PLAN) + stores, _ai_conv(msgs), schema=PLAN_SCHEMA)
     except Exception as e:
         log_exc("ШІ план")
         return jsonify({"error": "ШІ зараз не відповідає: " + str(e)[:200]}), 502
     q = [" ".join(str(x).split())[:60] for x in (plan.get("queries") or []) if str(x).strip()]
-    plan["queries"] = list(dict.fromkeys(q))[:6]
+    cfg = ai_cfg()
+    plan["queries"] = list(dict.fromkeys(q))[:max(2, min(12, int(cfg.get("max_queries") or 8)))]
+    plan["cfg"] = {"min_found": int(cfg.get("min_found") or 20), "min_show": int(cfg.get("min_show") or 10)}
     return jsonify(plan)
 
 
@@ -4264,7 +4284,7 @@ def api_ai_pick():
     msgs = [m for m in (b.get("messages") or []) if isinstance(m, dict)]
     last = next((str(m.get("text")) for m in reversed(msgs) if m.get("role") != "ai"), "")
     try:
-        out = _ai_call_json(AI_PICK.replace("{goal}", str(b.get("goal") or last)[:300]).replace("{last}", last[:500]),
+        out = _ai_call_json((ai_cfg().get("pick_prompt") or AI_PICK).replace("{goal}", str(b.get("goal") or last)[:300]).replace("{last}", last[:500]),
                             "Розмова:\n" + _ai_conv(msgs) + "\n\nТовари:\n" + "\n".join(lines), schema=PICK_SCHEMA)
     except Exception as e:
         log_exc("ШІ відбір")
@@ -4471,6 +4491,89 @@ def api_ai_check():
 
 
 app.add_url_rule("/api/ai/check", view_func=api_ai_check, methods=["POST"])
+
+
+_VID_RE = re.compile(r"^[a-z0-9]{6,40}$")
+
+
+def api_ai_log():
+    """Зберігаємо переписку з ШІ-помічником (для історії відвідувача й статистики в адмінці)."""
+    b = request.get_json(silent=True) or {}
+    cid, vid = str(b.get("id") or ""), str(b.get("vid") or "")
+    if not _VID_RE.match(cid) or not _VID_RE.match(vid) or not supa_on():
+        return jsonify({"ok": False})
+    data = b.get("data") if isinstance(b.get("data"), list) else []
+    raw = json.dumps(data, ensure_ascii=False)
+    if len(raw) > 400000:
+        return jsonify({"ok": False, "error": "завелика переписка"})
+    try:
+        old = supa_req("GET", f"ai_chats?id=eq.{cid}&select=vid").json()
+        if old and old[0].get("vid") != vid:
+            return jsonify({"ok": False})
+        row = {"id": cid, "vid": vid, "updated": datetime.now(timezone.utc).isoformat(), "q": str(b.get("q") or "")[:300],
+               "turns": int(b.get("turns") or 0), "n_found": int(b.get("n_found") or 0), "n_kept": int(b.get("n_kept") or 0),
+               "ms": int(b.get("ms") or 0), "own_key": bool(user_ai_key()), "data": data}
+        supa_req("POST", "ai_chats?on_conflict=id", data=json.dumps([row], ensure_ascii=False).encode(),
+                 headers={"Prefer": "resolution=merge-duplicates,return=minimal"})
+    except Exception:
+        log_exc("ШІ лог")
+        return jsonify({"ok": False})
+    return jsonify({"ok": True})
+
+
+def api_ai_history():
+    """Історія переписок відвідувача (лише його — за vid)."""
+    vid, cid = request.args.get("vid", ""), request.args.get("id", "")
+    if not _VID_RE.match(vid) or not supa_on():
+        return jsonify({"items": []})
+    try:
+        if cid and _VID_RE.match(cid):
+            r = supa_req("GET", f"ai_chats?id=eq.{cid}&vid=eq.{vid}&select=*").json()
+            return jsonify({"item": r[0] if r else None})
+        r = supa_req("GET", f"ai_chats?vid=eq.{vid}&select=id,q,updated,turns,n_kept&order=updated.desc&limit=60").json()
+        return jsonify({"items": r})
+    except Exception:
+        return jsonify({"items": []})
+
+
+def api_admin_ai_chats():
+    cid = request.args.get("id", "")
+    try:
+        if cid:
+            r = supa_req("GET", f"ai_chats?id=eq.{quote(cid)}&select=*").json()
+            return jsonify({"item": r[0] if r else None})
+        days = max(1, min(400, int(request.args.get("days") or 30)))
+        since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+        f = f"ai_chats?updated=gte.{quote(since)}&select=id,vid,q,created,updated,turns,n_found,n_kept,ms,own_key&order=updated.desc&limit=300"
+        q = (request.args.get("q") or "").strip()
+        if q:
+            f += "&q=ilike." + quote("*" + q.replace("*", "") + "*")
+        return jsonify({"items": supa_req("GET", f).json()})
+    except Exception as e:
+        return jsonify({"error": str(e)[:200]}), 500
+
+
+def api_admin_ai_cfg():
+    if request.method == "POST":
+        b = request.get_json(silent=True) or {}
+        v = dict(ai_cfg())
+        for k in ("min_found", "min_show", "max_queries"):
+            if k in b:
+                v[k] = max(1, min(500, int(b[k] or AI_CFG_DEF[k])))
+        for k in ("ask_prompt", "plan_prompt", "pick_prompt"):
+            if k in b:
+                v[k] = str(b[k] or "").strip()[:20000]
+        supa_req("POST", "meta?on_conflict=k", data=json.dumps([{"k": "ai", "v": v}], ensure_ascii=False).encode(),
+                 headers={"Prefer": "resolution=merge-duplicates,return=minimal"})
+        _ai_cfg_c.update(t=time.time(), v=v)
+    v = ai_cfg()
+    return jsonify({"cfg": v, "defaults": {"ask_prompt": AI_ASK, "plan_prompt": AI_PLAN, "pick_prompt": AI_PICK}})
+
+
+app.add_url_rule("/api/ai/log", view_func=api_ai_log, methods=["POST"])
+app.add_url_rule("/api/ai/history", view_func=api_ai_history, methods=["GET"])
+app.add_url_rule("/api/admin/ai_chats", view_func=api_admin_ai_chats, methods=["GET"])
+app.add_url_rule("/api/admin/ai_cfg", view_func=api_admin_ai_cfg, methods=["GET", "POST"])
 app.add_url_rule("/api/ai/pick", view_func=api_ai_pick, methods=["POST"])
 
 
@@ -5649,7 +5752,7 @@ def mobile_page():
 
 # ═════════════════════════ БАЗА ТОВАРІВ tovars.json ═════════════════════════
 DB_FILE = DATA / "tovars.json"
-_PUBLIC_OK = ("/", "/m", "/api/stores", "/api/db", "/api/db/info", "/api/site", "/favicon.ico", "/api/search1", "/api/promos", "/api/suggest", "/api/probe", "/api/shops")
+_PUBLIC_OK = ("/", "/m", "/api/stores", "/api/db", "/api/db/info", "/api/site", "/favicon.ico", "/api/search1", "/api/promos", "/api/suggest", "/api/probe", "/api/shops", "/api/ai/history")
 
 # ─────────── пароль адміністратора ───────────
 # У коді лише хеш (PBKDF2), самого пароля тут немає. Змінити пароль: змінна середовища ADMIN_PASSWORD
@@ -5740,7 +5843,7 @@ def _guard():
         return None
     if request.method in ("GET", "HEAD") and (p in _PUBLIC_OK or p.startswith(("/logos/", "/static/"))):
         return None
-    if request.method == "POST" and p in ("/api/suggest", "/api/track", "/api/ai/chat", "/api/ai/plan", "/api/ai/pick", "/api/ai/ask", "/api/ai/check"):   # пропозиція магазину і статистика — від будь-кого
+    if request.method == "POST" and p in ("/api/suggest", "/api/track", "/api/ai/chat", "/api/ai/plan", "/api/ai/pick", "/api/ai/ask", "/api/ai/check", "/api/ai/log"):   # пропозиція магазину і статистика — від будь-кого
         return None
     return jsonify({"error": "Це дія для адміністратора — увійди на /admin"}), 403
 AUTO_UPDATE_AT = (0, 1)                 # щодня о 00:01
