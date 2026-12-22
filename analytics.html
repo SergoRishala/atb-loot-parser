@@ -1,0 +1,409 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Аналітика — Акції</title>
+<style>
+:root{--bg:#F3F4F6;--card:#fff;--txt:#14161a;--mut:#7b808a;--line:#e7e9ed;--acc:#E30713;--blue:#2563eb;--green:#16a34a;--amber:#f59e0b;--violet:#7c3aed;--r:16px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.45 Inter,-apple-system,system-ui,Segoe UI,sans-serif}
+a{color:var(--blue);text-decoration:none}
+button{font:inherit;cursor:pointer}
+.app{display:grid;grid-template-columns:240px 1fr;min-height:100vh}
+aside{background:#111317;color:#d7dae0;position:sticky;top:0;height:100vh;overflow:auto;padding:18px 12px}
+aside h1{font-size:17px;margin:4px 10px 18px;color:#fff;display:flex;gap:8px;align-items:center}
+aside h1 small{font-weight:500;color:#8b909a;font-size:12px}
+.nav button{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;color:inherit;padding:9px 12px;border-radius:10px;text-align:left;font-weight:500}
+.nav button:hover{background:#1d2026}
+.nav button.on{background:#fff;color:#111}
+.nav .sep{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#6b7079;margin:16px 12px 6px}
+.nav .badge{margin-left:auto;background:var(--acc);color:#fff;border-radius:99px;font-size:11px;padding:1px 7px}
+aside .foot{margin:22px 12px 0;font-size:12px;color:#7d828c}
+aside .foot a{color:#c3c7cf}
+main{padding:22px 28px 60px;min-width:0}
+.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.top h2{margin:0;font-size:24px;flex:1;min-width:200px}
+.seg{display:inline-flex;background:#fff;border-radius:12px;padding:3px;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+.seg button{border:0;background:none;padding:7px 12px;border-radius:9px;font-weight:600;color:#555}
+.seg button.on{background:#111;color:#fff}
+.btn{border:0;background:#fff;border-radius:11px;padding:8px 13px;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.btn.dark{background:#111;color:#fff}.btn.red{background:var(--acc);color:#fff}.btn.sm{padding:5px 10px;font-size:12.5px}
+.chk{display:inline-flex;align-items:center;gap:6px;background:#fff;border-radius:11px;padding:7px 11px;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.grid{display:grid;gap:16px}
+.g4{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}
+.g2{grid-template-columns:repeat(auto-fit,minmax(380px,1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.card{background:var(--card);border-radius:var(--r);padding:16px 18px;box-shadow:0 1px 2px rgba(0,0,0,.04);min-width:0}
+.card h3{margin:0 0 12px;font-size:15px;display:flex;align-items:center;gap:8px}
+.card h3 .r{margin-left:auto;font-weight:500;font-size:12px;color:var(--mut)}
+.kpi .l{color:var(--mut);font-size:12.5px;font-weight:600}
+.kpi .v{font-size:28px;font-weight:800;letter-spacing:-.02em;margin-top:2px}
+.kpi .d{font-size:12px;font-weight:700;margin-top:2px}
+.up{color:var(--green)}.down{color:var(--acc)}.flat{color:var(--mut)}
+.kpi .h{font-size:12px;color:var(--mut);margin-top:4px}
+table{width:100%;border-collapse:collapse}
+th{font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);text-align:left;font-weight:700;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap;cursor:pointer;user-select:none}
+td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+tr.click{cursor:pointer}tr.click:hover td{background:#f8f9fb}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.tw{overflow:auto;max-height:560px}
+.pill{display:inline-block;padding:1px 8px;border-radius:99px;background:#f0f1f4;font-size:12px;font-weight:600;margin:1px 2px 1px 0;white-space:nowrap}
+.pill.red{background:#fde8e8;color:#b91c1c}.pill.green{background:#e3f6e9;color:#15803d}.pill.blue{background:#e5edff;color:#1d4ed8}.pill.amber{background:#fff4dc;color:#b45309}.pill.violet{background:#efe7ff;color:#6d28d9}
+.mut{color:var(--mut)}.sm{font-size:12px}.b{font-weight:700}
+.bar{height:8px;background:#eef0f3;border-radius:99px;overflow:hidden;min-width:60px}
+.bar i{display:block;height:100%;background:var(--blue);border-radius:99px}
+.hbars .row{display:grid;grid-template-columns:minmax(90px,38%) 1fr 54px;gap:10px;align-items:center;margin:6px 0}
+.hbars .row .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hbars .row .c{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+.heat{display:grid;grid-template-columns:28px repeat(24,1fr);gap:3px;font-size:10.5px;color:var(--mut)}
+.heat i{aspect-ratio:1;border-radius:4px;background:#eef0f3;display:block}
+.funnel .st{display:grid;grid-template-columns:150px 1fr 90px;gap:10px;align-items:center;margin:8px 0}
+.funnel .st .bar{height:26px;border-radius:8px}.funnel .st .bar i{border-radius:8px;background:linear-gradient(90deg,#111,#444)}
+.chart svg{width:100%;height:auto;display:block}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin-top:6px}
+.legend b{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.cloud{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline}
+.cloud span{font-weight:700;color:#334}
+input.s,select.s,textarea.s{border:1.5px solid var(--line);border-radius:11px;padding:8px 11px;font:inherit;background:#fff}
+input.s:focus,textarea.s:focus{outline:none;border-color:#111}
+.feed .it{display:grid;grid-template-columns:62px 26px 1fr;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);align-items:start}
+.feed .it .tm{color:var(--mut);font-size:12px;font-variant-numeric:tabular-nums}
+.empty{padding:26px;text-align:center;color:var(--mut)}
+.loading{opacity:.5;pointer-events:none}
+.drawer{position:fixed;inset:0;background:rgba(10,12,16,.45);display:none;z-index:50}
+.drawer.show{display:block}
+.drawer .pane{position:absolute;right:0;top:0;bottom:0;width:min(820px,100%);background:var(--bg);overflow:auto;padding:20px 22px 60px;box-shadow:-10px 0 40px rgba(0,0,0,.2)}
+.ph{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.ava{width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:800;color:#fff;flex-shrink:0}
+.sess{margin:12px 0;border-left:3px solid #d6d9df;padding-left:12px}
+.sess .sh{font-weight:700;font-size:13px;margin-bottom:4px}
+.kv{display:grid;grid-template-columns:140px 1fr;gap:4px 12px;font-size:13px}
+.kv div:nth-child(odd){color:var(--mut)}
+.note{background:#fff8e6;border-radius:12px;padding:10px 12px;font-size:13px;color:#6b4e00;margin-bottom:12px}
+.err{background:#fde8e8;color:#991b1b;border-radius:12px;padding:12px 14px;margin-bottom:14px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#111;color:#fff;padding:10px 16px;border-radius:12px;opacity:0;transition:.25s;z-index:99}
+.toast.show{opacity:1}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px rgba(22,163,74,.18);margin-right:6px;animation:pulse 1.6s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 7px rgba(22,163,74,.05)}}
+.menu-btn{display:none}
+@media(max-width:900px){.app{grid-template-columns:1fr}aside{position:fixed;z-index:40;left:0;width:250px;transform:translateX(-100%);transition:.2s}aside.open{transform:none}
+ .menu-btn{display:inline-block}main{padding:14px}.g2,.g3{grid-template-columns:1fr}.hbars .row{grid-template-columns:110px 1fr 44px}}
+</style>
+</head>
+<body>
+<div class="app">
+<aside id="side">
+ <h1>📊 Аналітика <small id="ver"></small></h1>
+ <div class="nav" id="nav"></div>
+ <div class="foot"><a href="/admin">← Адмін-панель</a> · <a href="/" target="_blank">Сайт ↗</a></div>
+</aside>
+<main>
+ <div class="top">
+  <button class="btn menu-btn" onclick="side.classList.toggle('open')">☰</button>
+  <h2 id="title">Огляд</h2>
+  <span class="seg" id="period"></span>
+  <label class="chk" title="Не рахувати візити з браузерів, де ти увійшов як адмін, і відвідувачів з позначкою «ігнорувати»"><input type="checkbox" id="excl" checked> без мене</label>
+  <button class="btn" onclick="reload()">⟳ Оновити</button>
+ </div>
+ <div id="view"></div>
+</main>
+</div>
+<div class="drawer" id="drawer" onclick="if(event.target===this)closeDrawer()"><div class="pane" id="pane"></div></div>
+<div class="toast" id="toast"></div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt=n=>n==null||n===""?"—":Number(n).toLocaleString("uk");
+const pct=(a,b)=>b?Math.round(100*a/b):0;
+const secs=s=>{s=Math.round(+s||0);if(!s)return"—";if(s<60)return s+" с";const m=Math.floor(s/60);if(m<60)return m+" хв "+(s%60?s%60+" с":"");return Math.floor(m/60)+" год "+(m%60)+" хв"};
+const dt=t=>t?new Date(t).toLocaleString("uk",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"—";
+const tm=t=>t?new Date(t).toLocaleTimeString("uk",{hour:"2-digit",minute:"2-digit"}):"";
+const ago=t=>{if(!t)return"—";const s=(Date.now()-new Date(t))/1000;if(s<60)return"щойно";if(s<3600)return Math.round(s/60)+" хв тому";if(s<86400)return Math.round(s/3600)+" год тому";return Math.round(s/86400)+" дн тому"};
+function toast(m){const t=$("toast");t.textContent=m;t.classList.add("show");clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove("show"),2200)}
+const LS={get:(k,d)=>{try{const v=localStorage.getItem("an_"+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set:(k,v)=>{try{localStorage.setItem("an_"+k,JSON.stringify(v))}catch(e){}}};
+
+// ── події: назви та значки ──
+const EV={visit:["👋","Зайшов на сайт"],page:["📄","Повернувся на сторінку"],leave:["🚪","Пішов"],search:["🔎","Пошук"],search_done:["✅","Результати пошуку"],
+ store_open:["🏪","Відкрив магазин"],story_open:["⭕","Тапнув аватарку магазину"],product_open:["🛍","Відкрив товар"],cart_add:["➕","Додав у кошик"],cart_remove:["➖","Прибрав з кошика"],
+ cart_open:["🧺","Відкрив кошик"],tab:["🧭","Вкладка"],category:["🗂","Категорія"],promo_open:["🏷","Акція"],suggest_open:["💡","Запропонувати магазин"],
+ sort_open:["↕️","Сортування"],page_next:["📑","Наступна сторінка"],store_menu:["☰","Меню магазину"],out_click:["↗️","Перейшов на сайт магазину"]};
+const evName=t=>(EV[t]||["•",t])[1],evIco=t=>(EV[t]||["•"])[0];
+function evText(e){const d=e.data||{};switch(e.type){
+ case"search":return `«${esc(d.q)}»`+(d.db!=null?` <span class="mut">· у базі ${fmt(d.db)}</span>`:"")+(d.exact?' <span class="pill red">точний</span>':"");
+ case"search_done":return `«${esc(d.q)}» → <b>${fmt(d.live)}</b> з сайтів, показано ${fmt(d.shown)} <span class="mut">за ${d.secs||"?"} с</span>`+(d.per?`<div class="sm mut">${Object.entries(d.per).map(([k,v])=>esc(k)+": "+v).join(" · ")}</div>`:"");
+ case"product_open":case"cart_add":case"out_click":return `${esc(d.name||d.host||"")} ${d.store?`<span class="pill">${esc(d.store)}</span>`:""} ${d.price?`<b>${d.price} ₴</b>`:""} ${d.disc?`<span class="pill red">-${d.disc}%</span>`:""}`;
+ case"store_open":case"story_open":return `<span class="pill blue">${esc(d.store||d.name||"")}</span>`;
+ case"leave":return `пробув <b>${secs(d.secs)}</b>`;
+ case"visit":return d.returning?`повертається (${d.n}-й візит)`:"вперше"+(d.ref?` · з ${esc(d.ref)}`:"");
+ case"tab":return esc(d.tab||d.name||"");case"category":return esc(d.name||d.cat||"");case"promo_open":return esc((d.title||"")+" "+(d.store||""));
+ default:{const s=JSON.stringify(d);return s==="{}"?"":`<span class="mut sm">${esc(s.slice(0,140))}</span>`}}}
+
+// ── маленькі SVG-графіки без бібліотек ──
+function lineChart(labels,series,h=220){
+ if(!labels.length)return'<div class="empty">Немає даних за цей період</div>';
+ if(labels.length===1){const mx=Math.max(1,...series.map(x=>x.v[0]||0));return `<div class="hbars">${series.map(x=>`<div class="row"><div class="t">${esc(x.n)} · ${esc(labels[0])}</div><div class="bar"><i style="width:${100*(x.v[0]||0)/mx}%;background:${x.c}"></i></div><div class="c">${fmt(x.v[0])}</div></div>`).join("")}</div>`}
+ const W=900,H=h,P={l:38,r:12,t:12,b:26},max=Math.max(1,...series.flatMap(s=>s.v));
+ const x=i=>P.l+(labels.length<2?(W-P.l-P.r)/2:i*(W-P.l-P.r)/(labels.length-1)),y=v=>H-P.b-(v/max)*(H-P.t-P.b);
+ let g="";for(let k=0;k<=4;k++){const v=Math.round(max*k/4),yy=y(v);g+=`<line x1="${P.l}" x2="${W-P.r}" y1="${yy}" y2="${yy}" stroke="#eef0f3"/><text x="${P.l-6}" y="${yy+4}" text-anchor="end" font-size="11" fill="#9aa0aa">${v}</text>`}
+ const step=Math.ceil(labels.length/10);labels.forEach((l,i)=>{if(i%step===0||i===labels.length-1)g+=`<text x="${x(i)}" y="${H-6}" text-anchor="middle" font-size="11" fill="#9aa0aa">${esc(l)}</text>`});
+ series.forEach(s=>{const pts=s.v.map((v,i)=>x(i)+","+y(v)).join(" ");
+  g+=`<polyline points="${x(0)},${H-P.b} ${pts} ${x(s.v.length-1)},${H-P.b}" fill="${s.c}" opacity=".07"/><polyline points="${pts}" fill="none" stroke="${s.c}" stroke-width="2.5" stroke-linejoin="round"/>`;
+  s.v.forEach((v,i)=>g+=`<circle cx="${x(i)}" cy="${y(v)}" r="3" fill="${s.c}"><title>${esc(labels[i])}: ${v} ${esc(s.n)}</title></circle>`)});
+ return `<div class="chart"><svg viewBox="0 0 ${W} ${H}">${g}</svg><div class="legend">${series.map(s=>`<span><b style="background:${s.c}"></b>${esc(s.n)}</span>`).join("")}</div></div>`}
+function colBars(labels,vals,color="#2563eb",h=160){
+ if(!vals.length)return'<div class="empty">Немає даних</div>';
+ const W=900,H=h,max=Math.max(1,...vals),bw=(W-20)/vals.length;
+ return `<div class="chart"><svg viewBox="0 0 ${W} ${H}">${vals.map((v,i)=>{const bh=(v/max)*(H-34);return `<rect x="${10+i*bw+2}" y="${H-20-bh}" width="${bw-4}" height="${bh}" rx="4" fill="${color}"><title>${esc(labels[i])}: ${v}</title></rect>${vals.length<=31?`<text x="${10+i*bw+bw/2}" y="${H-6}" text-anchor="middle" font-size="10.5" fill="#9aa0aa">${esc(labels[i])}</text>`:""}`}).join("")}</svg></div>`}
+function hbars(list,key,valKey,{max=12,color="#2563eb",fmtv=fmt,click=null}={}){
+ const L=list.slice(0,max),m=Math.max(1,...L.map(x=>+x[valKey]||0));
+ if(!L.length)return'<div class="empty">Немає даних</div>';
+ return `<div class="hbars">${L.map(x=>`<div class="row" ${click?`style="cursor:pointer" onclick="${click(x)}"`:""}><div class="t" title="${esc(x[key])}">${esc(x[key]||"—")}</div><div class="bar"><i style="width:${(100*(+x[valKey]||0)/m).toFixed(1)}%;background:${color}"></i></div><div class="c">${fmtv(x[valKey])}</div></div>`).join("")}</div>`}
+function table(cols,rows,{id,click,empty="Немає даних",max=1000}={}){
+ if(!rows.length)return`<div class="empty">${empty}</div>`;
+ const tid=id||("t"+Math.random().toString(36).slice(2,7));TBL[tid]={cols,rows,click};
+ return `<div class="tw"><table id="${tid}"><thead><tr>${cols.map((c,i)=>`<th class="${c.n?"n":""}" onclick="sortT('${tid}',${i})">${esc(c.h)}</th>`).join("")}</tr></thead><tbody>${rowsHtml(tid,rows.slice(0,max))}</tbody></table></div>`}
+const TBL={};
+function rowsHtml(tid,rows){const {cols,click}=TBL[tid];return rows.map((r,i)=>`<tr class="${click?"click":""}" ${click?`onclick="${click(r)}"`:""}>${cols.map(c=>`<td class="${c.n?"n":""}">${c.f?c.f(r):esc(r[c.k])}</td>`).join("")}</tr>`).join("")}
+function sortT(tid,i){const T=TBL[tid];const c=T.cols[i];const k=c.s||c.k;T.dir=T.col===i?-T.dir:(c.n?-1:1);T.col=i;
+ T.rows.sort((a,b)=>{const x=typeof k==="function"?k(a):a[k],y=typeof k==="function"?k(b):b[k];return (x>y?1:x<y?-1:0)*T.dir});
+ document.querySelector("#"+tid+" tbody").innerHTML=rowsHtml(tid,T.rows)}
+function csv(name,cols,rows){const q=v=>`"${String(v??"").replace(/"/g,'""')}"`;
+ const txt="\ufeff"+[cols.map(c=>q(c.h)).join(";"),...rows.map(r=>cols.map(c=>q(typeof c.k==="function"?c.k(r):r[c.k])).join(";"))].join("\n");
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([txt],{type:"text/csv"}));a.download=name+".csv";a.click()}
+function delta(cur,prev,inv){if(prev==null||cur==null)return"";if(!prev)return cur?'<div class="d up">▲ нове</div>':'<div class="d flat">—</div>';
+ const d=Math.round(100*(cur-prev)/prev);const good=inv?d<0:d>0;return `<div class="d ${d===0?"flat":good?"up":"down"}">${d>0?"▲":d<0?"▼":"="} ${Math.abs(d)}% <span class="mut" style="font-weight:500">vs попередні</span></div>`}
+function kpi(l,v,prev,{fmtv=fmt,inv=false,hint=""}={}){return `<div class="card kpi"><div class="l">${l}</div><div class="v">${fmtv(v)}</div>${delta(v,prev,inv)}${hint?`<div class="h">${hint}</div>`:""}</div>`}
+const qa=s=>encodeURIComponent(String(s??"")).replace(/'/g,"%27");
+const colorOf=s=>{let h=0;for(const c of String(s))h=(h*31+c.charCodeAt(0))>>>0;return `hsl(${h%360} 62% 46%)`};
+const who=v=>v.name?esc(v.name):`Гість ${esc(String(v.vid).slice(0,6))}`;
+
+// ── стан і завантаження ──
+const S={days:LS.get("days",7),excl:LS.get("excl",true),sec:location.hash.slice(1)||"overview",R:null,V:null,DB:null,AD:null};
+async function api(u){const r=await fetch(u,{cache:"no-store"});if(r.status===401){location.href="/admin";throw new Error("Потрібен вхід")}const j=await r.json();if(j.error)throw new Error(j.error);return j}
+async function loadReport(force){if(S.R&&!force)return S.R;S.R=await api(`/api/admin/an/report?days=${S.days}&excl=${S.excl?1:0}`);return S.R}
+async function loadVisitors(force,q=""){if(S.V&&!force&&!q)return S.V;const d=await api(`/api/admin/an/visitors?days=${Math.max(S.days,1)}&q=${encodeURIComponent(q)}`);if(!q)S.V=d.items;return d.items}
+async function loadDb(force){if(S.DB&&!force)return S.DB;S.DB=await api("/api/admin/an/db");return S.DB}
+async function loadAdmin(force){if(S.AD&&!force)return S.AD;S.AD=await api(`/api/admin/an/admin?days=${Math.max(S.days,30)}`);return S.AD}
+function reload(){S.R=S.V=S.DB=S.AD=null;render()}
+
+const SECTIONS=[
+ ["sep","Відвідувачі"],["overview","🏠","Огляд"],["live","🟢","Наживо"],["visitors","👥","Гості"],["retention","🔁","Утримання"],["sources","🌐","Звідки приходять"],["devices","📱","Пристрої й місця"],
+ ["sep","Поведінка"],["search","🔎","Пошук"],["stores","🏪","Магазини"],["products","🛍","Товари"],["nav","🧭","Навігація"],["funnel","🪜","Воронка"],
+ ["sep","Система"],["db","🗄","База даних"],["jobs","⚙️","Оновлення й черга"],["errors","🧯","Помилки"],["admin","🛡","Дії адміна"],["ident","🪪","Як впізнаємо гостей"]];
+function nav(){$("nav").innerHTML=SECTIONS.map(s=>s[0]==="sep"?`<div class="sep">${s[1]}</div>`:`<button class="${S.sec===s[0]?"on":""}" onclick="go('${s[0]}')"><span>${s[1]}</span>${s[2]}${s[0]==="live"?'<span class="badge" id="liveBadge"></span>':""}</button>`).join("");
+ $("period").innerHTML=[[1,"Сьогодні"],[7,"7 днів"],[30,"30 днів"],[90,"90 днів"],[365,"Рік"]].map(([d,t])=>`<button class="${S.days===d?"on":""}" onclick="setDays(${d})">${t}</button>`).join("")}
+function go(sec){S.sec=sec;location.hash=sec;$("side").classList.remove("open");render();scrollTo(0,0)}
+function setDays(d){S.days=d;LS.set("days",d);reload()}
+$("excl").checked=S.excl;$("excl").onchange=e=>{S.excl=e.target.checked;LS.set("excl",S.excl);reload()};
+addEventListener("hashchange",()=>{const h=location.hash.slice(1);if(h&&h!==S.sec){S.sec=h;render()}});
+
+async function render(){nav();const sec=SECTIONS.find(s=>s[0]===S.sec)||SECTIONS[1];$("title").textContent=sec[2];
+ const v=$("view");v.classList.add("loading");if(!v.innerHTML)v.innerHTML='<div class="empty">Завантажую…</div>';
+ try{v.innerHTML=await (VIEWS[S.sec]||VIEWS.overview)();}catch(e){v.innerHTML=`<div class="err">⚠ ${esc(e.message||e)}</div>`}
+ v.classList.remove("loading");if(S.R&&S.R.live)$("liveBadge")&&($("liveBadge").textContent=S.R.live.now5||"")}
+
+const VIEWS={
+// ═══ ОГЛЯД ═══
+async overview(){const R=await loadReport(),k=R.kpi||{},p=R.kpi_prev||{},bd=R.by_day||[];
+ const ret=Math.max(0,(k.visitors||0)-(k.new_visitors||0));
+ const heat=heatHtml(R.heat||[]);
+ return `<div class="grid g4">
+  ${kpi("Відвідувачі",k.visitors,p.visitors,{hint:`нових ${fmt(k.new_visitors)} · повернулись ${fmt(ret)}`})}
+  ${kpi("Сеанси",k.sessions,p.sessions,{hint:`${k.ev_per_session||0} дій за сеанс`})}
+  ${kpi("Пошуків",k.searches,p.searches,{hint:`шукали ${fmt(k.searchers)} людей`})}
+  ${kpi("Відкрили товарів",k.product_opens,p.product_opens)}
+  ${kpi("Перейшли в магазин",k.out_clicks,p.out_clicks,{hint:"кліки на сайт магазину"})}
+  ${kpi("Додали в кошик",k.cart_adds,p.cart_adds)}
+  ${kpi("Середній час на сайті",k.avg_secs,p.avg_secs,{fmtv:secs,hint:`медіана ${secs(k.median_secs)}`})}
+  ${kpi("Відмови",k.bounce,p.bounce,{fmtv:v=>v==null?"—":v+"%",inv:true,hint:"сеанси без жодної дії"})}
+ </div>
+ <div class="grid g2" style="margin-top:16px">
+  <div class="card" style="grid-column:1/-1"><h3>📈 По днях<span class="r">${S.days} дн.</span></h3>${lineChart(bd.map(x=>x.d.slice(5).split("-").reverse().join(".")),[
+   {n:"відвідувачі",c:"#111",v:bd.map(x=>x.visitors)},{n:"сеанси",c:"#2563eb",v:bd.map(x=>x.sessions)},{n:"пошуки",c:"#E30713",v:bd.map(x=>x.searches)},{n:"відкрили товар",c:"#16a34a",v:bd.map(x=>x.opens)}])}</div>
+  <div class="card"><h3>🕒 Коли заходять<span class="r">день тижня × година, сеанси</span></h3>${heat}</div>
+  <div class="card"><h3>🪜 Воронка</h3>${funnelHtml(R.funnel||{})}</div>
+  <div class="card"><h3>🔎 Найчастіші пошуки<span class="r"><a href="#search">усі →</a></span></h3>${hbars(R.search_top||[],"q","n",{max:10,color:"#E30713",click:x=>`openSearch(decodeURIComponent('${qa(x.q)}'))`})}</div>
+  <div class="card"><h3>🏪 Магазини, які відкривають<span class="r"><a href="#stores">усі →</a></span></h3>${hbars(R.stores||[],"store","opens",{max:10})}</div>
+  <div class="card"><h3>🌐 Звідки<span class="r"><a href="#sources">детально →</a></span></h3>${hbars(R.sources||[],"src","n",{max:8,color:"#7c3aed"})}</div>
+  <div class="card"><h3>📱 Пристрої</h3>${hbars(group(R.devices||[],"device"),"k","n",{max:6,color:"#f59e0b"})}</div>
+  <div class="card" style="grid-column:1/-1"><h3>🕘 Останні дії<span class="r"><a href="#live">наживо →</a></span></h3>${feed((R.recent||[]).slice(0,15))}</div>
+ </div>`},
+// ═══ НАЖИВО ═══
+async live(){const R=await loadReport(true),L=R.live||{};clearTimeout(S.lt);S.lt=setTimeout(()=>{if(S.sec==="live")render()},15000);
+ return `<div class="grid g4">${kpi('<span class="dot"></span>Зараз на сайті',L.now5,null,{hint:"активні за 5 хвилин"})}${kpi("За 30 хвилин",L.now30)}${kpi("За годину",L.hour)}
+  <div class="card kpi"><div class="l">Оновлюється</div><div class="v" style="font-size:20px">кожні 15 с</div><div class="h">остання: ${new Date().toLocaleTimeString("uk")}</div></div></div>
+ <div class="card" style="margin-top:16px"><h3>Стрічка подій<span class="r">натисни на гостя, щоб побачити все, що він робив</span></h3>${feed(R.recent||[],true)}</div>`},
+// ═══ ГОСТІ ═══
+async visitors(){const V=await loadVisitors();const f=S.vf||"all",q=(S.vq||"").toLowerCase();
+ let L=V.filter(v=>f==="all"||(f==="new"&&v.visits<=1)||(f==="ret"&&v.visits>1)||(f==="named"&&v.name)||(f==="admin"&&v.admin)||(f==="ign"&&v.ignore)||(f==="search"&&v.searches>0)||(f==="buy"&&(v.outs>0||v.carts>0))||(f==="same"&&(v.same_fp>0)));
+ if(q)L=L.filter(v=>[v.vid,v.name,v.city,v.note,(v.last_q||[]).join(" "),v.device,v.os,v.browser].join(" ").toLowerCase().includes(q));
+ const cols=[{h:"Гість",k:"name",s:v=>v.name||v.vid,f:v=>`<div style="display:flex;gap:9px;align-items:center"><span class="ava" style="width:32px;height:32px;font-size:13px;background:${colorOf(v.vid)}">${esc((v.name||"Г")[0].toUpperCase())}</span><div><b>${who(v)}</b>${v.admin?' <span class="pill violet">адмін</span>':""}${v.ignore?' <span class="pill">ігнор</span>':""}${(v.tags||[]).map(t=>` <span class="pill blue">${esc(t)}</span>`).join("")}<div class="sm mut">${esc(v.vid)}${v.same_fp?` · <span class="pill amber">ще ${v.same_fp} id з цього пристрою</span>`:""}</div></div></div>`},
+  {h:"Останній раз",k:"last",f:v=>`${ago(v.last)}<div class="sm mut">${dt(v.last)}</div>`},{h:"Вперше",k:"first_ever",f:v=>dt(v.first_ever)},
+  {h:"Візитів",k:"visits",n:1},{h:"Сеансів",k:"sessions",n:1},{h:"Пошуків",k:"searches",n:1},{h:"Товарів",k:"opens",n:1},{h:"У магазин",k:"outs",n:1},{h:"Кошик",k:"carts",n:1},
+  {h:"Час",k:"max_secs",n:1,f:v=>secs(v.max_secs)},{h:"Пристрій",k:"device",f:v=>`${esc(v.device)}<div class="sm mut">${esc(v.os)} · ${esc(v.browser)}</div>`},
+  {h:"Місто",k:"city",f:v=>esc([v.city,v.country].filter(Boolean).join(", "))},{h:"Звідки",k:"src"},{h:"Останні пошуки",k:"last_q",f:v=>(v.last_q||[]).map(x=>`<span class="pill">${esc(x)}</span>`).join("")}];
+ S.vcols=cols;S.vrows=L;
+ const fb=[["all","Усі"],["new","Нові"],["ret","Повернулись"],["search","Шукали"],["buy","Перейшли / кошик"],["named","З іменем"],["same","Кілька id на пристрої"],["admin","Адмін"],["ign","Ігноровані"]];
+ return `<div class="card" style="margin-bottom:14px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+  <input class="s" id="vq" placeholder="Пошук: ім'я, id, місто, що шукав…" value="${esc(S.vq||"")}" style="flex:1;min-width:220px" oninput="S.vq=this.value;clearTimeout(S.vqt);S.vqt=setTimeout(()=>{render().then(()=>{const i=$('vq');i.focus();i.setSelectionRange(i.value.length,i.value.length)})},250)">
+  <span class="seg">${fb.map(([k,t])=>`<button class="${f===k?"on":""}" onclick="S.vf='${k}';render()">${t}</button>`).join("")}</span>
+  <button class="btn sm" onclick="csv('gosti',S.vcols,S.vrows)">⬇ CSV</button><span class="mut">${fmt(L.length)} з ${fmt(V.length)}</span></div>
+  <div class="card">${table(cols,L,{id:"tv",click:v=>`openVisitor('${v.vid}')`,empty:"Нікого не знайдено"})}</div>`},
+// ═══ УТРИМАННЯ ═══
+async retention(){const R=await loadReport(),bd=R.by_day||[],V=await loadVisitors();
+ const ret=R.retention||[],tot=ret.reduce((a,x)=>a+x.n,0);
+ const coh={};V.forEach(v=>{const d=(v.first_ever||"").slice(0,10);if(!d)return;(coh[d]=coh[d]||{n:0,back:0}).n++;if(v.visits>1||v.sessions>1)coh[d].back++});
+ const cl=Object.entries(coh).sort().slice(-30);
+ return `<div class="grid g4">${kpi("Повертаються",pct(tot-(ret.find(x=>x.o===1)||{n:0}).n,tot),null,{fmtv:v=>v+"%",hint:"частка гостей, що були більше 1 разу"})}
+  ${kpi("Нових за період",R.kpi.new_visitors,R.kpi_prev.new_visitors)}${kpi("Встановили як застосунок",R.kpi.pwa,R.kpi_prev.pwa,{hint:"відкривають з головного екрана"})}</div>
+ <div class="grid g2" style="margin-top:16px">
+  <div class="card"><h3>Скільки разів заходили</h3>${hbars(ret,"b","n",{color:"#16a34a"})}</div>
+  <div class="card"><h3>Нові й ті, що повернулись, по днях</h3>${lineChart(bd.map(x=>x.d.slice(5).split("-").reverse().join(".")),[{n:"усього",c:"#111",v:bd.map(x=>x.visitors)},{n:"нові",c:"#16a34a",v:bd.map(x=>x.new)}])}</div>
+  <div class="card" style="grid-column:1/-1"><h3>Когорти: прийшли вперше → повернулись</h3>${table([{h:"День першого візиту",k:"d"},{h:"Прийшло",k:"n",n:1},{h:"Повернулось",k:"back",n:1},{h:"%",k:"p",n:1,f:x=>`<div style="display:flex;gap:8px;align-items:center;justify-content:flex-end">${x.p}%<div class="bar" style="width:90px"><i style="width:${x.p}%;background:#16a34a"></i></div></div>`}],cl.map(([d,x])=>({d,n:x.n,back:x.back,p:pct(x.back,x.n)})).reverse())}</div>
+ </div>`},
+// ═══ ДЖЕРЕЛА ═══
+async sources(){const R=await loadReport();const k=R.kpi||{};
+ return `<div class="grid g2"><div class="card"><h3>Сайти, з яких переходять</h3>${hbars(R.sources||[],"src","n",{max:30,color:"#7c3aed"})}</div>
+  <div class="card"><h3>Рекламні мітки (utm)</h3>${table([{h:"Джерело",k:"src"},{h:"Кампанія",k:"camp"},{h:"Гостей",k:"n",n:1}],R.utm||[],{empty:"Ще немає переходів з utm-мітками. Додавай до посилань ?utm_source=instagram&utm_campaign=…"})}</div>
+  <div class="card"><h3>Як відкривають</h3>${hbars([{k:"Як застосунок (з головного екрана)",n:k.pwa||0},{k:"У браузері",n:Math.max(0,(k.visitors||0)-(k.pwa||0))}],"k","n",{color:"#f59e0b"})}</div>
+  <div class="card"><h3>Мови браузера</h3>${hbars(R.langs||[],"lang","n",{color:"#0ea5e9"})}</div></div>`},
+// ═══ ПРИСТРОЇ ═══
+async devices(){const R=await loadReport(),D=R.devices||[];
+ return `<div class="grid g3"><div class="card"><h3>Тип пристрою</h3>${hbars(group(D,"device"),"k","n",{color:"#f59e0b"})}</div>
+  <div class="card"><h3>Система</h3>${hbars(group(D,"os"),"k","n",{color:"#0ea5e9"})}</div><div class="card"><h3>Браузер / застосунок</h3>${hbars(group(D,"browser"),"k","n",{color:"#7c3aed"})}</div>
+  <div class="card"><h3>Розміри екрана</h3>${hbars(R.screens||[],"screen","n",{max:15})}</div>
+  <div class="card" style="grid-column:span 2"><h3>Міста й країни<span class="r">за IP (Vercel), приблизно</span></h3>${table([{h:"Країна",k:"country"},{h:"Місто",k:"city"},{h:"Гостей",k:"n",n:1}],R.places||[])}</div></div>`},
+// ═══ ПОШУК ═══
+async search(){const R=await loadReport(),st=R.search_stats||{},sq=(S.sq||"").toLowerCase();
+ const top=(R.search_top||[]).filter(x=>!sq||String(x.q).includes(sq));
+ const hours=Array.from({length:24},(_,h)=>((R.search_by_hour||[]).find(x=>x.h===h)||{n:0}).n);
+ return `<div class="grid g4">${kpi("Пошуків",st.total,R.kpi_prev.searches)}${kpi("Різних запитів",st.unique)}${kpi("Людей шукали",st.people)}
+  ${kpi("Знайшли й клікнули",st.ctr,null,{fmtv:v=>v==null?"—":v+"%",hint:"після пошуку відкрили товар / перейшли / в кошик"})}
+  ${kpi("Без результатів",st.zero,null,{inv:true,hint:"запити, на які нічого не знайшлось"})}${kpi("Точний пошук",st.exact,null,{hint:"з крапкою або кнопкою «Точний»"})}
+  ${kpi("Середньо знаходимо",st.avg_live,null,{hint:"товарів з сайтів магазинів"})}${kpi("Час пошуку",st.avg_secs,null,{fmtv:v=>v==null?"—":v+" с"})}</div>
+ <div class="grid g2" style="margin-top:16px">
+  <div class="card" style="grid-column:1/-1"><h3>Усі запити<span class="r"><input class="s" placeholder="фільтр…" value="${esc(S.sq||"")}" oninput="S.sq=this.value;clearTimeout(S.sqt);S.sqt=setTimeout(render,250)" style="padding:5px 9px"> <button class="btn sm" onclick="csv('poshuk',S.scols,S.srows)">⬇ CSV</button></span></h3>
+   ${(S.scols=[{h:"Запит",k:"q",f:x=>`<a href="javascript:openSearch(decodeURIComponent('${qa(x.q)}'))">${esc(x.q)}</a>`},{h:"Разів",k:"n",n:1},{h:"Людей",k:"people",n:1},{h:"Знайдено з сайтів",k:"live",n:1},{h:"Показано",k:"shown",n:1},
+     {h:"Клікнули після",k:"ctr",n:1,f:x=>x.ctr==null?"—":`${x.ctr}%`},{h:"Останній раз",k:"last",f:x=>ago(x.last)}],S.srows=top,table(S.scols,top))}</div>
+  <div class="card"><h3>❌ Нічого не знайшли<span class="r">що варто додати</span></h3>${table([{h:"Запит",k:"q"},{h:"Разів",k:"n",n:1},{h:"Коли",k:"last",f:x=>ago(x.last)}],R.search_zero||[],{empty:"Усе знаходилось 🎉"})}</div>
+  <div class="card"><h3>🏪 Де знаходить пошук<span class="r">сума знайдених товарів</span></h3>${table([{h:"Магазин",k:"store"},{h:"Знайдено",k:"n",n:1},{h:"Пошуків",k:"searches",n:1},{h:"Влучань",k:"hits",n:1,f:x=>`${pct(x.hits,x.searches)}%`}],R.search_store_found||[])}</div>
+  <div class="card"><h3>☁️ Слова в запитах</h3><div class="cloud">${(R.search_words||[]).map(w=>{const m=(R.search_words[0]||{n:1}).n;return `<span style="font-size:${12+18*w.n/m}px;opacity:${.5+.5*w.n/m}">${esc(w.w)}</span>`}).join("")||'<div class="empty">Немає</div>'}</div></div>
+  <div class="card"><h3>🕒 Коли шукають<span class="r">по годинах</span></h3>${colBars(hours.map((_,h)=>h),hours,"#E30713")}</div>
+  <div class="card" style="grid-column:1/-1"><h3>Останні пошуки</h3>${table([{h:"Коли",k:"t",f:x=>dt(x.t)},{h:"Запит",k:"q",f:x=>esc(x.q)+(x.exact?' <span class="pill red">точний</span>':"")},{h:"Гість",k:"vid",f:x=>`<a href="javascript:openVisitor('${x.vid}')">${esc(x.vid.slice(0,8))}</a>`}],R.search_recent||[])}</div>
+ </div>`},
+// ═══ МАГАЗИНИ ═══
+async stores(){const R=await loadReport(),L=R.stores||[];
+ return `<div class="grid g2"><div class="card"><h3>Найпопулярніші магазини</h3>${hbars(L,"store","opens",{max:25})}</div><div class="card"><h3>Переходи на сайт магазину</h3>${hbars([...L].sort((a,b)=>b.outs-a.outs),"store","outs",{max:25,color:"#16a34a"})}</div>
+ <div class="card" style="grid-column:1/-1"><h3>Усе по магазинах</h3>${table([{h:"Магазин",k:"store"},{h:"Відкрили магазин",k:"opens",n:1},{h:"Людей",k:"people",n:1},{h:"Відкрили товарів",k:"products",n:1},{h:"Перейшли",k:"outs",n:1},{h:"У кошик",k:"carts",n:1},{h:"Акцій відкрили",k:"promos",n:1},{h:"Конверсія",k:"cv",n:1,s:x=>x.outs/(x.products||1),f:x=>x.products?pct(x.outs,x.products)+"%":"—"}],L)}</div></div>`},
+// ═══ ТОВАРИ ═══
+async products(){const R=await loadReport(),L=R.products||[];
+ return `<div class="grid g3"><div class="card"><h3>👀 Відкривали</h3>${hbars(L,"name","opens",{max:15})}</div><div class="card"><h3>↗️ Переходили купувати</h3>${hbars([...L].sort((a,b)=>b.outs-a.outs).filter(x=>x.outs),"name","outs",{max:15,color:"#16a34a"})}</div>
+ <div class="card"><h3>🧺 Клали в кошик</h3>${hbars([...L].sort((a,b)=>b.carts-a.carts).filter(x=>x.carts),"name","carts",{max:15,color:"#f59e0b"})}</div>
+ <div class="card" style="grid-column:1/-1"><h3>Усі товари, з якими щось робили</h3>${table([{h:"Товар",k:"name"},{h:"Магазин",k:"store"},{h:"Ціна",k:"price",n:1},{h:"Знижка",k:"disc",n:1,f:x=>x.disc?`-${x.disc}%`:"—"},{h:"Відкрили",k:"opens",n:1},{h:"Перейшли",k:"outs",n:1},{h:"Кошик",k:"carts",n:1},{h:"Людей",k:"people",n:1}],L)}</div></div>`},
+// ═══ НАВІГАЦІЯ ═══
+async nav(){const R=await loadReport(),C=R.cats||[],T=R.types||[];
+ const by=t=>C.filter(x=>x.type===t);
+ return `<div class="grid g3"><div class="card"><h3>🧭 Вкладки</h3>${hbars(by("tab"),"v","n")}</div><div class="card"><h3>🗂 Категорії</h3>${hbars(by("category"),"v","n",{color:"#16a34a"})}</div>
+ <div class="card"><h3>🏷 Акції</h3>${hbars(by("promo_open"),"v","n",{color:"#E30713"})}</div>
+ <div class="card" style="grid-column:1/-1"><h3>Усі типи дій</h3>${table([{h:"Дія",k:"type",f:x=>`${evIco(x.type)} ${esc(evName(x.type))} <span class="mut sm">${esc(x.type)}</span>`},{h:"Разів",k:"n",n:1},{h:"Людей",k:"people",n:1}],T)}</div>
+ <div class="card" style="grid-column:1/-1"><h3>Інші кнопки</h3>${table([{h:"Дія",k:"type",f:x=>esc(evName(x.type))},{h:"Значення",k:"v"},{h:"Разів",k:"n",n:1},{h:"Людей",k:"people",n:1}],C.filter(x=>!["tab","category","promo_open"].includes(x.type)))}</div></div>`},
+// ═══ ВОРОНКА ═══
+async funnel(){const R=await loadReport();return `<div class="card"><h3>Шлях гостя: від заходу до переходу в магазин</h3>${funnelHtml(R.funnel||{},true)}
+ <div class="note" style="margin-top:14px">Підказка: великий провал між «зайшли» і «щось робили» — головна сторінка не чіпляє; між «відкрили товар» і «перейшли в магазин» — ціни чи товари не ті, що шукали.</div></div>`},
+// ═══ БАЗА ═══
+async db(){const D=await loadDb(),L=D.stores||[],m=(D.meta||{}).db||{};
+ const noimg=L.reduce((a,x)=>a+x.no_img,0),now=Date.now();
+ return `<div class="grid g4">${kpi("Товарів у базі",D.total)}${kpi("Магазинів",L.length)}${kpi("Без фото",noimg,null,{hint:pct(noimg,D.total)+"% бази",inv:true})}${kpi("Дублікатів назв",D.dupes,null,{hint:"однакова назва в одному магазині"})}
+  ${kpi("Знижка 50%+",L.reduce((a,x)=>a+x.big_disc,0))}${kpi("Оновлено останнім",null,null,{fmtv:()=>ago(L.reduce((a,x)=>x.newest>a?x.newest:a,""))})}</div>
+ <div class="grid g2" style="margin-top:16px">
+  <div class="card" style="grid-column:1/-1"><h3>Стан по магазинах<span class="r">червоне — давно не оновлювався або багато без фото</span></h3>${table([
+   {h:"Магазин",k:"store",f:x=>`<b>${esc(x.store)}</b>`},{h:"Товарів",k:"n",n:1},{h:"Сер. знижка",k:"avg_disc",n:1,f:x=>x.avg_disc!=null?x.avg_disc+"%":"—"},{h:"Макс.",k:"max_disc",n:1,f:x=>x.max_disc!=null?x.max_disc+"%":"—"},
+   {h:"Без фото",k:"no_img",n:1,f:x=>{const p=pct(x.no_img,x.n);return `<span class="pill ${p>20?"red":p>5?"amber":"green"}">${x.no_img} · ${p}%</span>`}},{h:"Без старої ціни",k:"no_old",n:1},{h:"Без категорії",k:"no_cat",n:1},
+   {h:"Акцій",k:"promos",n:1},{h:"Категорій",k:"cats",n:1},{h:"Ціни",k:"avg_price",n:1,f:x=>`${fmt(x.min_price)}–${fmt(x.max_price)} ₴<div class="sm mut">сер. ${fmt(x.avg_price)}</div>`},
+   {h:"Оновлено",k:"newest",f:x=>{const h=(now-new Date(x.newest))/36e5;return `<span class="pill ${h>48?"red":h>24?"amber":"green"}">${ago(x.newest)}</span>`}}],L)}</div>
+  <div class="card"><h3>Розподіл знижок</h3>${colBars((D.disc_hist||[]).map(x=>x.b+"%"),(D.disc_hist||[]).map(x=>x.n),"#E30713")}</div>
+  <div class="card"><h3>Оновлення товарів по днях</h3>${colBars((D.updated_by_day||[]).map(x=>x.d.slice(8)),(D.updated_by_day||[]).map(x=>x.n),"#16a34a")}</div>
+  <div class="card"><h3>🔥 Найбільші знижки зараз</h3>${table([{h:"Товар",k:"name",f:x=>`<a href="${esc(x.url)}" target="_blank">${esc(x.name)}</a>`},{h:"Магазин",k:"store"},{h:"Ціна",k:"new_price",n:1},{h:"Знижка",k:"discount",n:1,f:x=>`-${x.discount}%`}],D.top_disc||[])}</div>
+  <div class="card"><h3>⭐ Найпопулярніші в базі</h3>${table([{h:"Товар",k:"name"},{h:"Магазин",k:"store"},{h:"Ціна",k:"new_price",n:1},{h:"Попул.",k:"pop",n:1}],D.top_pop||[])}</div>
+  <div class="card"><h3>Частка магазинів у базі</h3>${hbars(L,"store","n",{max:30,color:"#111"})}</div>
+  <div class="card"><h3>Службове</h3><div class="kv"><div>Остання вигрузка</div><div>${dt(m.updated||m.t)}</div><div>Джерело</div><div>${esc(m.src||m.source||"—")}</div><div>Mac-воркер</div><div>${esc(JSON.stringify(((D.meta||{}).worker)||{}).slice(0,160))}</div></div></div>
+ </div>`},
+// ═══ ОНОВЛЕННЯ ═══
+async jobs(){const D=await loadDb();const J=D.jobs||[];const st=Object.fromEntries((D.job_stats||[]).map(x=>[x.status,x.n]));
+ return `<div class="grid g4">${kpi("Задач за 30 днів",Object.values(st).reduce((a,b)=>a+b,0))}${kpi("Успішних",st.done||0)}${kpi("З помилкою",(st.error||0)+(st.failed||0),null,{inv:true})}${kpi("Скасованих",st.cancelled||st.canceled||0)}</div>
+ <div class="grid g2" style="margin-top:16px"><div class="card" style="grid-column:1/-1"><h3>Останні задачі (оновлення бази, пошуки)</h3>${table([{h:"Коли",k:"updated_at",f:x=>dt(x.updated_at)},{h:"Задача",k:"title"},{h:"Стан",k:"status",f:x=>`<span class="pill ${x.status==="done"?"green":x.status==="running"?"blue":/err|fail/.test(x.status)?"red":""}">${esc(x.status)}</span>`},{h:"Де",k:"src",f:x=>esc(x.src||x.inst||"")},{h:"Помилка",k:"error",f:x=>`<span class="sm">${esc(x.error||"")}</span>`}],J)}</div>
+ <div class="card"><h3>Черга для Mac</h3>${table([{h:"Тип",k:"kind"},{h:"Стан",k:"status"},{h:"Скільки",k:"n",n:1},{h:"Остання",k:"last",f:x=>ago(x.last)}],D.queue||[],{empty:"Черга порожня"})}</div></div>`},
+// ═══ ПОМИЛКИ ═══
+async errors(){const D=await loadDb(),L=D.logs_by_day||[];
+ return `<div class="grid g2"><div class="card" style="grid-column:1/-1"><h3>Помилки й попередження по днях</h3>${lineChart(L.map(x=>x.d.slice(5).split("-").reverse().join(".")),[{n:"помилки",c:"#E30713",v:L.map(x=>x.errors)},{n:"попередження",c:"#f59e0b",v:L.map(x=>x.warns)}],180)}</div>
+ <div class="card"><h3>Найчастіші помилки (14 днів)</h3>${table([{h:"Повідомлення",k:"msg"},{h:"Разів",k:"n",n:1},{h:"Остання",k:"last",f:x=>ago(x.last)}],D.err_top||[],{empty:"Помилок немає 🎉"})}</div>
+ <div class="card"><h3>Останні</h3>${table([{h:"Коли",k:"t",f:x=>dt(x.t)},{h:"",k:"level",f:x=>x.level==="error"?"🔴":"🟠"},{h:"Де",k:"src"},{h:"Що",k:"msg",f:x=>`<span class="sm">${esc(x.msg)}</span>`}],D.errors||[])}</div></div>`},
+// ═══ ДІЇ АДМІНА ═══
+async admin(){const A=await loadAdmin(),I=A.items||[],bd=A.by_day||[];
+ const logins=A.logins||[],bad=logins.filter(x=>!x.ok).length;
+ return `<div class="grid g4">${kpi("Дій за період",I.length)}${kpi("Входів",logins.filter(x=>x.ok).length)}${kpi("Невдалих входів",bad,null,{inv:true,hint:bad?"хтось вводив неправильний пароль":"все спокійно"})}${kpi("Невдалих дій",I.filter(x=>!x.ok).length,null,{inv:true})}</div>
+ <div class="grid g2" style="margin-top:16px"><div class="card"><h3>Що робив адмін</h3>${hbars(A.by_action||[],"action","n",{max:20,color:"#7c3aed"})}</div>
+ <div class="card"><h3>По днях</h3>${colBars(bd.map(x=>x.d.slice(8)),bd.map(x=>x.n),"#7c3aed")}</div>
+ <div class="card" style="grid-column:1/-1"><h3>Журнал дій</h3>${table([{h:"Коли",k:"t",f:x=>dt(x.t)},{h:"Дія",k:"action",f:x=>`<b>${esc(x.action)}</b><div class="sm mut">${esc(x.method)} ${esc(x.path)}</div>`},{h:"Результат",k:"ok",f:x=>x.ok?'<span class="pill green">OK</span>':`<span class="pill red">${x.status}</span>`},
+  {h:"Деталі",k:"detail",f:x=>x.detail?Object.entries(x.detail).map(([k,v])=>`<span class="pill">${esc(k)}: ${esc(typeof v==="object"?JSON.stringify(v):v)}</span>`).join(""):""},{h:"Пристрій",k:"device",f:x=>`${esc(x.device||"")} <span class="sm mut">${esc(x.os||"")} · ${esc(x.browser||"")}</span>`},{h:"Місто",k:"city"}],I,{empty:"Журнал почне наповнюватись з цієї версії: кожен вхід, оновлення бази, зміни магазинів і налаштувань."})}</div>
+ <div class="card" style="grid-column:1/-1"><h3>🔐 Входи в адмінку</h3>${table([{h:"Коли",k:"t",f:x=>dt(x.t)},{h:"",k:"ok",f:x=>x.ok?"✅ успішно":"❌ невірний пароль"},{h:"Пристрій",k:"device",f:x=>`${esc(x.device||"")} · ${esc(x.os||"")} · ${esc(x.browser||"")}`},{h:"Місто",k:"city"},{h:"Мережа (хеш IP)",k:"ip_hash",f:x=>`<code>${esc(x.ip_hash||"")}</code>`}],logins)}</div></div>`},
+// ═══ ЯК ВПІЗНАЄМО ═══
+async ident(){return `<div class="grid g2"><div class="card"><h3>🪪 Як ми впізнаємо гостей</h3>
+ <ol style="padding-left:18px;margin:0;line-height:1.7">
+ <li><b>Ідентифікатор браузера</b> — випадковий id, що зберігається в браузері (localStorage) і, для надійності, ще й у cookie. Якщо людина очистить одне — id відновиться з іншого.</li>
+ <li><b>Відбиток пристрою</b> — короткий хеш із ознак браузера: модель/система, розмір і щільність екрана, мови, часовий пояс, кількість ядер, відеокарта, як браузер малює текст. Той самий телефон дає той самий відбиток, навіть якщо id новий (інший браузер на ньому — уже інший відбиток). У списку гостей це позначка «ще N id з цього пристрою».</li>
+ <li><b>Мережа</b> — хеш IP-адреси (саму адресу ми не зберігаємо). Збіг мережі + пристрою = майже напевно та сама людина; один лише збіг мережі — просто одна Wi-Fi (сімʼя, офіс).</li>
+ <li><b>Твої мітки</b> — у картці гостя можна дати імʼя («Мама», «Сусід»), нотатку й теги, а також позначити «ігнорувати». Мітку можна одним кліком поставити всім схожим id.</li>
+ <li><b>Адмін</b> — якщо в браузері виконано вхід в адмінку, усі його дії позначаються як «адмін» і не рахуються (галочка «без мене» вгорі).</li></ol>
+ <div class="note" style="margin-top:12px">Імен, телефонів і email ми не збираємо. Хочеш знати конкретних людей — у майбутньому можна додати добровільний вхід (Telegram / Google) або «Зберегти кошик на інший пристрій» за кодом — тоді гість сам привʼяже свої пристрої.</div></div>
+ <div class="card"><h3>⚙️ Налаштування</h3><div class="kv">
+  <div>Не рахувати мене</div><div><label class="chk" style="box-shadow:none;padding:0"><input type="checkbox" ${S.excl?"checked":""} onchange="$('excl').click()"> так</label></div>
+  <div>Позначити цей браузер</div><div><a class="btn sm" href="/?notrack=1" target="_blank">Відкрити сайт без запису статистики</a></div>
+ </div><div class="sm mut" style="margin-top:10px">Порада: відкрий сайт на своєму телефоні, знайди себе в «Наживо» і в картці постав «ігнорувати» — тоді й телефон не псуватиме цифри.</div></div></div>`}
+};
+
+function group(list,key){const m={};list.forEach(x=>m[x[key]||"?"]=(m[x[key]||"?"]||0)+x.n);return Object.entries(m).map(([k,n])=>({k,n})).sort((a,b)=>b.n-a.n)}
+function heatHtml(H){const m=Math.max(1,...H.map(x=>x.n)),days=["Пн","Вт","Ср","Чт","Пт","Сб","Нд"];let g='<div class="heat"><span></span>'+Array.from({length:24},(_,h)=>`<span style="text-align:center">${h%3?"":h}</span>`).join("");
+ for(let d=1;d<=7;d++){g+=`<span>${days[d-1]}</span>`;for(let h=0;h<24;h++){const v=(H.find(x=>x.dow===d&&x.h===h)||{n:0}).n;g+=`<i title="${days[d-1]} ${h}:00 — ${v}" style="background:${v?`rgba(37,99,235,${.15+.85*v/m})`:"#eef0f3"}"></i>`}}return g+"</div>"}
+function funnelHtml(F,big){const st=[["Зайшли","visit"],["Щось робили","engaged"],["Шукали","search"],["Відкрили товар","product"],["Поклали в кошик","cart"],["Перейшли в магазин","out"]];const top=F.visit||1;
+ return `<div class="funnel">${st.map(([t,k],i)=>`<div class="st"><div class="b">${t}</div><div class="bar"><i style="width:${pct(F[k]||0,top)}%"></i></div><div class="n"><b>${fmt(F[k]||0)}</b> <span class="mut sm">${pct(F[k]||0,top)}%</span></div></div>`).join("")}</div>`}
+function feed(L,full){if(!L.length)return'<div class="empty">Тиша…</div>';
+ return `<div class="feed">${L.map(e=>`<div class="it"><div class="tm">${tm(e.t)}<div class="sm">${ago(e.t)}</div></div><div>${evIco(e.type)}</div><div><b>${esc(evName(e.type))}</b> ${evText(e)}
+  <div class="sm mut"><a href="javascript:openVisitor('${e.vid}')">${e.label?esc(e.label):"гість "+esc(String(e.vid).slice(0,6))}</a> · ${esc(e.device||"")} ${esc(e.city||"")}</div></div></div>`).join("")}</div>`}
+function openSearch(q){S.sq=q;go("search")}
+
+// ── картка гостя ──
+async function openVisitor(vid){$("drawer").classList.add("show");$("pane").innerHTML='<div class="empty">Завантажую…</div>';
+ try{const d=await api("/api/admin/an/visitor?vid="+encodeURIComponent(vid));S.cur={vid,d};$("pane").innerHTML=visitorHtml(vid,d)}catch(e){$("pane").innerHTML=`<div class="err">${esc(e.message)}</div>`}}
+function closeDrawer(){$("drawer").classList.remove("show")}
+addEventListener("keydown",e=>{if(e.key==="Escape")closeDrawer()});
+function visitorHtml(vid,d){const I=d.info||{},L=d.label||{},E=d.events||[],sim=d.similar||[];
+ const ses={};E.forEach(e=>(ses[e.sid]=ses[e.sid]||[]).push(e));
+ const sl=Object.entries(ses).sort((a,b)=>new Date(b[1][0].t)-new Date(a[1][0].t));
+ const cnt=t=>E.filter(e=>e.type===t).length;
+ const searches=E.filter(e=>e.type==="search").map(e=>e.data&&e.data.q).filter(Boolean);
+ const stores={};E.filter(e=>/store_open|story_open|product_open|out_click/.test(e.type)).forEach(e=>{const s=(e.data||{}).store;if(s)stores[s]=(stores[s]||0)+1});
+ return `<div class="ph"><span class="ava" style="background:${colorOf(vid)}">${esc((L.name||"Г")[0].toUpperCase())}</span><div style="flex:1"><h2 style="margin:0">${L.name?esc(L.name):"Гість "+esc(vid.slice(0,6))}</h2>
+  <div class="mut sm">id ${esc(vid)}${I.admin?' · <span class="pill violet">адмін</span>':""}${L.ignore?' · <span class="pill">ігнорується</span>':""}</div></div><button class="btn" onclick="closeDrawer()">✕</button></div>
+ <div class="grid g4" style="grid-template-columns:repeat(auto-fill,minmax(130px,1fr))">${kpi("Сеансів",I.sessions)}${kpi("Дій",I.events)}${kpi("Пошуків",cnt("search"))}${kpi("Товарів",cnt("product_open"))}${kpi("У магазин",cnt("out_click"))}${kpi("Кошик",cnt("cart_add"))}</div>
+ <div class="card" style="margin-top:14px"><h3>✏️ Мітка</h3>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><input class="s" id="lbName" placeholder="Імʼя (напр. Мама, Сусід Андрій)" value="${esc(L.name||"")}"><input class="s" id="lbTags" placeholder="Теги через кому: друг, тестер" value="${esc((L.tags||[]).join(", "))}"></div>
+  <textarea class="s" id="lbNote" placeholder="Нотатка" style="width:100%;margin-top:8px;min-height:54px">${esc(L.note||"")}</textarea>
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px"><label class="chk" style="box-shadow:none;background:#f3f4f6"><input type="checkbox" id="lbIgn" ${L.ignore?"checked":""}> ігнорувати в статистиці</label>
+   <button class="btn dark" onclick="saveLabel(['${vid}'])">Зберегти</button>${sim.length?`<button class="btn" onclick="saveLabel(['${vid}',${sim.map(s=>`'${s.vid}'`).join(",")}])">Зберегти для всіх схожих (${sim.length+1})</button>`:""}</div></div>
+ ${sim.length?`<div class="card" style="margin-top:14px"><h3>🔗 Ймовірно та сама людина<span class="r">збіг пристрою або мережі</span></h3>${table([{h:"Гість",k:"vid",f:s=>`<a href="javascript:openVisitor('${s.vid}')">${s.name?esc(s.name):esc(s.vid)}</a>`},{h:"Збіг",k:"by_fp",f:s=>(s.by_fp?'<span class="pill amber">пристрій</span>':"")+(s.by_ip?'<span class="pill blue">мережа</span>':"")},{h:"Дій",k:"events",n:1},{h:"Останній раз",k:"last",f:s=>ago(s.last)}],sim)}</div>`:""}
+ <div class="grid g2" style="margin-top:14px"><div class="card"><h3>📋 Про пристрій</h3><div class="kv"><div>Вперше</div><div>${dt(I.first)}</div><div>Востаннє</div><div>${dt(I.last)} (${ago(I.last)})</div>
+  <div>Пристрій</div><div>${esc((E[0]||{}).device||"")} · ${esc((E[0]||{}).os||"")} · ${esc((E[0]||{}).browser||"")}</div><div>Екран</div><div>${esc((I.screens||[]).join(", "))}</div><div>Мова / пояс</div><div>${esc((I.langs||[]).join(", "))} · ${esc((I.tz||[]).join(", "))}</div>
+  <div>Місто</div><div>${esc((I.cities||[]).join(", ")||"—")}</div><div>Звідки приходив</div><div>${esc((I.srcs||[]).join(", ")||"напряму")}</div><div>Як застосунок</div><div>${I.pwa?"так":"ні"}</div>
+  <div>Відбиток</div><div><code>${esc(I.fp||"—")}</code></div><div>Браузер (UA)</div><div class="sm mut" style="word-break:break-all">${esc(I.ua||"")}</div></div></div>
+ <div class="card"><h3>🔎 Що шукав</h3>${searches.length?searches.map(q=>`<span class="pill">${esc(q)}</span>`).join(""):'<div class="mut">Нічого</div>'}<h3 style="margin-top:14px">🏪 Магазини</h3>${hbars(Object.entries(stores).map(([k,n])=>({k,n})).sort((a,b)=>b.n-a.n),"k","n",{max:10})}</div></div>
+ <div class="card" style="margin-top:14px"><h3>🕘 Усе, що робив<span class="r">${sl.length} сеансів</span></h3>${sl.map(([sid,L])=>{const t0=L[L.length-1].t,t1=L[0].t,dur=(new Date(t1)-new Date(t0))/1000;
+  return `<div class="sess"><div class="sh">${dt(t0)} · ${L.length} дій · ${secs(dur)} <span class="mut sm">${esc(L[0].device||"")} ${esc(L[0].city||"")}</span></div><div class="feed">${L.slice().reverse().map(e=>`<div class="it"><div class="tm">${tm(e.t)}</div><div>${evIco(e.type)}</div><div><b>${esc(evName(e.type))}</b> ${evText(e)}</div></div>`).join("")}</div></div>`}).join("")}</div>`}
+async function saveLabel(vids){const body={vids,name:$("lbName").value,note:$("lbNote").value,tags:$("lbTags").value.split(",").map(s=>s.trim()).filter(Boolean),ignore:$("lbIgn").checked};
+ try{const r=await fetch("/api/admin/an/label",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw new Error(j.error);toast(`Збережено (${j.n})`);S.V=null;S.R=null;openVisitor(vids[0]);if(S.sec==="visitors"||S.sec==="live")render()}catch(e){toast("⚠ "+e.message)}}
+
+render();
+</script>
+</body>
+</html>

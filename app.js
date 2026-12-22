@@ -340,7 +340,9 @@ function renderAdmin(){
      <td>${c.selectors?"🤖 селектори ШІ":"🔎 автоаналіз"}${c.js?" · браузер":""}${c.param?` · ?${esc(c.param)}=`:""}</td><td>${fmtDate(c.added)}</td>
      <td><button class="gray sm" onclick="delCustom('${esc(c.key)}','${esc(c.name)}')">🗑</button></td></tr>`).join("")}</tbody></table>`:'<div class="info">Ще немає. Додаються на сайті кнопкою «＋ Додати» в кінці рядка магазинів.</div>'}
   </div>
-  <div class="apanel"><h3>📊 Відвідувачі сайту</h3>
+  <div class="apanel"><h3>📊 Аналітика</h3><div class="srow"><a class="btn" href="/admin/analytics" target="_blank" style="background:#111;color:#fff;padding:10px 16px;border-radius:12px;text-decoration:none;font-weight:700">Відкрити велику аналітику ↗</a>
+    <span class="info">гості та що вони робили, пошук, магазини, товари, база даних, оновлення, помилки, дії адміна</span></div></div>
+  <div class="apanel"><h3>📊 Відвідувачі сайту (коротко)</h3>
    <div class="srow"><span class="seg" id="anSeg">${[[1,"Сьогодні"],[7,"7 днів"],[30,"30 днів"],[365,"Рік"]].map(([d,t])=>`<button class="${d===7?"on":""}" onclick="loadAnalytics(${d},this)">${t}</button>`).join("")}</span>
     <button class="gray" onclick="loadAnalytics()">⟳</button><span class="info" id="anInfo"></span></div>
    <div id="anBox"><div class="info">Завантажую…</div></div></div>

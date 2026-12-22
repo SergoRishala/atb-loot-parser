@@ -23,7 +23,7 @@ import threading
 import time
 import uuid
 import webbrowser
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from urllib.parse import urljoin, urlparse, urlunparse, parse_qsl, urlencode, quote, quote_plus
@@ -4575,7 +4575,8 @@ def api_track():
             "lang": str(meta.get("lang") or "")[:20], "screen": str(meta.get("screen") or "")[:20], "tz": str(meta.get("tz") or "")[:40],
             "utm": meta.get("utm") if isinstance(meta.get("utm"), dict) and meta.get("utm") else None,
             "ip_hash": hashlib.sha256((_TRK_SALT + ip).encode()).hexdigest()[:16] if ip else None,
-            "visits": int(d.get("visits") or 0) or None, "standalone": bool(meta.get("standalone"))}
+            "visits": int(d.get("visits") or 0) or None, "standalone": bool(meta.get("standalone")),
+            "fp": re.sub(r"[^a-z0-9]", "", str(meta.get("fp") or ""))[:24] or None, "is_admin": is_admin()}
     rows = []
     for ev in (d.get("events") or [])[:50]:
         if not isinstance(ev, dict) or ev.get("type") not in TRK_TYPES:
@@ -4607,6 +4608,124 @@ def api_admin_analytics():
         return jsonify(r or {})
     except Exception as e:
         return jsonify({"error": str(e)[:300]}), 502
+
+
+def _rpc(fn, **args):
+    return supa_req("POST", "rpc/" + fn, data=json.dumps(args, ensure_ascii=False).encode()).json()
+
+
+@app.route("/api/admin/an/report")
+def api_an_report():
+    days = max(1, min(3650, int(request.args.get("days", 7) or 7)))
+    try:
+        return jsonify(_rpc("an_report", p_days=days, p_excl=request.args.get("excl", "1") != "0") or {})
+    except Exception as e:
+        return jsonify({"error": str(e)[:300]}), 502
+
+
+@app.route("/api/admin/an/visitors")
+def api_an_visitors():
+    days = max(1, min(3650, int(request.args.get("days", 30) or 30)))
+    try:
+        return jsonify({"items": _rpc("an_visitors", p_days=days, p_q=(request.args.get("q") or "").strip()[:80], p_lim=500) or []})
+    except Exception as e:
+        return jsonify({"error": str(e)[:300]}), 502
+
+
+@app.route("/api/admin/an/visitor")
+def api_an_visitor():
+    vid = re.sub(r"[^a-z0-9]", "", request.args.get("vid", ""))[:24]
+    try:
+        return jsonify(_rpc("an_visitor", p_vid=vid) or {})
+    except Exception as e:
+        return jsonify({"error": str(e)[:300]}), 502
+
+
+@app.route("/api/admin/an/label", methods=["POST"])
+def api_an_label():
+    """Ім'я / нотатка / мітки для відвідувача, «ігнорувати» (напр. це я або тестер) — не рахується в статистиці."""
+    d = request.get_json(silent=True) or {}
+    vids = [re.sub(r"[^a-z0-9]", "", str(v))[:24] for v in (d.get("vids") or [d.get("vid")]) if v]
+    if not vids:
+        return jsonify({"error": "Немає відвідувача"}), 400
+    tags = [str(t).strip()[:30] for t in (d.get("tags") or []) if str(t).strip()][:10]
+    rows = [{"vid": v, "name": str(d.get("name") or "").strip()[:60] or None, "note": str(d.get("note") or "").strip()[:500] or None,
+             "tags": tags or None, "ignore": bool(d.get("ignore")), "updated_at": datetime.now(timezone.utc).isoformat()} for v in vids if v]
+    try:
+        supa_req("POST", "visitor_labels?on_conflict=vid", data=json.dumps(rows, ensure_ascii=False).encode(),
+                 headers={"Prefer": "resolution=merge-duplicates,return=minimal"})
+        return jsonify({"ok": True, "n": len(rows)})
+    except Exception as e:
+        return jsonify({"error": str(e)[:300]}), 502
+
+
+@app.route("/api/admin/an/db")
+def api_an_db():
+    try:
+        return jsonify(_rpc("an_db") or {})
+    except Exception as e:
+        return jsonify({"error": str(e)[:300]}), 502
+
+
+@app.route("/api/admin/an/admin")
+def api_an_admin():
+    days = max(1, min(3650, int(request.args.get("days", 30) or 30)))
+    try:
+        return jsonify(_rpc("an_admin", p_days=days) or {})
+    except Exception as e:
+        return jsonify({"error": str(e)[:300]}), 502
+
+
+# ─────────── журнал дій адміністратора ───────────
+_ADMIN_ACTIONS = [("/api/admin/login", "Вхід в адмінку"), ("/admin/logout", "Вихід з адмінки"), ("/api/admin/db/clear", "Очищення бази"),
+                  ("/api/admin/shops", "Зміна магазинів і категорій"), ("/api/admin/supabase/push", "Вивантаження бази в Supabase"),
+                  ("/api/admin/supabase/test", "Перевірка звʼязку з Supabase"), ("/api/admin/supabase", "Ключі Supabase"),
+                  ("/api/admin/intro", "Налаштування заставки"), ("/api/admin/an/label", "Мітка відвідувача"), ("/api/admin/logs", "Журнал"),
+                  ("/api/admin", "Дія в адмінці"), ("/api/job", "Запуск задачі"), ("/api/update", "Оновлення бази"),
+                  ("/api/custom", "Магазин користувача"), ("/api/site", "Налаштування сайту"), ("/api/github", "Публікація на GitHub")]
+_SECRET_KEYS = re.compile(r"pass|key|token|secret|pw", re.I)
+
+
+def _admin_action(path):
+    for pre, name in _ADMIN_ACTIONS:
+        if path.startswith(pre):
+            return name
+    return path
+
+
+@app.after_request
+def _log_admin(resp):
+    try:
+        p, m = request.path, request.method
+        if not ((m in ("POST", "PUT", "DELETE", "PATCH") and p.startswith("/api/") and p not in ("/api/track", "/api/suggest"))
+                or p == "/admin/logout"):
+            return resp
+        if p != "/api/admin/login" and not is_admin():
+            return resp
+        if not supa_on():
+            return resp
+        body = request.get_json(silent=True) if request.is_json else None
+        detail = {}
+        if isinstance(body, dict):
+            for k, v in list(body.items())[:15]:
+                if _SECRET_KEYS.search(str(k)):
+                    v = "•••"
+                elif isinstance(v, (dict, list)):
+                    v = json.dumps(v, ensure_ascii=False)[:200]
+                detail[str(k)[:40]] = v if isinstance(v, (int, float, bool)) or v is None else str(v)[:200]
+        if p == "/api/job" and resp.is_json:
+            j = resp.get_json(silent=True) or {}
+            detail["job"] = j.get("id")
+        ip = (request.headers.get("X-Forwarded-For") or request.remote_addr or "").split(",")[0].strip()
+        dev, os_, br = ua_info(request.headers.get("User-Agent", ""))
+        from urllib.parse import unquote
+        row = {"action": _admin_action(p), "method": m, "path": p[:200], "status": resp.status_code, "ok": resp.status_code < 400,
+               "detail": detail or None, "ip_hash": hashlib.sha256((_TRK_SALT + ip).encode()).hexdigest()[:16] if ip else None,
+               "device": dev, "os": os_, "browser": br, "city": unquote(request.headers.get("X-Vercel-IP-City", "")) or None}
+        supa_req("POST", "admin_log", data=json.dumps([row], ensure_ascii=False, default=str).encode(), headers={"Prefer": "return=minimal"})
+    except Exception:
+        pass
+    return resp
 
 
 @app.route("/api/admin/analytics/visitor")
@@ -4877,7 +4996,8 @@ def api_refresh():
 
 
 HERE = Path(__file__).resolve().parent
-STATIC = {"index.html": "text/html", "style.css": "text/css", "app.js": "application/javascript", "mobile.html": "text/html"}
+STATIC = {"index.html": "text/html", "style.css": "text/css", "app.js": "application/javascript", "mobile.html": "text/html",
+          "analytics.html": "text/html"}
 
 
 def _static(name):
@@ -4902,6 +5022,12 @@ def index():
 def parser_page():
     """Парсер: пошуки, оновлення бази, адмін-панель."""
     return _static("index.html")
+
+
+@app.route("/admin/analytics")
+def analytics_page():
+    """Велика сторінка аналітики (відвідувачі, пошук, магазини, база, дії адміна) — лише для адміна."""
+    return _static("analytics.html")
 
 
 @app.route("/style.css")
@@ -5005,7 +5131,7 @@ def _guard():
     p = request.path
     if p in ("/api/admin/login", "/admin/logout") or is_admin():
         return None
-    if p in ("/parser", "/admin"):                    # парсер і адмінка — лише після пароля
+    if p in ("/parser", "/admin", "/admin/analytics"):  # парсер, адмінка й аналітика — лише після пароля
         return Response(_LOGIN_HTML, mimetype="text/html; charset=utf-8")
     if p.startswith("/api/admin"):
         return jsonify({"error": "Потрібен пароль адміністратора"}), 401
