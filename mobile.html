@@ -501,6 +501,26 @@ svg.fxbg path{fill:var(--bc)}
 .sver{display:none}
 .search .sgo{flex:0 0 auto!important;width:auto!important;min-width:0!important;border:0;background:#111;color:#fff;font:600 14px/1 Inter,sans-serif;height:76%;max-height:38px;padding:0 14px!important;border-radius:999px;margin:0 -6px 0 0!important;cursor:pointer;display:flex;align-items:center}
 .search .sgo:active{transform:scale(.96)}
+.search .sgo.hidden{display:none!important}
+.search .sgo.ex{background:#E30713;margin-right:10px!important;padding:0 12px!important}
+.search .sgo.ex.on{background:#fff;color:#E30713;box-shadow:inset 0 0 0 2px #E30713}
+#homeTop.srch #bands,#homeTop.srch #groups,#homeTop.srch .addst{display:none}
+#homeTop.srch .st[data-off]{opacity:1!important;cursor:pointer!important}
+.st{position:relative}
+.st .scnt{position:absolute;top:0;right:6%;z-index:3;min-width:24px;height:24px;padding:0 7px;border-radius:12px;background:#E30713;color:#fff;font:800 12px/24px Inter,sans-serif;font-style:normal;text-align:center;box-shadow:0 0 0 2.5px #fff;pointer-events:none;animation:sppop .3s}
+.st.s0 .scnt{background:#b4b6bb}
+.st.sx{opacity:.38!important;filter:grayscale(1)}
+.st.sx .scnt{background:#555}
+.sxhint{display:none;text-align:center;font-size:12.5px;color:#8a8d93;padding:2px 16px 8px}
+#homeTop.srch .sxhint{display:block}
+.sxhint button{border:0;background:#f0f1f3;border-radius:99px;padding:3px 10px;font:600 12px Inter,sans-serif;margin-left:4px;cursor:pointer}
+.pp-em{position:absolute;right:10px;bottom:6px;font-size:44px;line-height:1;opacity:.9;filter:drop-shadow(0 2px 6px rgba(0,0,0,.2))}
+.pp-im:not(.noimg) .pp-em,.pp-im:not(.noimg) .pp-ph{display:none}
+.pp-im img{z-index:1}
+.sp-hexr{display:flex;align-items:center;gap:8px;width:100%;margin-top:10px}
+.sp-hexr span{font-size:13px;color:#777;min-width:96px}
+.sp-hex{width:110px;height:38px;border-radius:10px;border:1.5px solid #e4e5e8;padding:0 10px;font:600 15px ui-monospace,monospace;text-transform:uppercase;background:#fafafa}
+.sp-hex.bad{border-color:#E30713}
 .smenu{position:fixed;inset:0;z-index:9000}
 .smenu .sm-bg{position:absolute;inset:0;background:rgba(20,20,24,.32);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);opacity:0;transition:opacity .25s}
 .smenu.on .sm-bg{opacity:1}.smenu.off .sm-bg{opacity:0}
@@ -964,9 +984,9 @@ svg.fxbg path{fill:var(--bc)}
 <div class="app" id="app">
  <div class="top">
   <form class="sform" id="sform" action="javascript:void 0" onsubmit="event.preventDefault();doSearch();return false"><label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-   <input id="q" placeholder="Пошук товарів або брендів" autocomplete="off" enterkeyhint="search"><button type="button" class="clr hidden" id="qx" aria-label="Очистити">✕</button><button type="submit" class="sgo" id="qgo">Пошук</button></label></form>
+   <input id="q" placeholder="Пошук товарів або брендів" autocomplete="off" enterkeyhint="search"><button type="button" class="clr hidden" id="qx" aria-label="Очистити">✕</button><button type="button" class="sgo ex hidden" id="qex">Точний</button><button type="submit" class="sgo" id="qgo">Пошук</button></label></form>
   <button class="round" onclick="openSort()" aria-label="Сортувати"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#222" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/></svg><span class="dot hidden" id="sortDot"></span></button>
-  <span class="sver" id="sver" title="Версія сайту">v 22.7</span>
+  <span class="sver" id="sver" title="Версія сайту">v 22.9</span>
  </div>
  <div id="dbView" class="dbv hidden"><div class="dbv-h"><b>🗄 База товарів</b><input id="dbq" placeholder="Пошук у базі: назва, магазин, акція…" oninput="dbRender(0)" autocomplete="off">
   <select id="dbs" onchange="dbRender(0)"></select><span id="dbn" class="dbn"></span><button class="xbtn" onclick="closeDbView()">✕</button></div>
@@ -976,6 +996,7 @@ svg.fxbg path{fill:var(--bc)}
  <div class="hero" id="hero"></div>
  <div id="homeTop">
   <div class="stories" id="stories"></div>
+  <div class="sxhint" id="sxhint"></div>
   <div class="chips" id="groups"></div>
   
   <div id="bands"></div>
@@ -1021,9 +1042,11 @@ const STORES=[
  {k:"makeup",n:"Мейкап",l:"Мейкап",c:"#111111",rc:"#000000",bc:"#111111",t:"Mackup",g2:["#ff7eb6","#c2185b","#3a3a3a","#000"],g:"beauty",svg:MK},
  {k:"jysk",n:"JYSK",l:"JYSK",c:"#143c8a",rc:"#143c8a",bc:"#143c8a",t:"JYSK",g2:["#5b8ad6","#2a5bb0","#143c8a","#0b2457"],g:"furniture",svg:JY},
  {k:"sinsay",n:"Sinsay",l:"Sinsay",c:"#111111",rc:"#111111",bc:"#111111",t:"Sinsay",g2:["#6b6b6b","#3a3a3a","#1c1c1c","#000000"],g:"clothes",logo:A.logos.sinsay},
- {k:"auchan",n:"Ашан",l:"Ашан",c:"#E2001A",rc:"#E2001A",bc:"#E2001A",t:"Ашан",g2:["#7fd16b","#2fa24a","#e2001a","#9c0012"],g:"food",logo:A.logos.auchan}];
+ {k:"auchan",n:"Ашан",l:"Ашан",c:"#E2001A",rc:"#E2001A",bc:"#E2001A",t:"Ашан",g2:["#7fd16b","#2fa24a","#e2001a","#9c0012"],g:"food",logo:A.logos.auchan},
+ {k:"rukavychka",n:"Рукавичка",l:"Рукавичка",c:"#ffffff",rc:"#F37021",bc:"#F37021",t:"Рукавичка",g2:["#ffd9bf","#ff9a55","#f37021","#b84a0c"],g:"food",logo:"https://market.rukavychka.ua/image/catalog/logo/favicon.png"},
+ {k:"podorozhnyk",n:"Подорожник",l:"Подорожник",c:"#ffffff",rc:"#009F76",bc:"#009F76",t:"Подорожник",g2:["#bfe0d6","#4cc39f","#009f76","#006b50"],g:"pharma",logo:"data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%22-6%20-6%2028%2028%22%3E%3Crect%20x%3D%22-6%22%20y%3D%22-6%22%20width%3D%2228%22%20height%3D%2228%22%20fill%3D%22%23fff%22/%3E%3Cpath%20d%3D%22M5.5514%200.65625V3.11424V5.57326H3.10383H0.65625V8.03125H3.10383H5.5514H8V5.57326V3.11424V0.65625H5.5514Z%22%20fill%3D%22%23009F76%22/%3E%3Cpath%20d%3D%22M8%2015.375V12.9223C9.30221%2012.9207%2010.5506%2012.4049%2011.4714%2011.488C12.3922%2010.5711%2012.9102%209.32794%2012.9119%208.03125H15.375C15.375%209.97812%2014.5983%2011.8453%2013.2158%2013.2219C11.8333%2014.5985%209.95823%2015.3719%208.00308%2015.3719%22%20fill%3D%22%23BFE0D6%22/%3E%3Cpath%20d%3D%22M12.9178%205.56966C11.9519%205.56953%2010.9955%205.75953%2010.1031%206.12883C9.21074%206.49812%208.39989%207.03947%207.71687%207.72196C7.03386%208.40446%206.49206%209.21472%206.12241%2010.1065C5.75276%2010.9983%205.5625%2011.9541%205.5625%2012.9193V15.375H8.01972V12.9193C8.02026%2011.6207%208.53628%2010.3753%209.45455%209.45646C10.3728%208.53761%2011.6183%208.02035%2012.9178%208.01818H15.375V5.5625L12.9178%205.56966Z%22%20fill%3D%22%23009F76%22/%3E%3C/svg%3E"}];
 const grad=(s,deg=45)=>s.g2?`linear-gradient(${deg}deg,${s.g2.join(",")})`:s.c;
-const GROUPS=[{k:"",n:"Усе"},{k:"food",n:"🥦 Продукти"},{k:"home",n:"🧽 Побут"},{k:"beauty",n:"💄 Бюті"},{k:"furniture",n:"🛋 Меблі"},{k:"clothes",n:"👕 Одяг"}];
+const GROUPS=[{k:"",n:"Усе"},{k:"food",n:"🥦 Продукти"},{k:"home",n:"🧽 Побут"},{k:"beauty",n:"💄 Бюті"},{k:"furniture",n:"🛋 Меблі"},{k:"clothes",n:"👕 Одяг"},{k:"pharma",n:"💊 Аптеки"}];
 const SBY={};STORES.forEach(s=>{SBY[s.n]=s;SBY[s.k]=s});SBY["Сім 23"]=SBY.simi;
 const $=id=>document.getElementById(id);
 // ── статистика відвідувачів: анонімний id у браузері, події пачками на /api/track ──
@@ -1117,20 +1140,21 @@ function renderStories(){
   return `<button class="st${STORE===s.k?" on":""}" data-st="${s.k}" ${has?"":'data-off="1" aria-disabled="true" title="Поки немає акцій"'} style="--c:${s.c};--rc:${s.rc||s.c};--g:${grad(s)};${has?"":"opacity:.45;cursor:default"}">
    <div class="ring"><div><div class="lg lg-${s.k}${s.custom?(/^\/logos\//.test(s.logo||"")?" lg-own":" lg-custom"):""}">${logoHtml(s)}</div></div></div><b>${SPREF.pin.includes(s.k)?"📌 ":""}${esc(s.t||s.l)}</b></button>`}).join("")+
   `<button class="st addst" data-add="1" style="--rc:#d9d9db"><div class="ring"><div><div class="lg"><svg viewBox="0 0 24 24" width="44%" height="44%"><path d="M12 4v16M4 12h16" stroke="#c9c9cb" stroke-width="2.6"/></svg></div></div></div><b>Додати</b></button>`;
+ storyBadges();
 }
 // тап — сторінка магазину (з віброоткликом); затиснути — меню магазину
 (()=>{let t=0,lp=false,x0=0,y0=0,el=null;
  const box=$("stories");
- box.addEventListener("pointerdown",e=>{el=e.target.closest(".st");if(!el||el.dataset.off){el=null;return}lp=false;x0=e.clientX;y0=e.clientY;el.classList.add("press");
+ box.addEventListener("pointerdown",e=>{el=e.target.closest(".st");if(!el||(el.dataset.off&&!$("homeTop").classList.contains("srch"))){el=null;return}lp=false;x0=e.clientX;y0=e.clientY;el.classList.add("press");
   clearTimeout(t);const me=el;t=setTimeout(()=>{if(el!==me)return;lp=true;me.classList.remove("press");haptic(true);openStoreMenu(me)},480)});
  box.addEventListener("pointermove",e=>{if(el&&Math.hypot(e.clientX-x0,e.clientY-y0)>10){clearTimeout(t);el.classList.remove("press");el=null}});
  const up=()=>{clearTimeout(t);if(el&&lp&&!navigator.vibrate)haptic();       // iPhone: відгук на відпускання після довгого натиску
-  if(el&&!lp){el.classList.remove("press");haptic();if(el.dataset.add)openAddStore();else enterStore(el.dataset.st,el.querySelector(".ring"))}el=null;lp=false};
+  if(el&&!lp){el.classList.remove("press");haptic();if(el.dataset.add)openAddStore();else if($("homeTop").classList.contains("srch"))toggleSX(el.dataset.st);else enterStore(el.dataset.st,el.querySelector(".ring"))}el=null;lp=false};
  box.addEventListener("pointerup",up);box.addEventListener("pointercancel",()=>{clearTimeout(t);el&&el.classList.remove("press");el=null});
  box.addEventListener("contextmenu",e=>e.preventDefault());})();
 // ── меню магазину (довгий натиск на аватарку) ──
 const SITE_URL={atb:"https://www.atbmarket.com/",silpo:"https://silpo.ua/",simi:"https://sim23.ua/",avrora:"https://avrora.ua/",kopiyochka:"https://kopiyochka.ua/",
- eva:"https://eva.ua/",brocard:"https://www.brocard.ua/",makeup:"https://makeup.com.ua/",jysk:"https://jysk.ua/",sinsay:"https://www.sinsay.com/ua/uk/",auchan:"https://auchan.ua/"};
+ eva:"https://eva.ua/",brocard:"https://www.brocard.ua/",makeup:"https://makeup.com.ua/",jysk:"https://jysk.ua/",sinsay:"https://www.sinsay.com/ua/uk/",auchan:"https://auchan.ua/",podorozhnyk:"https://podorozhnyk.ua/promo/",rukavychka:"https://market.rukavychka.ua/specials/"};
 function openStoreMenu(btn){
  closeStoreMenu();
  const add=!!btn.dataset.add,k=btn.dataset.st,s=add?null:SBY[k];
@@ -1422,19 +1446,22 @@ function openPromos(){
   fetch("/api/promos?store="+encodeURIComponent(x.k)).then(r=>r.ok?r.json():[]).then(d=>{PROMOS[x.k]=Array.isArray(d)?d:[]}).catch(()=>{PROMOS[x.k]=[]})
    .finally(()=>{if(TAB==="promo")renderPromos()})});
 }
+const PEMO=[[/кешбек|cashback/i,"💸"],[/1\s*\+\s*1|2\s*\+\s*1|подар/i,"🎁"],[/кав|чай/i,"☕"],[/дит|мам|малюк|baby/i,"🧸"],[/вітамін|імун|аптеч|лік/i,"💊"],[/космет|красу|бʼюті|б'юті|beauty|догляд/i,"💄"],[/зуб|рот/i,"🦷"],[/нов\w* рік|новоріч|свят|різдв|xmas/i,"🎄"],[/зим|холод|грип/i,"❄️"],[/літ|сонц|spf/i,"☀️"],[/тварин|кіт|пес|зоо/i,"🐾"],[/дім|побут|приб|чист/i,"🧽"],[/овоч|фрукт/i,"🥦"],[/м'яс|мяс|ковбас/i,"🥩"],[/сир|молок/i,"🧀"],[/пиво|вин|алко/i,"🍷"],[/солод|шокол|цукер/i,"🍫"],[/ціна|знижк|%|розпрод|sale/i,"🏷"]];
+const promoEmoji=(t,x)=>{for(const [re,e] of PEMO)if(re.test(t||""))return e;return x.emoji||"🏷"};
+function promoList(x){const L=PROMOS[x.k];if(!Array.isArray(L))return null;const seen=new Set();
+ const out=L.concat(dbPromos(x)).filter(p=>p&&p.title&&!seen.has(p.title)&&seen.add(p.title)).map(p=>({...p,n:promoCount(x.n,p.title)})).filter(p=>p.image||p.n||p.page);
+ return out.map((p,i)=>[p,i]).sort((a,b)=>(!!b[0].image-!!a[0].image)||a[1]-b[1]).map(a=>a[0])}      // спершу банери з фото
 function renderPromos(){
- $("ppList").innerHTML=STORES.map(x=>{
-  let L=PROMOS[x.k];const loading=L==="loading"||L==null;
-  if(!loading){const seen=new Set();L=L.concat(dbPromos(x)).filter(p=>p&&p.title&&!seen.has(p.title)&&seen.add(p.title))
-   .map(p=>({...p,n:promoCount(x.n,p.title)})).filter(p=>p.image||p.n||p.page)}
+ window._PL={};STORES.forEach(x=>{const L=promoList(x);if(L)_PL[x.k]=L});
+ const ord=STORES.map((x,i)=>[x,i]).sort((a,b)=>{const f=x=>{const L=_PL[x.k];return L?(L.some(p=>p.image)?0:L.length?1:3):2};return f(a[0])-f(b[0])||a[1]-b[1]}).map(a=>a[0]);
+ $("ppList").innerHTML=ord.map(x=>{
+  const loading=!_PL[x.k];const L=_PL[x.k]||[];
   if(!loading&&!L.length)return "";
   return `<div class="pp-st"><div class="pp-sh"><span class="pp-lg${x.custom?" lg-custom":""}" style="--c:${x.c}">${logoHtml(x)}</span><b>${esc(x.l)}</b>${loading?"":`<small>${L.length} акц.</small>`}</div>
    <div class="pp-rail">${loading?'<div class="pp-c sk"></div><div class="pp-c sk"></div>':L.map((p,i)=>`<button class="pp-c" onclick="pickPromo('${x.k}',${i})" style="--c:${x.c}">
-    <div class="pp-im">${p.image?`<img src="${esc(p.image)}" alt="" loading="lazy" onerror="this.remove()">`:""}<span class="pp-ph">${esc(p.title)}</span></div>
+    <div class="pp-im${p.image?"":" noimg"}">${p.image?`<img src="${esc(p.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.classList.add('noimg');this.remove()">`:""}<span class="pp-em">${promoEmoji(p.title,x)}</span><span class="pp-ph">${esc(p.title)}</span></div>
     <div class="pp-t">${esc(p.title)}</div><div class="pp-n">${p.n?`${p.n} товар${p.n%10===1&&p.n%100!==11?"":(p.n%10>=2&&p.n%10<=4&&(p.n%100<10||p.n%100>=20)?"и":"ів")}`:"на сайті магазину ↗"}</div></button>`).join("")}</div></div>`}).join("")
   ||'<div class="empty"><div>🏷</div>Акцій поки немає</div>';
- window._PL={};STORES.forEach(x=>{const L=PROMOS[x.k];if(Array.isArray(L)){const seen=new Set();
-  _PL[x.k]=L.concat(dbPromos(x)).filter(p=>p&&p.title&&!seen.has(p.title)&&seen.add(p.title)).map(p=>({...p,n:promoCount(x.n,p.title)})).filter(p=>p.image||p.n||p.page)}});
 }
 function pickPromo(k,i){
  const p=(_PL[k]||[])[i];if(!p)return;
@@ -1618,34 +1645,43 @@ const BYK=new Map();const findRow=k=>BYK.get(k);
 function indexRows(list){list.forEach(r=>BYK.set(r.key,r))}
 // ── пошук на сайтах магазинів (як «Пошук 2» у парсері): товари приходять потоком і зберігаються в базу ──
 let SEARCH=null;
-const SEARCH_KEYS=["atb","silpo","auchan","avrora","kopiyochka","jysk","eva","brocard","makeup","sinsay"];
+const SEARCH_KEYS=["atb","silpo","auchan","avrora","kopiyochka","jysk","eva","brocard","makeup","sinsay","podorozhnyk","rukavychka"];
+// магазини, в яких НЕ шукати (вимикаються тапом по аватарці під час пошуку)
+var SX=null,SCNT={};const sxL=()=>SX||(SX=(()=>{try{return JSON.parse(localStorage.getItem("sx")||"[]")}catch(e){return []}})());
+function saveSX(){try{localStorage.setItem("sx",JSON.stringify(sxL()))}catch(e){}}
+const searchKeys=()=>SEARCH_KEYS.concat(STORES.filter(x=>x.custom&&x.search).map(x=>x.k)).filter(k=>SBY[k]&&!sxL().includes(k)&&(THEME?k===THEME:!GROUP||SBY[k].g===GROUP));
+// результати пошуку приходять потоком — перемальовуємо не частіше ніж раз на 0.9 с і без перезбирання карток
+function liveRender(S){if(SEARCH!==S)return;clearTimeout(S.rt);const now=Date.now(),w=900-(now-(S.lr||0));
+ if(w<=0){S.lr=now;renderList(true)}else S.rt=setTimeout(()=>{if(SEARCH===S){S.lr=Date.now();renderList(true)}},w)}
+async function searchOne(S,k){let p=S.per.find(x=>x.k===k);if(!p){p={k,name:SBY[k].n,products:0,status:"run"};S.per.push(p)}else p.status="run";
+ try{const d=await (await fetch(`/api/search1?store=${encodeURIComponent(k)}&q=${encodeURIComponent(S.raw)}`,{signal:S.ac.signal})).json();
+  if(SEARCH!==S)return;
+  for(const ev of d.rows||[]){if(S.seen.has(ev.key))continue;S.seen.add(ev.key);const x={...ev,pop:S.rows.length};S.rows.push(x);BYK.set(x.key,x)}
+  p.products=(d.rows||[]).length;p.status=d.error&&!(d.rows||[]).length?"err":"done";
+ }catch(e){if(SEARCH!==S)return;p.status="err"}
+ liveRender(S)}
+function toggleSX(k){const L=sxL(),i=L.indexOf(k);if(i>=0)L.splice(i,1);else L.push(k);saveSX();haptic&&haptic();
+ const S=SEARCH;if(i>=0&&S&&S.ac&&SEARCH_KEYS.includes(k)&&!S.per.some(p=>p.k===k))searchOne(S,k);
+ renderList(true)}
 let PUBLIC=false;
 async function siteSearch(){
- const raw=QV;if(!raw)return;
+ const raw=parseQ(QV).q;if(!raw)return;
  if(SRC!=="db"){toast("Пошук на сайтах працює, коли сайт відкрито з сервера парсера");return}
  if(SEARCH&&SEARCH.raw===raw&&SEARCH.status!=="error")return;          // цей самий запит уже шукаємо / знайшли
  stopSearch();
- const keys=SEARCH_KEYS.concat(STORES.filter(x=>x.custom&&x.search).map(x=>x.k)).filter(k=>SBY[k]&&(THEME?k===THEME:!GROUP||SBY[k].g===GROUP));
+ const keys=searchKeys();
  if(PUBLIC){                                   // публічний сайт: окремий запит у кожен магазин, паралельно
   const S=SEARCH={raw,q:parseQ(raw),rows:[],seen:new Set(),status:"running",t0:Date.now(),id:null,ac:new AbortController(),
-   per:keys.map(k=>({name:SBY[k].n,products:0,status:"run"}))};
-  renderList();
-  let last=0;
-  await Promise.all(keys.map(async(k,i)=>{
-   try{const d=await (await fetch(`/api/search1?store=${encodeURIComponent(k)}&q=${encodeURIComponent(raw)}`,{signal:S.ac.signal})).json();
-    if(SEARCH!==S)return;
-    for(const ev of d.rows||[]){if(S.seen.has(ev.key))continue;S.seen.add(ev.key);const x={...ev,pop:S.rows.length};S.rows.push(x);BYK.set(x.key,x)}
-    S.per[i].products=(d.rows||[]).length;S.per[i].status=d.error&&!(d.rows||[]).length?"err":"done";
-   }catch(e){if(SEARCH!==S)return;S.per[i].status="err"}
-   if(Date.now()-last>500){last=Date.now();renderList(true)}
-  }));
-  if(SEARCH===S){S.status="done";renderList(true)}
+   per:keys.map(k=>({k,name:SBY[k].n,products:0,status:"run"}))};
+  renderList(true);
+  await Promise.all(keys.map(k=>searchOne(S,k)));
+  if(SEARCH===S){S.status="done";clearTimeout(S.rt);renderList(true)}
   track("search_done",{q:raw,live:S.rows.length,shown:VIEW.length,secs:Math.round((Date.now()-S.t0)/100)/10,
    per:Object.fromEntries(S.per.map(p=>[p.name,p.status==="err"?"err":p.products]))});
   return;
  }
  const S=SEARCH={raw,q:parseQ(raw),rows:[],seen:new Set(),status:"running",per:[],t0:Date.now(),id:null};
- renderList();
+ renderList(true);
  try{
   const r=await fetch("/api/job",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type:"search",query:raw,stores:keys})});
   const j=await r.json();if(!r.ok||!j.id)throw new Error(j.error||"Помилка");S.id=j.id;
@@ -1657,7 +1693,7 @@ async function siteSearch(){
    for(const ev of d.events){if(ev.add_promo||S.seen.has(ev.key))continue;S.seen.add(ev.key);const x={...ev,pop:S.rows.length};S.rows.push(x);BYK.set(x.key,x)}
    S.per=d.per||[];S.status=d.status;
    const fin=d.status!=="running";
-   if(fin||Date.now()-last>1400){last=Date.now();renderList(true)}
+   if(fin){clearTimeout(S.rt);renderList(true)}else liveRender(S)
    if(fin)break;
    await new Promise(r=>setTimeout(r,700));
   }
@@ -1667,16 +1703,17 @@ function stopSearch(){if(SEARCH&&SEARCH.ac)SEARCH.ac.abort();if(SEARCH&&SEARCH.i
 function searchStatus(){
  const raw=QV,el=$("sstat");
  if(!raw||TAB==="fav"){el.innerHTML="";return}
- const P=parseQ(raw),ph=P.phrase?`<span class="phr">🎯 точна фраза «${esc(P.q)}»</span>`:"";
+ const P=parseQ(raw),ph=P.phrase?`<span class="phr">🎯 точний пошук: у назві є «${esc(P.q)}»</span>`:"";
  if(!SEARCH){el.innerHTML=`<button class="sgo" onclick="siteSearch()"><span>🔎 Шукати «${esc(P.q)}» в усіх магазинах</span><small>Enter</small></button>${ph}`;return}
- const S=SEARCH,sec=Math.round((Date.now()-S.t0)/1000);
- const per=S.per.map(p=>{const x=SBY[p.name]||{};return `<span class="sp${p.status==="run"?" run":""}" style="--c:${x.bc||x.c||"#888"}">${esc(x.l||p.name)} <b>${p.products}</b>${p.status==="run"?" ⏳":p.status==="err"?" ⚠":" ✓"}</span>`}).join("");
+ const S=SEARCH;if(S.status!=="running"&&!S.t1)S.t1=Date.now();const sec=Math.round(((S.t1||Date.now())-S.t0)/1000);
+ const per=S.per.filter(p=>!sxL().includes((SBY[p.name]||{}).k)).map(p=>{const x=SBY[p.name]||{};return `<span class="sp${p.status==="run"?" run":""}" style="--c:${x.bc||x.c||"#888"}">${esc(x.l||p.name)} <b>${p.products}</b>${p.status==="run"?" ⏳":p.status==="err"?" ⚠":" ✓"}</span>`}).join("");
  el.innerHTML=`<div class="sbox"><div class="stop">${S.status==="running"?`<i class="spin"></i> Шукаю на сайтах магазинів…`:S.status==="error"?`⚠ ${esc(S.err||"Помилка пошуку")}`:`✓ Знайдено ${S.rows.length} товарів за ${sec} с${PUBLIC?" на сайтах магазинів":" · додано в базу"}`}
   ${S.status==="running"?`<button onclick="stopSearch();renderList()">Зупинити</button>`:""}</div>${ph}<div class="sper">${per}</div></div>`;
 }
 function filtered(){
  const raw=QV,P=parseQ(raw),words=P.t.split(" ").filter(Boolean);
- if(SEARCH&&SEARCH.raw!==raw)stopSearch();
+ if(SEARCH&&SEARCH.raw!==P.q)stopSearch();
+ const sx=QV&&TAB==="home"&&!THEME?sxL():[];SCNT={};
  const sk=SEARCH?SEARCH.seen:null;            // знайдене на сайтах магазинів + те, що вже є в базі
  let base=SEARCH?SEARCH.rows.concat(ROWS.filter(r=>!sk.has(r.key))):ROWS;
  const cl=CAT!=null&&!SEARCH&&CATLIVE&&CATLIVE.id===CAT+":"+SUB?CATLIVE.rows:null;
@@ -1688,8 +1725,10 @@ function filtered(){
   if(CAT!=null&&!SEARCH&&!r._live){if(SUB!=null){if(!subHit(r,CATS[CAT].subs[SUB]))return false}else if(!catHit(r,CATS[CAT]))return false}
   if(STORE&&(!s||s.k!==STORE))return false;
   if(GROUP&&!THEME&&(!s||s.g!==GROUP))return false;
-  if(words.length&&!(sk&&sk.has(r.key))){const n=(r._n||(r._n=" "+normT(r.name)+" "+normT(r.store)+" "));
+  if(words.length&&(P.phrase||!(sk&&sk.has(r.key)))){const n=P.phrase?(r._np||(r._np=" "+normT(r.name)+" ")):(r._n||(r._n=" "+normT(r.name)+" "+normT(r.store)+" "));
    if(P.phrase?!n.includes(" "+P.t):words.some(w=>!n.includes(w)))return false}
+  if(words.length)SCNT[r.store]=(SCNT[r.store]||0)+1;
+  if(sx.length&&s&&sx.includes(s.k))return false;
   return true});
  const by={cheap:[r=>r.new_price,1],exp:[r=>r.new_price,-1],disc:[r=>r.discount||0,-1],save:[r=>r.old_price?r.old_price-r.new_price:0,-1],unit:[r=>r.unit_price,1]}[SORT];
  if(by){const [f,d]=by;L.sort((a,b)=>{const x=f(a),y=f(b);if(x==null)return 1;if(y==null)return -1;return (x-y)*d})}
@@ -1741,21 +1780,33 @@ function fcard(r,lg){                    // lg — показати лого м�
   <div class="rtot"><b>${r.discount?"-"+r.discount+"%":""}</b><b>${rp(r.new_price)}</b></div></div></div>`;
 }
 function renderHot(){renderBands($("bands"),ROWS,false)}
-function renderBands(el,src,found){                     // смуги магазинів: лого зліва, кольорова панель з картками справа
- const vis=STORES.filter(x=>!GROUP||x.g===GROUP);let n=0;
- el.innerHTML=(found?`<div class="sbh2">${found==="cat"?"По магазинах":"Знайдено в магазинах"}</div>`:"")+vis.map(x=>{
-  const all=src.filter(r=>r.store===x.n);
-  const L=all.slice().sort((a,b)=>(b.discount||0)-(a.discount||0)).slice(0,50);
-  if(!L.length)return "";
-  return `<section class="sband fx v-${BANDV}${x.dark?" dk":""}${n++===0?" first":""}" data-k="${x.k}" style="--c:${x.bc||x.c};--bc:${x.bc||x.c}">
+function bandHtml(x,L,all,found){
+ return `<section class="sband fx v-${BANDV}${x.dark?" dk":""}" data-k="${x.k}" data-v="${BANDV}|${found||""}" style="--c:${x.bc||x.c};--bc:${x.bc||x.c}">
    <svg class="fxbg"><path/></svg>
    <button class="biglogo lg-${x.k}" onclick="enterStore('${x.k}',this)" aria-label="${esc(x.l)}">${logoHtml(x)}</button>
-   <div class="srail">${L.map(r=>fcard(r)).join("")}<button class="card fc allc" onclick="enterStore('${x.k}',this)"><span class="slogo">${logoHtml(x)}</span><b>${found==="cat"?`Усі ${all.length}`:found?`Усі ${all.length} знайдені`:`Усі ${all.length} акцій`}</b><i>→</i></button></div>
-   <div class="fxfade"></div></section>`}).join("");
- el.querySelectorAll(".sband").forEach(b=>{b.querySelectorAll(".srail .card").forEach((c,i)=>c.style.setProperty("--i",Math.min(i,6)));bandIO.observe(b);
-  const rail=b.querySelector(".srail");let raf=0;rail.addEventListener("click",e=>{if(e.target!==rail)return;const lg=b.querySelector(".biglogo"),r=lg.getBoundingClientRect();
-   if(+lg.style.opacity!==0&&e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom)enterStore(b.dataset.k,lg)});
-  rail.addEventListener("scroll",()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;bandScroll(b,rail.scrollLeft)})},{passive:true});bandScroll(b,0)});
+   <div class="srail">${L.map(r=>fcard(r)).join("")}<button class="card fc allc" onclick="enterStore('${x.k}',this)"><span class="slogo">${logoHtml(x)}</span><b>${allTxt(all,found)}</b><i>→</i></button></div>
+   <div class="fxfade"></div></section>`}
+const allTxt=(all,found)=>found==="cat"?`Усі ${all.length}`:found?`Усі ${all.length} знайдені`:`Усі ${all.length} акцій`;
+function wireBand(b){b.querySelectorAll(".srail .card").forEach((c,i)=>c.style.setProperty("--i",Math.min(i,6)));bandIO.observe(b);
+ const rail=b.querySelector(".srail");let raf=0;rail.addEventListener("click",e=>{if(e.target!==rail)return;const lg=b.querySelector(".biglogo"),r=lg.getBoundingClientRect();
+  if(+lg.style.opacity!==0&&e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom)enterStore(b.dataset.k,lg)});
+ rail.addEventListener("scroll",()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;bandScroll(b,rail.scrollLeft)})},{passive:true});bandScroll(b,0)}
+function renderBands(el,src,found){                     // смуги магазинів: лого зліва, кольорова панель з картками справа
+ const vis=STORES.filter(x=>!GROUP||x.g===GROUP),by={};for(const r of src)(by[r.store]||(by[r.store]=[])).push(r);
+ const want=[];for(const x of vis){const all=by[x.n]||[];if(all.length)want.push([x,all.slice().sort((a,b)=>(b.discount||0)-(a.discount||0)).slice(0,50),all])}
+ let h=el.querySelector(":scope>.sbh2");
+ if(found){if(!h){h=document.createElement("div");h.className="sbh2";el.prepend(h)}h.textContent=found==="cat"?"По магазинах":"Знайдено в магазинах"}else if(h){h.remove();h=null}
+ const old=new Map([...el.querySelectorAll(":scope>.sband")].map(b=>[b.dataset.k,b])),tp=document.createElement("template");
+ let prev=h;
+ want.forEach(([x,L,all],i)=>{let b=old.get(x.k),fresh=false;
+  if(b&&b.dataset.v===BANDV+"|"+(found||"")){old.delete(x.k);const rail=b.querySelector(".srail"),end=rail.querySelector(".allc");
+   patchKids(rail,L,r=>fcard(r),end);end.querySelector("b").textContent=allTxt(all,found)}
+  else{if(b){b.remove();old.delete(x.k)}tp.innerHTML=bandHtml(x,L,all,found);b=tp.content.firstElementChild;fresh=true}
+  b.classList.toggle("first",i===0);
+  const ref=prev?prev.nextElementSibling:el.firstElementChild;if(b!==ref)el.insertBefore(b,ref);
+  if(fresh)wireBand(b);prev=b});
+ old.forEach(b=>b.remove());
+ [...el.children].forEach(c=>{if(c!==h&&!c.classList.contains("sband"))c.remove()});
 }
 // гортаєш вліво — кольорова панель «наїжджає» на білу колонку, а лого відкочується вліво, як колесо
 // ── 24 варіанти переходу при гортанні вліво (перемикач під категоріями) ──
@@ -1839,8 +1890,25 @@ addEventListener("resize",()=>document.querySelectorAll(".sband.fx").forEach(b=>
 // стрічка «в'їжджає», коли з'являється на екрані
 const bandIO=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add("in");bandIO.unobserve(e.target)}}),{threshold:.2});
 const PAGE=30;
+// оновити дітей контейнера за ключами: наявні картки лишаються на місці (без перезавантаження фото й анімацій), нові вставляються
+function patchKids(box,items,html,end){
+ const have=new Map();for(const c of [...box.children])if(c.dataset&&c.dataset.k)have.set(c.dataset.k,c);
+ const keep=new Set();let cur=box.firstElementChild;const tp=document.createElement("template");
+ for(const r of items){let n=have.get(r.key);keep.add(r.key);
+  if(n){if(n===cur)cur=cur.nextElementSibling;else box.insertBefore(n,cur)}
+  else{tp.innerHTML=html(r);n=tp.content.firstElementChild;box.insertBefore(n,cur)}}
+ for(const c of [...box.children])if(c!==end&&!(c.dataset&&keep.has(c.dataset.k)))c.remove();
+ if(end&&end.parentNode===box&&box.lastElementChild!==end)box.appendChild(end)}
+function storyBadges(){
+ const on=!!QV&&TAB==="home"&&!THEME,sx=sxL();$("homeTop").classList.toggle("srch",on);
+ document.querySelectorAll("#stories .st[data-st]").forEach(b=>{const s=SBY[b.dataset.st];let i=b.querySelector(".scnt");
+  if(!on||!s){if(i)i.remove();b.classList.remove("sx","s0");return}
+  const x=sx.includes(s.k),n=SCNT[s.n]||0;if(!i){i=document.createElement("i");i.className="scnt";b.appendChild(i)}
+  i.textContent=x?"✕":n>999?Math.round(n/100)/10+"k":n;b.classList.toggle("sx",x);b.classList.toggle("s0",!x&&!n)});
+ const h=$("sxhint");if(h)h.innerHTML=on?`Торкнись магазину, щоб ${sx.length?"увімкнути або ":""}вимкнути пошук у ньому${sx.length?` · <b>вимкнено: ${sx.length}</b> <button onclick="SX=[];saveSX();renderList(true)">увімкнути всі</button>`:""}`:""}
 function renderList(keepScroll){
- VIEW=filtered();shown=0;const y=scrollY;$("grid").innerHTML="";searchStatus();
+ const live=keepScroll&&SEARCH&&TAB!=="fav"&&!!$("grid").querySelector(".card[data-k]"),pshown=shown;
+ VIEW=filtered();const y=scrollY;if(!live){shown=0;$("grid").innerHTML=""}searchStatus();storyBadges();exactBtn();
  const q=QV;
  // пошук: як на головній — стрічки магазинів, де знайшлось, а нижче всі знайдені товари
  const catMode=CAT!=null&&!q&&!THEME&&TAB==="home"&&!PROMOF;
@@ -1854,12 +1922,13 @@ function renderList(keepScroll){
  $("sortLbl").textContent=SORTS[SORT];$("sortDot").classList.toggle("hidden",SORT==="pop");
  $("activeF").innerHTML=(PROMOF?`<button class="chip on" onclick="openPromos()">← Усі акції<span class="x">✕</span></button>`:"")+(CAT!=null&&!q?`<button class="chip on" onclick="pickCat(null)">${CATS[CAT].e} ${esc(CATS[CAT].n)}<span class="x">✕</span></button>`:"")+(STORE&&!THEME?`<button class="chip on" onclick="setStore('${STORE}')"><img src="${SBY[STORE].logo||""}" alt="" ${SBY[STORE].logo?"":'style="display:none"'}>${esc(SBY[STORE].l)}<span class="x">✕</span></button>`:"");
  $("count").textContent="";$("listTitle").insertAdjacentHTML("beforeend",VIEW.length?` <small>${VIEW.length.toLocaleString("uk")}</small>`:"");
- if(!VIEW.length){$("grid").innerHTML=`<div class="empty" style="grid-column:1/-1"><div>${TAB==="fav"?"🤍":"🔍"}</div>${TAB==="fav"?"Тут з'являться товари, які ти позначиш сердечком":(SEARCH&&SEARCH.status==="running"?"Шукаю…":"Нічого не знайдено")}</div>`;return}
+ if(!VIEW.length){shown=0;$("grid").innerHTML=`<div class="empty" style="grid-column:1/-1"><div>${TAB==="fav"?"🤍":"🔍"}</div>${TAB==="fav"?"Тут з'являться товари, які ти позначиш сердечком":(SEARCH&&SEARCH.status==="running"?"Шукаю…":"Нічого не знайдено")}</div>`;return}
  if(catMode){                                // категорія: по 100 товарів на сторінку
   const pages=Math.ceil(VIEW.length/CP);if(CPAGE>=pages)CPAGE=pages-1;
   $("grid").innerHTML=VIEW.slice(CPAGE*CP,CPAGE*CP+CP).map(r=>fcard(r,1)).join("");shown=VIEW.length;
   $("pager").innerHTML=pages>1?pagerHtml(CPAGE,pages):"";if(keepScroll)scrollTo(0,y);return}
  $("pager").innerHTML="";
+ if(live){shown=Math.min(VIEW.length,Math.max(pshown,PAGE));patchKids($("grid"),VIEW.slice(0,shown),r=>fcard(r,1));return}
  more();if(keepScroll){while(shown<VIEW.length&&$("grid").offsetHeight<y)more();scrollTo(0,y)}
 }
 function pagerHtml(p,n){const b=i=>`<button class="pg${i===p?" on":""}" onclick="goPage(${i})">${i+1}</button>`;let h=p>0?`<button class="pg nav" onclick="goPage(${p-1})">‹</button>`:"";
@@ -1910,7 +1979,7 @@ function dbRender(p){
 function goTab(t){
  if(t==="home"){PROMOF=null;$("promoPage").classList.add("hidden");$("listBand").classList.remove("hidden")}
  TAB=t;["tHome","tFav"].forEach(id=>$(id)&&$(id).classList.toggle("on",id==="t"+t[0].toUpperCase()+t.slice(1)));$("tCats").classList.remove("on");$("tPromo").classList.remove("on");
- $("homeTop").classList.toggle("hidden",t!=="home"||!!QV);
+ $("homeTop").classList.toggle("hidden",t!=="home");
  if(t==="search"){$("q").focus()}
  renderList();scrollTo({top:0});
 }
@@ -1988,9 +2057,18 @@ let qt=0,QV="";                       // QV — запит, який шукає�
 $("q").addEventListener("input",()=>{
  if($("q").value.trim().toLowerCase()==="admin"){location.href="/admin";return}          // секретне слово — у адмін-панель
  $("qx").classList.toggle("hidden",!$("q").value);
- if(!$("q").value.trim()&&QV){stopSearch();QV="";$("homeTop").classList.toggle("hidden",TAB!=="home");renderList()}});
+ if(!$("q").value.trim()&&QV){stopSearch();QV="";$("homeTop").classList.toggle("hidden",TAB!=="home");renderList()}
+ const v=$("q").value.trim();                 // «.слово» — точний пошук одразу, без кнопки «Пошук»
+ if(v.startsWith(".")&&v.slice(1).trim().length>=2){clearTimeout(qt);clearTimeout(qa);
+  qt=setTimeout(()=>{QV=v;renderList()},180);
+  qa=setTimeout(()=>{if($("q").value.trim()===v){siteSearch();track("search",{q:v,db:VIEW.length,exact:1})}},1100)}});
 let qa=0;
-function doSearch(){const v=$("q").value.trim();if(!v)return;clearTimeout(qt);QV=v;$("homeTop").classList.add("hidden");renderList();siteSearch();$("q").blur();
+// червона кнопка «Точний»: те саме, що поставити крапку на початку
+function exactBtn(){const b=$("qex");if(!b)return;const on=!!QV&&TAB!=="fav",ph=on&&parseQ(QV).phrase;
+ b.classList.toggle("hidden",!on);b.classList.toggle("on",ph);b.innerHTML=ph?"✓ Точний":"Точний";b.title=ph?"Вимкнути точний пошук":"Точний пошук: лише товари, в назві яких є ці слова"}
+$("qex").addEventListener("click",e=>{e.preventDefault();if(!QV)return;const P=parseQ(QV);haptic&&haptic();
+ QV=P.phrase?P.q:"."+P.q;$("q").value=QV;renderList(true);if(!SEARCH)siteSearch()});
+function doSearch(){const v=$("q").value.trim();if(!v)return;clearTimeout(qt);clearTimeout(qa);QV=v;renderList();siteSearch();$("q").blur();
  track("search",{q:v,db:VIEW.length})}
 $("q").addEventListener("keydown",e=>{if(e.key==="Enter"||e.keyCode===13){e.preventDefault();doSearch()}});
 $("qx").addEventListener("click",e=>{e.preventDefault();stopSearch();$("q").value="";QV="";$("qx").classList.add("hidden");$("homeTop").classList.toggle("hidden",TAB!=="home");renderList()});
@@ -2054,15 +2132,17 @@ function applyShops(v){
  if(v.cats&&v.cats.length){GROUPS.splice(0,GROUPS.length,{k:"",n:"Усе"},...v.cats.map(c=>({k:c.k,n:(c.e?c.e+" ":"")+c.n,e:c.e,t:c.n})))}
  const order=[];
  for(const x of v.stores||[]){let s=SBY[x.k];
+  // магазин, доданий адміном як «скоро», уже підключений у парсері (та сама назва) — зливаємо з ним
+  if(!s&&x.name){const lc=x.name.trim().toLowerCase();s=STORES.find(b=>!b.shop&&[b.t,b.l,b.n].some(v=>(v||"").toLowerCase()===lc));if(s)SBY[x.k]=s}
   if(!s){s={k:x.k,n:x.name,l:x.name,t:x.name,shop:1};STORES.push(s);SBY[x.k]=s;SBY[x.name]=s}
   if(x.name){s.t=x.name;if(s.shop){s.l=x.name;s.n=x.name;SBY[x.name]=s}}
   if(x.img)s.logo=x.img,delete s.svg;
-  if(x.rc)s.rc=x.rc;if(x.c)s.c=x.c;if(x.g)s.g=x.g;s.url=x.url||s.url;s.soon=!!x.soon;s.hidden=!!x.hidden;order.push(s)}
+  if(x.rc)s.rc=x.rc;if(x.c)s.c=x.c;if(x.bc){if(!("bc0" in s))s.bc0=s.bc||null;s.bc=s.bcx=x.bc}if(x.g)s.g=x.g;s.url=x.url||s.url;s.soon=!!x.soon&&!!s.shop;s.hidden=!!x.hidden;if(!order.includes(s))order.push(s)}
  // порядок як на сторінці «Магазини», решта — як було
  const rest=STORES.filter(s=>!order.includes(s));STORES.splice(0,STORES.length,...order,...rest);
  for(let i=STORES.length-1;i>=0;i--)if(STORES[i].hidden)STORES.splice(i,1)}
 function shopsCfg(){return {cats:GROUPS.filter(g=>g.k).map(g=>({k:g.k,n:g.t||g.n.replace(/^\S+\s/,""),e:g.e||(g.n.match(/^\S+/)||[""])[0]})),
- stores:STORES.map(s=>({k:s.k,name:s.t||s.l||s.n,g:s.g,rc:s.rc||s.c,c:s.c,img:/^data:/.test(s.logo||"")?s.logo:null,url:s.url||"",soon:!!s.soon,new:!!s.shop}))
+ stores:STORES.map(s=>({k:s.k,name:s.t||s.l||s.n,g:s.g,rc:s.rc||s.c,bc:s.bcx||null,c:s.c,img:/^data:/.test(s.logo||"")?s.logo:null,url:s.url||"",soon:!!s.soon,new:!!s.shop}))
   .concat((SHOPS&&SHOPS.stores||[]).filter(x=>x.hidden))}}
 async function saveShops(msg){try{const r=await fetch("/api/admin/shops",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(shopsCfg())});
  const d=await r.json();if(!r.ok)throw new Error(d.error||r.status);SHOPS=d.cfg;toast(msg||"Збережено")}catch(e){toast("⚠ Не збереглось: "+(e.message||e))}
@@ -2118,7 +2198,7 @@ async function spLogin(){const v=$("spPw").value;if(!v)return;$("spPwB").textCon
 const SP_PAL=["#E30713","#FF7908","#FDD501","#73BF43","#448E99","#143c8a","#6C4594","#111111"];
 let SD=null,SD_NEW=false;
 function spStore(s,cat,keep){
- if(!keep){SD=s?{k:s.k,name:s.t||s.l,g:s.g,rc:s.rc||s.c,c:s.c,logo:s.logo,svg:s.svg,url:s.url||"",soon:!!s.soon,shop:!!s.shop}
+ if(!keep){SD=s?{k:s.k,name:s.t||s.l,g:s.g,rc:s.rc||s.c,bc:s.bcx||null,c:s.c,logo:s.logo,svg:s.svg,url:s.url||"",soon:!!s.soon,shop:!!s.shop}
   :{k:"s"+Date.now().toString(36),name:"",g:cat,rc:"#D9D9DB",c:"#EFF1F3",soon:true,shop:true,url:""};SD_NEW=!s}
  spSh(`<h3>${SD_NEW?"Новий магазин":"Магазин"}<button class="sp-ic" onclick="spClose()">✕</button></h3>
   <div class="sp-up"><div id="spPrev"></div><div class="col"><label>📷 ${SD.logo||SD.svg?"Інше фото":"Завантажити фото"}<input type="file" accept="image/*" onchange="spPick(this)"></label>
@@ -2133,7 +2213,13 @@ function spStore(s,cat,keep){
 function spSoon(v,b){SD.soon=!!v;b.parentNode.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));spPrevD()}
 function spPrevD(){const s={k:SD.k,t:SD.name||"Назва",c:SD.c,rc:SD.rc,logo:SD.logo,svg:SD.svg,soon:SD.soon,n:"__"};$("spPrev").innerHTML=shAv(s)}
 function spCols(){$("spCols").innerHTML=SP_PAL.map(c=>`<button style="background:${c}" class="${c===SD.rc?"on":""}" onclick="SD.rc='${c}';spCols();spPrevD()"></button>`).join("")+
- `<input type="color" value="${/^#[0-9a-f]{6}$/i.test(SD.rc)?SD.rc:"#cccccc"}" oninput="SD.rc=this.value;spPrevD()"><small>${SD.auto?"підібрано з лого":""}</small>`}
+ `<input type="color" value="${/^#[0-9a-f]{6}$/i.test(SD.rc)?SD.rc:"#cccccc"}" oninput="SD.rc=this.value;$('spHex').value=this.value.toUpperCase();spPrevD()"><small>${SD.auto?"підібрано з лого":""}</small>`+
+ `<div class="sp-hexr"><span>Точний колір</span><input id="spHex" class="sp-hex" maxlength="7" value="${esc((SD.rc||"").toUpperCase())}" placeholder="#009F76" oninput="spHexIn(this,'rc')"></div>`+
+ `<div class="sp-hexr"><span>Колір стрічки</span><input type="color" value="${/^#[0-9a-f]{6}$/i.test(SD.bc||"")?SD.bc:(/^#[0-9a-f]{6}$/i.test(SD.rc)?SD.rc:"#cccccc")}" oninput="SD.bc=this.value;$('spHexB').value=this.value.toUpperCase()"><input id="spHexB" class="sp-hex" maxlength="7" value="${esc((SD.bc||"").toUpperCase())}" placeholder="як обводка" oninput="spHexIn(this,'bc')"></div>`}
+function spHexIn(inp,f){let v=inp.value.trim();if(v&&v[0]!=="#")v="#"+v;
+ const ok=/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v);inp.classList.toggle("bad",!!v&&!ok);
+ if(!v&&f==="bc"){SD.bc=null;return}if(!ok)return;
+ if(v.length===4)v="#"+[...v.slice(1)].map(c=>c+c).join("");SD[f]=v.toUpperCase();if(f==="rc")spPrevD()}
 function spPick(inp){const f=inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{
   const m=Math.min(1,1200/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=im.width*m;c.height=im.height*m;
   c.getContext("2d").drawImage(im,0,0,c.width,c.height);SD.src=c.toDataURL("image/jpeg",.9);SD.crop=null;spCrop(SD.src)};im.src=r.result};r.readAsDataURL(f)}
@@ -2178,7 +2264,8 @@ function spSave(){const name=(SD.name||"").trim();if(!name){$("spN").focus();toa
  let s=SBY[SD.k];
  if(!s){s={k:SD.k,n:name,l:name,t:name,shop:1};STORES.push(s);SBY[SD.k]=s;SBY[name]=s}
  s.t=name;if(s.shop){s.l=name;s.n=name;SBY[name]=s;s.url=SD.url}
- s.g=SD.g;s.rc=SD.rc;s.c=SD.c;s.soon=SD.soon;if(SD.logo){s.logo=SD.logo;if(!SD.svg)delete s.svg}
+ s.g=SD.g;s.rc=SD.rc;s.c=SD.c;s.soon=SD.soon;
+ if(SD.bc){if(!("bc0" in s))s.bc0=s.bc||null;s.bc=s.bcx=SD.bc}else if(s.bcx){s.bc=s.bc0||undefined;delete s.bcx}if(SD.logo){s.logo=SD.logo;if(!SD.svg)delete s.svg}
  spClose();saveShops(SD_NEW?(SD.soon?"Додано — поки сірий, у кінці рядка":"Додано"):"Збережено")}
 function spDel(){const s=SBY[SD.k];if(!s||!confirm(`Прибрати «${SD.name}» зі списку?`))return;
  const i=STORES.indexOf(s);if(i>=0)STORES.splice(i,1);

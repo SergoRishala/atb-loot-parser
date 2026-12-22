@@ -1022,6 +1022,8 @@ STORES = [
     {"key": "makeup", "name": "Мейкап", "emoji": "⚫️", "color": "#222222", "host": "makeup.com.ua", "ready": True},
     {"key": "jysk", "name": "JYSK", "emoji": "🔷", "color": "#143c8a", "host": "jysk.ua", "ready": True},
     {"key": "sinsay", "name": "Sinsay", "emoji": "⚫️", "color": "#111111", "host": "sinsay.com", "ready": True},
+    {"key": "podorozhnyk", "name": "Подорожник", "emoji": "💊", "color": "#009F76", "host": "podorozhnyk.ua", "ready": True},
+    {"key": "rukavychka", "name": "Рукавичка", "emoji": "🧤", "color": "#F37021", "host": "rukavychka.ua", "ready": True},
     {"key": "auchan", "name": "Ашан", "emoji": "🔴", "color": "#e2001a", "host": "auchan.ua", "ready": True},
 ]
 STORE = {s["key"]: s for s in STORES}
@@ -1127,7 +1129,13 @@ _jysk_pg = {}                # як сайт рахує сторінки: {"base
 
 def parse_jysk(soup):
     rows, seen = [], set()
-    for it in soup.select("[data-search-product-id], .product-card-wrapper, .product-teaser"):
+    txt = soup.get_text(" ", strip=True)[:6000].upper()
+    if "НЕ ЗНАЙШЛИ РЕЗУЛЬТАТІВ" in txt or "НЕ ЗНАЙДЕНО РЕЗУЛЬТАТІВ" in txt:
+        return []                                   # нічого не знайдено — «Рекомендовано» й «Нещодавно переглянуто» не беремо
+    scope = soup.select_one(".tabbed-search__content") or soup
+    for it in scope.select("[data-search-product-id], .product-card-wrapper, .product-teaser"):
+        if it.find_parent(class_=re.compile(r"recently-viewed|carousel|recommend", re.I)) is not None:
+            continue
         if it.find_parent(attrs={"data-search-product-id": True}) is not None and not it.has_attr("data-search-product-id"):
             continue                                # уже взяли зовнішню картку
         body = it.select_one(".product-teaser-body a[href]") or it.select_one("a[href]")
@@ -1327,6 +1335,145 @@ def sinsay_pages(data, url, n1):
     return last, (lambda p: with_page(url, (p - 1) * SIN_PAGE, "offset"))
 
 
+# ═════════════════════════ ПОДОРОЖНИК — сайт на Next.js, товари беремо з JSON у сторінці (__NEXT_DATA__) ═════════════════════════
+POD = "https://podorozhnyk.ua/"
+
+
+def pod_data(html):
+    m = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', html if isinstance(html, str) else str(html), re.S)
+    if not m:
+        raise RuntimeError("Подорожник: на сторінці немає даних __NEXT_DATA__")
+    return (json.loads(m.group(1)).get("props") or {}).get("pageProps") or {}
+
+
+def pod_row(it):
+    pr = it.get("price") or {}
+    new, old = to_float(pr.get("current")), to_float(pr.get("old"))
+    disc = (it.get("sale") or {}).get("percent")
+    pv = it.get("preview") or {}
+    pv = pv.get("src") if isinstance(pv.get("src"), dict) else pv
+    row = make_row("Подорожник", " ".join(str(it.get("name") or "").split()), urljoin(POD, it.get("url") or ""),
+                   pv.get("medium") or pv.get("large") or pv.get("original") or "", old, new, int(disc) if disc else None)
+    cat = it.get("category") or {}
+    row["category"], row["category_url"] = cat.get("name") or "", urljoin(POD, cat.get("url") or "") if cat.get("url") else ""
+    return row
+
+
+def pod_api_page(url):
+    """Сторінка акції (/promo/<акція>/page-N/) або пошуку (/search/?query=…&page=N) → товари."""
+    d = pod_data(get_html(url)).get("initialData") or {}
+    if "search" in d:
+        sd = d["search"] or {}
+        items, pg = sd.get("searchItems") or [], sd.get("paginationData") or {}
+        info = {"total": pg.get("total") or len(items), "pages": pg.get("totalPages") or 1}
+    else:
+        pd = d.get("products") or {}
+        items = pd.get("items") or []
+        per = pd.get("itemsPerPage") or 60
+        info = {"total": pd.get("count") or len(items), "pages": max(1, -(-int(pd.get("count") or 0) // per))}
+    return info, [r for r in map(pod_row, items) if r["name"] and r["new_price"]]
+
+
+def pod_pages(data, url, n1):
+    last = max(1, int(data.get("pages") or 1))
+    if "/search/" in url:
+        return last, (lambda p: with_page(url, p, "page"))
+    base = re.sub(r"page-\d+/?$", "", url.split("?")[0]).rstrip("/") + "/"
+    return last, (lambda p, base=base: base if p == 1 else f"{base}page-{p}/")
+
+
+def pod_promo_sort(promos):
+    """Спершу акції з найменшою кількістю товарів (1 сторінка, 2, …) — великі (кешбек на тисячі товарів) в кінці."""
+    def cnt(p):
+        try:
+            return int(pod_api_page(p["url"])[0].get("total") or 0)
+        except Exception:
+            return 10 ** 9
+    with ThreadPoolExecutor(6) as ex:
+        counts = list(ex.map(cnt, promos))
+    for p, n in zip(promos, counts):
+        if n < 10 ** 9:
+            p["count"] = n
+    return [p for _, p in sorted(zip(counts, promos), key=lambda x: x[0])]
+
+
+def parse_pod_promos(soup):
+    """Список акцій із JSON сторінки /promo/ — лише ті, що ще діють."""
+    pp = pod_data(str(soup))
+    now = datetime.now().astimezone()
+    out = []
+    for it in ((pp.get("initialData") or {}).get("promotions") or {}).get("items") or []:
+        exp = it.get("expiresAt")
+        try:
+            if exp and datetime.fromisoformat(exp) < now:
+                continue
+        except ValueError:
+            pass
+        if it.get("active") is False or not it.get("url"):
+            continue
+        src = ((it.get("image") or {}).get("src") or {})
+        out.append({"title": " ".join(str(it.get("name") or "").split()) or "Акція Подорожника",
+                    "url": urljoin(POD, it["url"]), "image": src.get("large") or src.get("medium") or ""})
+    return out
+
+
+# ═════════════════════════ РУКАВИЧКА (market.rukavychka.ua, OpenCart) ═════════════════════════
+RUK = "https://market.rukavychka.ua/"
+
+
+def parse_ruk(soup):
+    out, seen = [], set()
+    for it in soup.select(".product-layout .fm-module-item, .fm-module-item"):
+        cls = " ".join(it.get("class", []))
+        if "fm-no-stock" in cls or it.select_one("[class*='stickers_sold']"):
+            continue                                    # «Товар в дорозі» — немає в наявності
+        a = it.select_one(".fm-module-title a[href]") or it.select_one("a[href]")
+        if not a:
+            continue
+        url = urljoin(RUK, a["href"])
+        if url in seen:
+            continue
+        seen.add(url)
+        name = " ".join(a.get_text(" ", strip=True).split()) or (it.select_one("img") or {}).get("alt", "")
+        new_el = it.select_one(".fm-module-price-new") or it.select_one(".fm-module-price-bottom span")
+        old_el = it.select_one(".fm-module-price-old")
+        new, old = to_float(new_el.get_text(" ", strip=True)) if new_el else None, to_float(old_el.get_text(" ", strip=True)) if old_el else None
+        disc_el = it.select_one(".fm-module-sticker-discount")
+        img = it.select_one(".fm-module-img img") or it.select_one("img")
+        if not name or not (new or old):
+            continue
+        out.append(make_row("Рукавичка", name, url, img_url(img, RUK) if img else "", old if old and new and old > new else None,
+                            new or old, discount_in(disc_el.get_text(" ", strip=True)) if disc_el else None))
+    return out
+
+
+
+def ruk_pages(first, url, n1):
+    """Сторінок до 53, але з ~30-ї лишаються тільки «Товар в дорозі». Шукаємо (діленням навпіл) останню сторінку,
+    де ще є товари в наявності, — далі не ходимо."""
+    nums = [int(m.group(1)) for a in first.select(".pagination a[href]") for m in [re.search(r"[?&]page=(\d+)", a.get("href", ""))] if m]
+    last = max(nums) if nums else 1
+    purl = lambda p: with_page(url, p, "page")
+
+    def in_stock(p):
+        try:
+            sp = mksoup(get_html(purl(p)))
+        except Exception:
+            return True
+        items = sp.select(".fm-module-item")
+        return bool(items) and any("fm-no-stock" not in " ".join(i.get("class", [])) for i in items)
+    if last > 3 and not in_stock(last):
+        lo, hi = 1, last                    # lo — точно є в наявності, hi — точно немає
+        while hi - lo > 1:
+            mid = (lo + hi) // 2
+            if in_stock(mid):
+                lo = mid
+            else:
+                hi = mid
+        last = lo
+    return last, purl
+
+
 ADAPTERS = {
     "atb":    {"base": ATB, "parser": parse_atb, "pager": ".product-pagination a[href]", "param": "page",
                "promos_url": ATB + "/promo/all", "promos_parser": parse_atb_promos,
@@ -1366,6 +1513,12 @@ ADAPTERS = {
                "promos_static": [{"title": "До -50% РОЗПРОДАЖ", "url": SIN_SALE_API, "image": "",
                                   "page": SINSAY + "all/rozprodazh-do-50"}],
                "search": lambda q: f"{SINSAY}?query={quote(q.replace(' ', '-'))}"},
+    "rukavychka": {"base": RUK, "parser": parse_ruk, "pager": ".pagination a[href]", "param": "page", "pages": ruk_pages,
+                   "promos_static": [{"title": "Акції Рукавички", "url": RUK + "specials/", "image": ""}],
+                   "search": lambda q: f"{RUK}search/?search={quote(q)}"},
+    "podorozhnyk": {"base": POD, "api": pod_api_page, "pages": pod_pages, "parser": lambda soup: [], "pager": ".nothing",
+                    "param": "page", "promos_url": POD + "promo/", "promos_parser": parse_pod_promos, "promos_sort": pod_promo_sort,
+                    "search": lambda q: f"{POD}search/?query={quote(q)}"},
     "auchan": {"base": AUCHAN, "parser": parse_auchan, "workers": 1, "delay": 1.5, "pager": "a[href*='/l/page-']", "param": "page",
                "pages": auchan_pages, "promos_url": AUCHAN + "promotions/", "promos_parser": parse_auchan_promos,
                "search": lambda q: f"{AUCHAN}search/{quote(q)}/"},
@@ -1421,6 +1574,8 @@ def get_store_promos(key):
             if p["url"] not in seen:
                 seen.add(p["url"])
                 uniq.append(p)
+        if ad.get("promos_sort"):
+            uniq = ad["promos_sort"](uniq)
         return uniq
     return cached("promos:" + key, load)
 
@@ -3865,7 +4020,7 @@ def clean_shops(d):
             img = ""
         col = lambda v, dflt: v if re.fullmatch(r"#[0-9a-fA-F]{3,8}", str(v or "")) else dflt
         stores.append({"k": k, "name": str(x.get("name") or "")[:40], "g": re.sub(r"[^a-z0-9_]", "", str(x.get("g") or ""))[:30],
-                       "rc": col(x.get("rc"), "#D9D9DB"), "c": col(x.get("c"), "#EFF1F3"), "img": img or None,
+                       "rc": col(x.get("rc"), "#D9D9DB"), "c": col(x.get("c"), "#EFF1F3"), "bc": col(x.get("bc"), None), "img": img or None,
                        "url": str(x.get("url") or "")[:300], "soon": bool(x.get("soon")), "hidden": bool(x.get("hidden")),
                        "new": bool(x.get("new"))})
     return {"cats": cats, "stores": stores, "updated": datetime.now().isoformat(timespec="seconds")}
