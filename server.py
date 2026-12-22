@@ -2846,30 +2846,66 @@ def ai_key():
     return (os.environ.get("GEMINI_API_KEY") or os.environ.get("AI_KEY") or load_admin()["site"].get("ai_key") or "").strip()
 
 
+_AI_MODELS = {"t": 0, "list": []}
+_GL = "https://generativelanguage.googleapis.com/v1beta"
+
+
+def _ai_models(key):
+    """Текстові моделі, доступні цьому ключу (кеш 6 год). Спершу flash-lite (найбільший безкоштовний ліміт), потім flash."""
+    if _AI_MODELS["list"] and time.time() - _AI_MODELS["t"] < 6 * 3600:
+        return _AI_MODELS["list"]
+    out = []
+    try:
+        r = requests.get(f"{_GL}/models", headers={"x-goog-api-key": key}, params={"pageSize": 200}, timeout=20)
+        for m in (r.json().get("models") or []) if r.status_code == 200 else []:
+            n = (m.get("name") or "").split("/")[-1]
+            if "generateContent" not in (m.get("supportedGenerationMethods") or []):
+                continue
+            if not n.startswith("gemini") or re.search(r"tts|image|audio|live|embed|vision|exp|preview|think", n):
+                continue
+            out.append(n)
+    except Exception:
+        pass
+    def ver(n):
+        v = re.search(r"gemini-(\d+(?:\.\d+)?)", n)
+        return float(v.group(1)) if v else 0
+    rank = lambda n: (0 if "flash-lite" in n else 1 if "flash" in n else 2, -ver(n), n.count("-"))
+    out.sort(key=rank)
+    _AI_MODELS.update(t=time.time(), list=out)
+    return out
+
+
 def ai_generate(body, timeout=90):
-    """Виклик Gemini. Ключі «AQ.…» — Vertex AI (express), «AIza…» — Google AI Studio."""
+    """Виклик Gemini через Google AI Studio (ключі «AIza…» і нові «AQ.…»).
+    Якщо модель недоступна або в неї вичерпано ліміт — пробує інші доступні моделі."""
     key = ai_key()
     if not key:
         raise RuntimeError("Немає ключа ШІ")
-    model = (os.environ.get("GEMINI_MODEL") or load_admin()["site"].get("ai_model") or "gemini-2.5-flash").strip()
-    if key.startswith("AQ."):
-        r = requests.post(f"https://aiplatform.googleapis.com/v1/publishers/google/models/{model}:generateContent",
-                          params={"key": key}, json=body, timeout=timeout)
-    else:
-        r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+    pref = (os.environ.get("GEMINI_MODEL") or load_admin()["site"].get("ai_model") or "").strip()
+    tried, last = [], None
+    cands = ([pref] if pref else []) + [m for m in _ai_models(key) if m != pref][:5]
+    if not cands:
+        cands = ["gemini-2.5-flash-lite", "gemini-2.5-flash"]
+    for model in cands:
+        tried.append(model)
+        r = requests.post(f"{_GL}/models/{model}:generateContent",
                           headers={"x-goog-api-key": key}, json=body, timeout=timeout)
-    if r.status_code != 200:
-        t = r.text
-        m = re.search(r"project (\d+)", t)
-        if r.status_code == 403 and ("has not been used" in t or "SERVICE_DISABLED" in t):
-            raise RuntimeError("у Google Cloud не увімкнено Vertex AI API" + (f" (проєкт {m.group(1)})" if m else "") +
-                               " — увімкни його в console.cloud.google.com → APIs → Vertex AI API → Enable")
-        if r.status_code in (401, 403):
-            raise RuntimeError(f"ключ ШІ не підходить ({r.status_code})")
-        if r.status_code == 429:
-            raise RuntimeError("вичерпано ліміт запитів до ШІ, спробуй трохи згодом")
-        raise RuntimeError(f"помилка {r.status_code}")
-    return r.json()
+        if r.status_code == 200:
+            return r.json()
+        last = r
+        if r.status_code in (404, 429, 400) and ("not found" in r.text.lower() or r.status_code == 429
+                                                 or "not supported" in r.text.lower()):
+            continue
+        break
+    t, c = last.text, last.status_code
+    print("[ai]", c, tried, t[:300])
+    if c == 429:
+        raise RuntimeError("вичерпано безкоштовний ліміт запитів до ШІ (Google AI Studio), спробуй пізніше")
+    if c == 403 and ("has not been used" in t or "SERVICE_DISABLED" in t):
+        raise RuntimeError("у проєкті Google не увімкнено Generative Language API")
+    if c in (400, 401, 403) and ("API key" in t or "API_KEY" in t or c != 400):
+        raise RuntimeError(f"ключ ШІ не підходить ({c})")
+    raise RuntimeError(f"помилка {c}")
 
 
 def ai_json(prompt):
