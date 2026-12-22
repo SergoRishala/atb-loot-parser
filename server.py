@@ -207,9 +207,11 @@ def img_url(tag, base):
     if not tag:
         return ""
     for k in ("data-src", "data-lazy", "data-original", "src", "data-srcset", "srcset"):
-        v = tag.get(k)
+        v = (tag.get(k) or "").strip()
         if v and not v.startswith("data:"):
-            return urljoin(base, v.split(",")[0].strip().split(" ")[0])
+            if "srcset" in k:                  # «url 1x, url 2x» — розділяємо лише по «, », бо в самих адресах бувають коми (Ашан)
+                v = re.split(r",\s+", v)[0].strip().split(" ")[0]
+            return urljoin(base, v)
     return ""
 
 
@@ -1224,7 +1226,8 @@ def parse_auchan(soup):
             unit = "за " + cur.get_text(" ", strip=True).split("/", 1)[1].strip()
         disc_el = card.select_one("[class*='discount']") or card.select_one("[class*='percent']")
         disc = int(to_float(disc_el.get_text()) or 0) if disc_el else None
-        img = card.select_one("img")
+        img = (card.select_one("img[src*='/catalog/product/']") or card.select_one("img[alt]:not([src*='Logo'])")
+               or card.select_one("img"))
         if not name or not new:
             continue
         row = make_row("Ашан", name, url, img_url(img, AUCHAN) if img else "",
