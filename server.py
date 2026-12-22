@@ -833,8 +833,20 @@ def parse_brocard(soup):
     return rows
 
 
+def brocard_promo_photos(html):
+    """Фото банерів Brocard у HTML порожні (вставляє JS), але є в стані Apollo: url_key → url картинки."""
+    h = html.replace("\\u002F", "/")
+    keys, pics = {}, {}
+    for m in re.finditer(r'"\$ROOT_QUERY\.(promotionsList\([^)]*\))\.items\.(\d+)":\{"promotion_id".{0,1500}?"url_key":"([^"]+)"', h, re.S):
+        keys[(m.group(1), m.group(2))] = m.group(3)
+    for m in re.finditer(r'"\$ROOT_QUERY\.(promotionsList\([^)]*\))\.items\.(\d+)\.promo_photo\([^)]*\)":\{"alt":"[^"]*","title":"[^"]*","url":"([^"]+)"', h):
+        pics[(m.group(1), m.group(2))] = m.group(3)
+    return {keys[k]: v for k, v in pics.items() if k in keys}
+
+
 def parse_brocard_promos(soup):
     out, seen = [], set()
+    photos = brocard_promo_photos(str(soup))
     for it in soup.select(".promotion-item"):
         a = it.select_one("a.promotion-img[href]") or it.select_one("a[href*='/promotion/']")
         if not a:
@@ -848,8 +860,10 @@ def parse_brocard_promos(soup):
         title = texts[0] if texts else urlparse(url).path.rsplit("/", 1)[-1]
         dates = next((t for t in texts[1:] if re.search(r"\d{4}|листопад|жовтн|груд|по\s", t)), "")
         img = a.select_one("img")
-        out.append({"title": title, "url": url, "image": img_url(img, BRO) or img_url(a.select_one("source"), BRO),
-                    "dates": dates})
+        image = img_url(img, BRO) or img_url(a.select_one("source"), BRO)
+        if not image or image.rstrip("/") == BRO.rstrip("/") or image.endswith("/ua/promotion"):
+            image = photos.get(url.rstrip("/").rsplit("/", 1)[-1], "")
+        out.append({"title": title, "url": url, "image": image, "dates": dates})
     return out
 
 
@@ -1023,6 +1037,7 @@ STORES = [
     {"key": "jysk", "name": "JYSK", "emoji": "🔷", "color": "#143c8a", "host": "jysk.ua", "ready": True},
     {"key": "sinsay", "name": "Sinsay", "emoji": "⚫️", "color": "#111111", "host": "sinsay.com", "ready": True},
     {"key": "podorozhnyk", "name": "Подорожник", "emoji": "💊", "color": "#009F76", "host": "podorozhnyk.ua", "ready": True},
+    {"key": "apteka", "name": "Бажаємо здоров'я", "emoji": "💙", "color": "#0A5DB5", "host": "apteka.net.ua", "ready": True},
     {"key": "blyzenko", "name": "Близенько", "emoji": "🥬", "color": "#8FC95C", "host": "blyzenko.ua", "ready": True},
     {"key": "rukavychka", "name": "Рукавичка", "emoji": "🧤", "color": "#F37021", "host": "rukavychka.ua", "ready": True},
     {"key": "auchan", "name": "Ашан", "emoji": "🔴", "color": "#e2001a", "host": "auchan.ua", "ready": True},
@@ -1476,6 +1491,64 @@ def ruk_pages(first, url, n1):
 
 
 
+# ═════════════════════════ АПТЕКА «БАЖАЄМО ЗДОРОВ'Я» (apteka.net.ua — товари віддає POST /api/search_result) ═════════════════════════
+APT = "https://apteka.net.ua/"
+
+
+def apt_api_page(url):
+    """Акція (/search/by?sid=B-8432) або пошук (/search/result?search=…). Номер сторінки — у параметрі _p (з 1)."""
+    u = urlparse(url)
+    q = dict(parse_qsl(u.query))
+    p = int(q.pop("_p", "1") or 1)
+    search = q.get("search", "")
+    body = {"type": "load", "q": search, "isSp": 0, "mode": "teaser", "sort": "relevance|DESC", "filterPrice": None,
+            "pathname": u.path or "/search/by", "actionId": None, "portalId": None, "catId": None, "all": None,
+            "query": "&".join(f"{k}={v}" for k, v in q.items()), "isInitFilter": True, "page": p - 1}
+    if "sid=" not in body["query"] and not search:
+        return {"total": 0, "pages": 1}, []                 # банер без товарів (розіграш тощо)
+    r = requests.post(APT + "api/search_result", json=body, timeout=30,
+                      headers={**HEADERS, "Accept": "application/json", "Referer": url, "Origin": APT.rstrip("/")})
+    r.raise_for_status()
+    d = r.json()
+    rows = []
+    for it in d.get("pageItems") or []:
+        name = " ".join(str(it.get("name") or "").split())
+        if not name or not it.get("price"):
+            continue
+        pic = (it.get("pictures") or {})
+        row = make_row("Бажаємо здоров'я", name, urljoin(APT, it.get("url") or ""), urljoin(APT, pic.get("teaser") or pic.get("img") or ""),
+                       to_float(it.get("price_old")), to_float(it.get("price")))
+        cats = it.get("categories") or []
+        if cats:
+            row["category"] = cats[-1]
+            row["subcategory"] = cats[0]
+        rows.append(row)
+    np = d.get("nextPage") or {}
+    return {"total": np.get("total") or len(rows), "pages": np.get("pages") or 1}, rows
+
+
+def apt_pages(data, url, n1):
+    return max(1, int(data.get("pages") or 1)), (lambda p: with_page(url, p, "_p"))
+
+
+def parse_apt_promos(soup):
+    out, seen = [], set()
+    for it in soup.select("li.special-offers__item, .special-offers__item"):
+        a = it.select_one("a.item-offer__img[href]") or it.select_one("a[href]")
+        if not a:
+            continue
+        url = urljoin(APT, a["href"])
+        if url in seen:
+            continue
+        seen.add(url)
+        t = it.select_one(".item-offer__title") or it.select_one(".item-offer__link")
+        title = " ".join((t.get_text(" ", strip=True) if t else "").split()) or "Акція"
+        d = it.select_one(".item-offer__date")
+        out.append({"title": title, "url": url, "image": img_url(it.select_one("img"), APT) or img_url(it.select_one("source"), APT),
+                    "dates": d.get_text(" ", strip=True) if d else "", "page": url})
+    return out
+
+
 # ═════════════════════════ БЛИЗЕНЬКО (blyzenko.ua — WordPress, акції віддає wp-json) ═════════════════════════
 BLZ = "https://blyzenko.ua/"
 
@@ -1562,6 +1635,9 @@ ADAPTERS = {
                "promos_static": [{"title": "До -50% РОЗПРОДАЖ", "url": SIN_SALE_API, "image": "",
                                   "page": SINSAY + "all/rozprodazh-do-50"}],
                "search": lambda q: f"{SINSAY}?query={quote(q.replace(' ', '-'))}"},
+    "apteka": {"base": APT, "api": apt_api_page, "pages": apt_pages, "parser": lambda soup: [], "pager": ".nothing", "param": "_p",
+               "promos_url": APT + "promotions_and_discounts", "promos_parser": parse_apt_promos,
+               "search": lambda q: f"{APT}search/result?search={quote(q)}"},
     "blyzenko": {"base": BLZ, "api": blz_api_page, "pages": lambda data, url, n1: (1, lambda p: url), "parser": lambda soup: [],
                  "pager": ".nothing", "param": "page", "banners": lambda: parse_blz_promos(None),
                  "promos_static": [{"title": "Акції тижня", "url": BLZ + "promotions", "image": ""}]},
