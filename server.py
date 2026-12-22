@@ -1,3 +1,4 @@
+from collections import Counter
 # -*- coding: utf-8 -*-
 """
 Парсер акцій магазинів: АТБ, Сімі, Аврора, Копійочка, Ева, Брокард, Мейкап.
@@ -3878,7 +3879,9 @@ AI_SYSTEM = """Ти — ШІ-помічник сайту «Акції», яки�
 - Порівнюй ціну за одиницю (за кг / л / шт — поле unit), а не лише ціну упаковки; зважай на знижку і до якої дати діє акція.
 - Якщо бракує важливого (бюджет, бренд, скільки треба, в яких магазинах людина буває / яке місто) — постав ОДНЕ коротке уточнення, але одразу дай найкращі варіанти з того, що вже є.
 - Якщо людина назвала магазини, бюджет чи бренд — передавай це в інструменти (stores, max_price, brand).
-- Коли радиш товар — став його позначку в квадратних дужках, напр. [P3] (лише позначки з результатів). Картки товарів покажуться під відповіддю.
+- Коли радиш товар — став його позначку в квадратних дужках, напр. [P3] (лише позначки з результатів).
+- Наприкінці ЗАВЖДИ виклич show_products з УСІМА підхожими товарами, які знайшов (людина хоче бачити всі варіанти), і сам обери sort: для їжі, напоїв, побутової хімії — unit (ціна за л/кг), для решти — discount. У тексті назви 2–4 найвигідніші.
+- Якщо людина просить різні товари чи бренди («пепсі чи колу») — шукай кожен окремо або через «|»: search_db(query="пепсі | кока-кола | кола"). Розмір (2л, 500 г) додавай у запит — він підніме товари такого об'єму.
 - Коли варто показати людині всі результати пошуку на сайті — виклич show_search.
 - Пиши українською, коротко й по-людськи: 2–6 речень або короткий список. Без markdown-заголовків."""
 AI_TOOLS = [
@@ -3889,12 +3892,17 @@ AI_TOOLS = [
          "min_price": {"type": "NUMBER", "description": "мінімальна ціна, грн"},
          "stores": {"type": "ARRAY", "items": {"type": "STRING"}, "description": "назви магазинів, якщо людина їх назвала"},
          "sort": {"type": "STRING", "enum": ["price", "discount", "unit_price"], "description": "як сортувати (за замовчуванням ціна за одиницю)"},
-         "limit": {"type": "INTEGER", "description": "скільки повернути, до 25"}}, "required": ["query"]}},
+         "limit": {"type": "INTEGER", "description": "скільки повернути, до 60"}}, "required": ["query"]}},
     {"name": "search_live", "description": "Живий пошук на сайтах магазинів (повільно, ~10–25 с). Коли в базі нічого не знайшлось.",
      "parameters": {"type": "OBJECT", "properties": {
          "query": {"type": "STRING"}, "stores": {"type": "ARRAY", "items": {"type": "STRING"}, "description": "до 6 магазинів; порожньо — найбільші"}},
          "required": ["query"]}},
     {"name": "list_stores", "description": "Список магазинів на сайті і скільки в кожному акцій", "parameters": {"type": "OBJECT", "properties": {}}},
+    {"name": "show_products", "description": "ОБОВ'ЯЗКОВО в кінці: показати людині картки ВСІХ знайдених підхожих товарів (не лише 2–3 — усі релевантні, до 60), без сторонніх (напр. для «кола» — без цукерок, косметики, алкоголю, якщо їх не просили). sort — як упорядкувати, щоб найвигідніше було першим.",
+     "parameters": {"type": "OBJECT", "properties": {
+         "ids": {"type": "ARRAY", "items": {"type": "STRING"}, "description": "позначки P1, P2… усіх підхожих товарів"},
+         "sort": {"type": "STRING", "enum": ["unit", "discount", "price"], "description": "unit — за ціною за кг/л/шт (для продуктів, напоїв, побутової хімії); discount — за найбільшою знижкою (одяг, техніка, косметика); price — за ціною"}},
+         "required": ["ids", "sort"]}},
     {"name": "show_search", "description": "Показати людині на сайті результати пошуку за цим запитом (з'явиться кнопка)",
      "parameters": {"type": "OBJECT", "properties": {"query": {"type": "STRING"}}, "required": ["query"]}},
 ]
@@ -3915,13 +3923,78 @@ def _store_keys(names):
     return out
 
 
-def ai_search_db(a):
-    q = " ".join(str(a.get("query") or "").split())[:80]
-    words = [_ai_stem(w) for w in q.split() if len(w) >= 2][:4]
-    if not words:
+_TL = dict(zip("абвгґдезиіїйклмнопрстуфьхцчшщюяєж", ["a","b","v","h","g","d","e","z","y","i","i","y","k","l","m","n","o","p","r","s","t","u","f","","kh","ts","ch","sh","shch","yu","ya","ye","zh"]))
+_LT = [("shch","щ"),("sch","щ"),("sh","ш"),("ch","ч"),("zh","ж"),("kh","х"),("ts","ц"),("yu","ю"),("ya","я"),("a","а"),("b","б"),("c","к"),("d","д"),("e","е"),("f","ф"),("g","г"),("h","х"),("i","і"),("j","й"),("k","к"),("l","л"),("m","м"),("n","н"),("o","о"),("p","п"),("q","к"),("r","р"),("s","с"),("t","т"),("u","у"),("v","в"),("w","в"),("x","кс"),("y","і"),("z","з")]
+_SIZE_RE = re.compile(r"^(\d+(?:[.,]\d+)?)\s*(л|l|мл|ml|г|g|гр|кг|kg|шт)\.?$", re.I)
+
+
+def _ai_variants(w):
+    """Варіанти слова для пошуку в назвах: корінь з різними закінченнями + латиницею/кирилицею (пепсі → pepsi, cola → кола)."""
+    w = re.sub(r"[^\w'’-]", "", w.lower())
+    if len(w) < 2:
         return []
-    f = [("select", AI_COLS), ("limit", str(max(5, min(25, int(a.get("limit") or 15)))))]
-    f.append(("and", "(" + ",".join(f"name.ilike.*{w.replace(',', ' ').replace('(', ' ').replace(')', ' ')}*" for w in words) + ")"))
+    out = set()
+    cyr = bool(re.search(r"[а-яіїєґ]", w))
+    if cyr:
+        root = re.sub(r"(ами|ями|ою|ею|ів|ей|ам|ям|ах|ях|а|я|у|ю|и|і|ї|е|о|ь|й)$", "", w) if len(w) > 3 else w
+        if len(root) >= 6:
+            out.add(root)
+        else:
+            out.add(w)
+            if root != w and len(root) >= 3:
+                out.update(root + e for e in ("а", "у", "и", "і", "я", "ю"))
+        lat = "".join(_TL.get(ch, ch) for ch in w)
+        latr = "".join(_TL.get(ch, ch) for ch in root)
+        for x in {lat, latr if len(latr) >= 5 else lat}:
+            if len(x) >= 3:
+                out.add(x)
+                if "k" in x:
+                    out.add(x.replace("k", "c"))
+                if x.endswith("u") and len(x) >= 4:            # колу → cola
+                    out.add(x[:-1].replace("k", "c") + "a")
+    else:
+        out.add(w)
+        c = w
+        for a_, b_ in _LT:
+            c = c.replace(a_, b_)
+        out.add(c)
+    return [x for x in out if len(x) >= 3][:10]
+
+
+def _ai_size(q):
+    m = None
+    for t in q.split():
+        m = _SIZE_RE.match(t) or m
+    if not m:
+        m = re.search(r"(\d+(?:[.,]\d+)?)\s*(л|мл|кг|г)\b", q)
+    if not m:
+        return None
+    v, u = float(m.group(1).replace(",", ".")), m.group(2).lower()
+    return (v / 1000, "л") if u in ("мл", "ml") else (v / 1000, "кг") if u in ("г", "g", "гр") else (v, "кг" if u in ("кг", "kg") else "л" if u in ("л", "l") else u)
+
+
+def ai_rank(rows):
+    """Найвигідніше вгорі: якщо в більшості є ціна за кг/л — за нею, інакше за знижкою."""
+    lab = Counter(r.get("unit_label") for r in rows if r.get("unit_price") and r.get("unit_label") not in (None, "за 1 шт"))
+    if lab:
+        main, n = lab.most_common(1)[0]
+        if n >= max(2, len(rows) * 0.4):
+            same = sorted([r for r in rows if r.get("unit_label") == main and r.get("unit_price")], key=lambda r: (float(r["unit_price"]), -(r.get("discount") or 0)))
+            rest = sorted([r for r in rows if r not in same], key=lambda r: (-(r.get("discount") or 0), r.get("new_price") or 1e9))
+            return same + rest, "unit"
+    return sorted(rows, key=lambda r: (-(r.get("discount") or 0), r.get("new_price") or 1e9)), "discount"
+
+
+def _ai_db_query(token_vars, a, limit):
+    f = [("select", AI_COLS), ("limit", str(limit))]
+    # кожне слово — окремий фільтр (PostgREST об'єднує їх через І); \m — початок слова, щоб «кола» не ловила «шоколад»,
+    # а короткі слова ще й з \M (кінець слова), щоб «кола» не ловила «колаген»
+    for vs in token_vars:
+        vs = [re.sub(r"[^\w'’-]", "", v) for v in vs]
+        short = [v for v in vs if v and len(v) < 6]
+        long_ = [v for v in vs if len(v) >= 6]
+        parts = ([f"\\m({'|'.join(short)})\\M"] if short else []) + ([f"\\m({'|'.join(long_)})"] if long_ else [])
+        f.append(("name", "imatch." + ("|".join(f"({x})" for x in parts) if len(parts) > 1 else parts[0])))
     if a.get("max_price"):
         f.append(("new_price", f"lte.{float(a['max_price'])}"))
     if a.get("min_price"):
@@ -3929,12 +4002,51 @@ def ai_search_db(a):
     sts = _store_keys(a.get("stores"))
     if sts:
         f.append(("store", "in.(" + ",".join('"' + st["name"].replace('"', "") + '"' for st in sts) + ")"))
-    srt = a.get("sort") or "unit_price"
-    f.append(("order", {"price": "new_price.asc", "discount": "discount.desc.nullslast", "unit_price": "unit_price.asc.nullslast,new_price.asc"}.get(srt, "new_price.asc")))
+    f.append(("order", "discount.desc.nullslast"))
     try:
-        return supa_req("GET", "products?" + urlencode(f, safe="*(),.\"")).json()
+        r = supa_req("GET", "products?" + urlencode(f, safe="*(),.\""))
+        return r.json() if r.status_code == 200 else []
     except Exception:
         return []
+
+
+def ai_search_db(a):
+    """Пошук у базі: кожне слово — з варіантами (закінчення, латиниця); «|» — альтернативи (пепсі | кока-кола).
+    Розмір (2л, 500 г) не шукається в назві, а піднімає товари такого об'єму вгору."""
+    raw = " ".join(str(a.get("query") or "").split())[:120]
+    size = _ai_size(raw)
+    limit = max(10, min(80, int(a.get("limit") or 60)))
+    seen, rows = set(), []
+    for alt in [x for x in re.split(r"\s*(?:\||;|/|\bабо\b|\bчи\b|\bor\b)\s*", raw) if x.strip()][:5]:
+        toks = [t for t in re.split(r"[\s,]+", alt) if t and not _SIZE_RE.match(t) and not re.fullmatch(r"\d+([.,]\d+)?", t)]
+        toks = [t for t in toks if t.lower() not in ("напій", "газований", "газ", "акція", "знижка", "дешево", "дешевий", "найдешевший")] or toks
+        tv = [v for v in (_ai_variants(t) for t in toks[:4]) if v]
+        if not tv:
+            continue
+        got = _ai_db_query(tv, a, limit)
+        if len(got) < 5 and len(tv) > 1:                 # усі слова разом не знайшлись — шукаємо хоча б перше (бренд/товар)
+            got += _ai_db_query(tv[:1], a, limit)
+        for r in got:
+            if r.get("key") not in seen:
+                seen.add(r.get("key"))
+                rows.append(r)
+    srt = a.get("sort")
+    if srt == "price":
+        rows.sort(key=lambda r: r.get("new_price") or 1e9)
+    elif srt == "discount":
+        rows.sort(key=lambda r: -(r.get("discount") or 0))
+    else:
+        rows = ai_rank(rows)[0]
+    if size:
+        def near(r):
+            m = re.search(r"(\d+(?:[.,]\d+)?)\s*(мл|л|кг|г)\b", f"{r.get('volume') or ''} {r.get('name') or ''}".lower())
+            if not m:
+                return 1
+            v, u = float(m.group(1).replace(",", ".")), m.group(2)
+            v = v / 1000 if u in ("мл", "г") else v
+            return 0 if abs(v - size[0]) <= size[0] * 0.15 else 2
+        rows.sort(key=near)
+    return rows[:limit]
 
 
 def ai_search_live(a):
@@ -3952,7 +4064,7 @@ def ai_search_live(a):
             return []
     with ThreadPoolExecutor(6) as ex:
         for rows in ex.map(one, sts):
-            out += sorted(rows, key=lambda r: (r.get("unit_price") or r.get("new_price") or 1e9))[:6]
+            out += sorted(rows, key=lambda r: (r.get("unit_price") or r.get("new_price") or 1e9))[:15]
     return out
 
 
@@ -3978,6 +4090,7 @@ def api_ai_chat():
     if contents[0]["role"] != "user":
         contents = contents[1:]
     found, order, actions, steps = {}, [], [], []
+    shown, shown_sort = None, None
 
     def remember(rows):
         out = []
@@ -4021,6 +4134,10 @@ def api_ai_chat():
                     except Exception:
                         cnt = {}
                     r = {"stores": [{"name": st["name"], "group": st.get("group"), "items": (cnt.get(st["name"]) or {}).get("n")} for st in STORES]}
+                elif name == "show_products":
+                    shown = [str(x).strip("[] ") for x in (args.get("ids") or []) if str(x).strip("[] ") in found]
+                    shown_sort = args.get("sort") or "unit"
+                    r = {"ok": True, "shown": len(shown)}
                 elif name == "show_search":
                     actions.append({"type": "search", "q": str(args.get("query") or "")[:80]})
                     r = {"ok": True}
@@ -4031,13 +4148,19 @@ def api_ai_chat():
     except Exception as e:
         log_exc("ШІ-помічник")
         return jsonify({"error": "ШІ зараз не відповідає: " + str(e)[:200]}), 502
-    ids = []
+    named = []
     for m in re.finditer(r"\[(P\d+)\]", text):
-        if m.group(1) in found and m.group(1) not in ids:
-            ids.append(m.group(1))
-    if not ids:
-        ids = order[:6]
-    return jsonify({"text": text or "Не вдалось сформулювати відповідь — спробуй інакше.", "products": [dict(found[i], pid=i) for i in ids[:12]],
+        if m.group(1) in found and m.group(1) not in named:
+            named.append(m.group(1))
+    ids = list(dict.fromkeys((shown or []) + named)) or order
+    rows = [dict(found[i], pid=i) for i in ids]
+    if shown_sort == "discount":
+        rows.sort(key=lambda r: (-(r.get("discount") or 0), r.get("new_price") or 1e9)); how = "discount"
+    elif shown_sort == "price":
+        rows.sort(key=lambda r: r.get("new_price") or 1e9); how = "price"
+    else:
+        rows, how = ai_rank(rows)
+    return jsonify({"text": text or "Не вдалось сформулювати відповідь — спробуй інакше.", "products": rows[:60], "sort": how,
                     "actions": actions, "steps": steps})
 
 
