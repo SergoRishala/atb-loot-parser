@@ -2894,12 +2894,21 @@ def ai_generate(body, timeout=90):
         if r.status_code == 200:
             return r.json()
         last = r
+        if r.status_code in (500, 503, 504):                 # Google перевантажений — ще раз за секунду, потім інша модель
+            time.sleep(1.2)
+            r = requests.post(f"{_GL}/models/{model}:generateContent", headers={"x-goog-api-key": key}, json=body, timeout=timeout)
+            if r.status_code == 200:
+                return r.json()
+            last = r
+            continue
         if r.status_code in (404, 429, 400) and ("not found" in r.text.lower() or r.status_code == 429
                                                  or "not supported" in r.text.lower()):
             continue
         break
     t, c = last.text, last.status_code
     print("[ai]", c, tried, t[:300])
+    if c in (500, 503, 504):
+        raise RuntimeError("сервери Google ШІ зараз перевантажені, спробуй ще раз за хвилину")
     if c == 429:
         raise RuntimeError("вичерпано безкоштовний ліміт запитів до ШІ (Google AI Studio), спробуй пізніше")
     if c == 403 and ("has not been used" in t or "SERVICE_DISABLED" in t):
@@ -4075,7 +4084,7 @@ AI_PLAN = """Ти — мозок ШІ-помічника покупця на с�
  "queries": ["2–6 коротких запитів: назва товару/бренду різними способами — українською, як пишуть на упаковці латиницею, розмовні назви. Напр. для «пепсі чи колу двушку»: \"кока кола\", \"coca-cola\", \"пепсі\", \"pepsi\". Без об'єму і зайвих слів."],
  "size": "бажаний об'єм/вага, якщо назвали (\"2 л\"), інакше null",
  "max_price": число або null,
- "sort": "unit — для їжі, напоїв, побутової хімії (порівнюємо ціну за л/кг); discount — для одягу, косметики, техніки, іграшок; price — якщо людина просить найдешевше",
+ "sort": "discount — за замовчуванням (найбільша знижка першою); unit — лише якщо людина просить найвигідніше за літр/кг; price — якщо просить найдешевше",
  "skip_stores": ["ключі магазинів, де такого точно не продають (напр. для коли — аптеки, одяг, косметика); якщо сумніваєшся — не пропускай"],
  "say": "одне коротке речення людині, що зараз робитимеш",
  "question": "лише якщо без уточнення шукати неможливо — коротке питання; інакше null"}
@@ -4087,13 +4096,48 @@ AI_PICK = """Ти — ШІ-помічник покупця. Людина хоч�
 Відбери ЛИШЕ те, що людина справді хоче. Прибери:
 - цілі магазини, де такого не продають (знайдені там товари — сувеніри, одяг, косметика з назвою бренду тощо);
 - сторонні товари: інший товар з тим самим брендом чи словом у назві (напр. для «пепсі» — чипси Doritos /Pepsico/, шкарпетки з принтом Pepsi, ароматизатор Pepsi, «пепсин» у добавках; для «коли» — цукерки зі смаком коли, алкоголь «ром-кола», якщо не просили).
-Залиш усе, що підходить (навіть дорожче). Потім обери 5–10 найвигідніших з урахуванням бажаного об'єму, ціни за л/кг і знижки.
+Суворо дотримуйся вимог людини (напр. «без цукру» — лише Zero / без цукру / light; «2 л» — лише такий об'єм, якщо такі є). Залиш усе, що підходить (навіть дорожче). Відповідай стисло: у "drop" лише id, без повторів. Потім обери 5–10 найвигідніших з урахуванням бажаного об'єму, ціни за л/кг і знижки.
 Поверни JSON:
 {"drop_stores": [{"store": "назва магазину", "why": "дуже коротко"}],
  "drop": [{"why": "що це за зайве, 2–5 слів", "ids": [id, ...]}],
- "sort": "unit | discount | price",
+ "sort": "discount (за замовчуванням) | unit (якщо просили вигідно за л/кг) | price (якщо просили найдешевше)",
  "top": [id, ... від найвигіднішого, 5–10 штук],
  "text": "відповідь людині українською, 2–5 речень: що найвигідніше, де і за скільки, чому (ціна за л/кг, знижка, до якої дати). Без markdown-заголовків. Можна одне коротке уточнення в кінці (напр. в яких магазинах буває)."}"""
+
+
+_S = lambda t, **k: dict(type=t, **k)
+PLAN_SCHEMA = _S("OBJECT", properties={"goal": _S("STRING"), "queries": _S("ARRAY", items=_S("STRING")), "size": _S("STRING", nullable=True),
+                 "max_price": _S("NUMBER", nullable=True), "sort": _S("STRING", enum=["discount", "unit", "price"]),
+                 "skip_stores": _S("ARRAY", items=_S("STRING")), "question": _S("STRING", nullable=True)}, required=["goal", "queries", "sort"])
+PICK_SCHEMA = _S("OBJECT", properties={
+    "drop_stores": _S("ARRAY", items=_S("OBJECT", properties={"store": _S("STRING"), "why": _S("STRING")}, required=["store"])),
+    "drop": _S("ARRAY", items=_S("OBJECT", properties={"why": _S("STRING"), "ids": _S("ARRAY", items=_S("INTEGER"))}, required=["why", "ids"])),
+    "sort": _S("STRING", enum=["discount", "unit", "price"]), "top": _S("ARRAY", items=_S("INTEGER")), "text": _S("STRING")}, required=["drop", "top", "text"])
+ASK_SCHEMA = _S("OBJECT", properties={"specific": _S("BOOLEAN"), "q": _S("STRING"), "options": _S("ARRAY", items=_S("STRING"))}, required=["specific"])
+AI_ASK = """Ти — ШІ-помічник покупця в Україні. Людина написала, що хоче купити. Якщо товар загальний (напр. «спеції», «чипси», «сир», «щось до чаю», «подарунок»),
+придумай уточнення: які різновиди/смаки/види цього товару бувають у супермаркетах України. Поверни JSON:
+{"specific": false, "q": "коротке питання, напр. «Які саме спеції?»", "options": ["10–12 варіантів, кожен починається з доречного емодзі і 1–3 слова, напр. «🌿 Базилік», «🥩 Приправа до м'яса», «🌶 Червоний перець», «🧄 Часник сушений»"]}
+Якщо людина вже назвала конкретний товар/смак/бренд достатньо точно — {"specific": true}."""
+
+
+def api_ai_ask():
+    """Крок 0: різновиди товару кнопками (смаки, види) — для того, чого немає в готовому списку на сторінці."""
+    if not ai_key():
+        return jsonify({"specific": True})
+    if _ai_ratelimit():
+        return jsonify({"specific": True})
+    b = request.get_json(silent=True) or {}
+    t = " ".join(str(b.get("text") or "").split())[:300]
+    if not t:
+        return jsonify({"specific": True})
+    try:
+        out = _ai_call_json(AI_ASK, t, temp=0.4, schema=ASK_SCHEMA)
+    except Exception:
+        return jsonify({"specific": True})
+    opts = [" ".join(str(x).split())[:40] for x in (out.get("options") or []) if str(x).strip()][:12]
+    if out.get("specific") or len(opts) < 3:
+        return jsonify({"specific": True})
+    return jsonify({"specific": False, "q": str(out.get("q") or "Що саме?")[:80], "options": opts})
 
 
 def _ai_conv(msgs):
@@ -4110,14 +4154,53 @@ def _ai_ratelimit():
     return False
 
 
-def _ai_call_json(system, user, temp=0.2):
-    d = ai_generate({"systemInstruction": {"parts": [{"text": system}]},
-                     "contents": [{"role": "user", "parts": [{"text": user}]}],
-                     "generationConfig": {"temperature": temp, "responseMimeType": "application/json"}}, timeout=55)
-    parts = (((d.get("candidates") or [{}])[0].get("content") or {}).get("parts")) or []
-    txt = "".join(p_.get("text", "") for p_ in parts).strip()
-    txt = re.sub(r"^```(?:json)?|```$", "", txt).strip()
-    return json.loads(txt)
+def _json_loose(txt):
+    """JSON від ШІ буває обрізаний або з зайвою комою — пробуємо полагодити."""
+    txt = re.sub(r"^```(?:json)?|```$", "", txt.strip()).strip()
+    try:
+        return json.loads(txt)
+    except Exception:
+        pass
+    t = re.sub(r",\s*([}\]])", r"\1", txt)
+    for cut in range(len(t), max(0, len(t) - 4000), -1):    # відрізаємо хвіст до останнього цілого елемента і закриваємо дужки
+        if t[cut - 1] not in "}]\"0123456789el":
+            continue
+        frag = t[:cut]
+        st, ins, esc_ = [], False, False
+        for ch in frag:
+            if ins:
+                esc_ = (ch == "\\" and not esc_)
+                if ch == '"' and not esc_:
+                    ins = False
+            elif ch == '"':
+                ins = True
+            elif ch in "{[":
+                st.append("}" if ch == "{" else "]")
+            elif ch in "}]" and st:
+                st.pop()
+        if ins:
+            continue
+        try:
+            return json.loads(re.sub(r",\s*$", "", frag) + "".join(reversed(st)))
+        except Exception:
+            continue
+    raise ValueError("ШІ відповів незрозуміло")
+
+
+def _ai_call_json(system, user, temp=0.2, schema=None):
+    cfg = {"temperature": temp, "responseMimeType": "application/json", "maxOutputTokens": 8192}
+    if schema:
+        cfg["responseSchema"] = schema
+    last = None
+    for _ in range(2):
+        d = ai_generate({"systemInstruction": {"parts": [{"text": system}]},
+                         "contents": [{"role": "user", "parts": [{"text": user}]}], "generationConfig": cfg}, timeout=55)
+        parts = (((d.get("candidates") or [{}])[0].get("content") or {}).get("parts")) or []
+        try:
+            return _json_loose("".join(p_.get("text", "") for p_ in parts))
+        except Exception as e:
+            last = e
+    raise last
 
 
 def api_ai_plan():
@@ -4132,7 +4215,7 @@ def api_ai_plan():
         return jsonify({"error": "порожньо"}), 400
     stores = "; ".join(f"{x.get('k')} — {x.get('n')} — {x.get('g') or ''}" for x in (b.get("stores") or [])[:40] if isinstance(x, dict))
     try:
-        plan = _ai_call_json(AI_PLAN + stores, _ai_conv(msgs))
+        plan = _ai_call_json(AI_PLAN + stores, _ai_conv(msgs), schema=PLAN_SCHEMA)
     except Exception as e:
         log_exc("ШІ план")
         return jsonify({"error": "ШІ зараз не відповідає: " + str(e)[:200]}), 502
@@ -4159,7 +4242,7 @@ def api_ai_pick():
     last = next((str(m.get("text")) for m in reversed(msgs) if m.get("role") != "ai"), "")
     try:
         out = _ai_call_json(AI_PICK.replace("{goal}", str(b.get("goal") or last)[:300]).replace("{last}", last[:500]),
-                            "Розмова:\n" + _ai_conv(msgs) + "\n\nТовари:\n" + "\n".join(lines))
+                            "Розмова:\n" + _ai_conv(msgs) + "\n\nТовари:\n" + "\n".join(lines), schema=PICK_SCHEMA)
     except Exception as e:
         log_exc("ШІ відбір")
         return jsonify({"error": "ШІ зараз не відповідає: " + str(e)[:200]}), 502
@@ -4347,6 +4430,7 @@ app = Flask(__name__)
 app.add_url_rule("/api/search1", view_func=api_search1)
 app.add_url_rule("/api/ai/chat", view_func=api_ai_chat, methods=["POST"])
 app.add_url_rule("/api/ai/plan", view_func=api_ai_plan, methods=["POST"])
+app.add_url_rule("/api/ai/ask", view_func=api_ai_ask, methods=["POST"])
 app.add_url_rule("/api/ai/pick", view_func=api_ai_pick, methods=["POST"])
 
 
@@ -5616,7 +5700,7 @@ def _guard():
         return None
     if request.method in ("GET", "HEAD") and (p in _PUBLIC_OK or p.startswith(("/logos/", "/static/"))):
         return None
-    if request.method == "POST" and p in ("/api/suggest", "/api/track", "/api/ai/chat", "/api/ai/plan", "/api/ai/pick"):   # пропозиція магазину і статистика — від будь-кого
+    if request.method == "POST" and p in ("/api/suggest", "/api/track", "/api/ai/chat", "/api/ai/plan", "/api/ai/pick", "/api/ai/ask"):   # пропозиція магазину і статистика — від будь-кого
         return None
     return jsonify({"error": "Це дія для адміністратора — увійди на /admin"}), 403
 AUTO_UPDATE_AT = (0, 1)                 # щодня о 00:01

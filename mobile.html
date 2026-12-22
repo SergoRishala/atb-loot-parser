@@ -121,7 +121,9 @@ body.aiopen .shade{z-index:62}body.aiopen .sheet{z-index:63}
 .aiprods .aipc{scroll-snap-align:start}
 .aiw{display:flex;flex-direction:column;gap:10px}.aiw>*{flex:none}
 .aisteps{display:flex;flex-direction:column;gap:7px;font-size:13.5px;line-height:1.35;white-space:normal;min-width:240px}
-.ais{display:flex;gap:9px;align-items:flex-start}.ais.nw{animation:aisIn .3s ease-out}.ais i{font-style:normal;width:18px;flex:none;text-align:center}
+.ais{display:flex;gap:9px;align-items:flex-start}.aisteps .nw{animation:aisIn .3s ease-out}
+.aisteps.live{min-height:44px}.aistat{font-size:12.5px;color:#8a8d93;margin-top:6px;padding-left:27px}
+details.aisteps summary{list-style:none;cursor:pointer;font-weight:600;color:#3c4046}details.aisteps summary::-webkit-details-marker{display:none}.aidet{color:#8a8d93;font-weight:500;font-size:12.5px;white-space:nowrap}details.aisteps[open] summary{margin-bottom:8px}details.aisteps[open] .aidet{display:none}.ais i{font-style:normal;width:18px;flex:none;text-align:center}
 .ais.run span{color:#111;font-weight:600}.ais.ok span{color:#4b4f56}.ais.err span{color:#991b1b}
 @keyframes aisIn{from{opacity:0;transform:translateY(4px)}}
 .spin{display:inline-block;width:13px;height:13px;border:2px solid #d5d7db;border-top-color:#111;border-radius:50%;animation:spin .7s linear infinite;vertical-align:-2px}
@@ -131,7 +133,7 @@ body.aiopen .shade{z-index:62}body.aiopen .sheet{z-index:63}
 .aipc .star{position:absolute;left:8px;bottom:auto;top:36px;background:#f5b301;color:#111;font-size:10.5px;font-weight:800;border-radius:7px;padding:1px 6px;z-index:1}
 .aichs{display:flex;flex-wrap:wrap;gap:8px}.aichs.done{opacity:.55}
 .aich{display:inline-flex!important;flex-direction:row!important;align-items:center;white-space:nowrap;gap:7px;border:0;background:#fff;border-radius:999px;padding:9px 15px;font:inherit;font-size:15px;font-weight:600;color:#111;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.08);transition:transform .12s,background .15s,color .15s}
-.aich:active{transform:scale(.95)}.aich.on{background:#111;color:#fff}.aich i{display:block!important;width:12px;height:12px;border-radius:50%;flex:none;margin:0!important;position:static!important}.aich.st.on i{box-shadow:0 0 0 2px #fff}
+.aich:active{transform:scale(.95)}.aich.on{background:#111;color:#fff}.aich i{display:block!important;width:12px;height:12px;border-radius:50%;flex:none;margin:0!important;position:static!important}.aich.st{padding:5px 14px 5px 5px}.aich .slogo{position:static!important;width:28px;height:28px;border:0;box-shadow:none;flex:none}.aich.st.on .slogo{box-shadow:0 0 0 2px #fff}
 .aich-go{display:flex;gap:8px;justify-content:flex-end}.aich-go button{border:0;border-radius:999px;padding:10px 16px;font:inherit;font-size:14.5px;font-weight:700;cursor:pointer}
 .aich-any{background:#e9eaec;color:#111}.aich-ok{background:#111;color:#fff}.aich-ok:disabled{opacity:.35}
 .aimore{flex:none;align-self:center;padding:0 16px;font-weight:800;color:#6b6f76}
@@ -153,6 +155,7 @@ body.aiopen .shade{z-index:62}body.aiopen .sheet{z-index:63}
 .aip-in textarea:focus{border-color:#111}
 .aip-in button{width:44px;height:44px;border-radius:50%;border:0;background:#111;color:#fff;font-size:18px;cursor:pointer;flex:none}
 .aip-in button:disabled{opacity:.4}
+.aip-in button.stop{background:#e11d2a;display:flex;align-items:center;justify-content:center}.stopi{display:block;width:14px;height:14px;border-radius:3px;background:#fff}
 .tabs .badge{top:-4px;right:calc(50% - 22px)}
 
 /* ── нижні шторки ── */
@@ -1061,7 +1064,7 @@ svg.fxbg path{fill:var(--bc)}
   <form class="sform" id="sform" action="javascript:void 0" onsubmit="event.preventDefault();doSearch();return false"><label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
    <input id="q" placeholder="Пошук товарів або брендів" autocomplete="off" enterkeyhint="search"><button type="button" class="clr hidden" id="qx" aria-label="Очистити">✕</button><button type="button" class="sgo ex hidden" id="qex">Точний</button><button type="submit" class="sgo" id="qgo">Пошук</button></label></form>
   <button class="round" onclick="openSort()" aria-label="Сортувати"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#222" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/></svg><span class="dot hidden" id="sortDot"></span></button>
-  <span class="sver" id="sver" title="Версія сайту">v 22.19</span>
+  <span class="sver" id="sver" title="Версія сайту">v 22.20</span>
  </div>
  <div id="dbView" class="dbv hidden"><div class="dbv-h"><b>🗄 База товарів</b><input id="dbq" placeholder="Пошук у базі: назва, магазин, акція…" oninput="dbRender(0)" autocomplete="off">
   <select id="dbs" onchange="dbRender(0)"></select><span id="dbn" class="dbn"></span><button class="xbtn" onclick="closeDbView()">✕</button></div>
@@ -2342,7 +2345,7 @@ function aiStoreMentioned(t){const s=" "+t.toLowerCase()+" ";if(/(всі|усі|
 function aiStoreOpts(){return SEARCH_KEYS.filter(k=>SBY[k]&&!isHid(k)).map(k=>k)}
 let AIPEND=null;   // {text, queue:[ask...], ans:[], stores:null}
 function aiAskHtml(m,idx){const a=m.ask,sel=new Set(a.sel||[]),done=!!m.done;
- const opts=a.kind==="stores"?a.o.map(k=>{const s=SBY[k]||{};return `<button class="aich st${sel.has(k)?" on":""}" ${done?"disabled":""} onclick="aiPickOpt(${idx},'${k}')"><i style="background:${BC(s)}"></i>${esc(s.l||s.n||k)}</button>`}).join("")
+ const opts=a.kind==="stores"?a.o.map(k=>{const s=SBY[k]||{};return `<button class="aich st${sel.has(k)?" on":""}" ${done?"disabled":""} onclick="aiPickOpt(${idx},'${k}')"><span class="slogo" style="--c:${s.c}">${logoHtml(s)}</span>${esc(s.l||s.n||k)}</button>`}).join("")
   :a.o.map(o=>`<button class="aich${sel.has(o)?" on":""}" ${done?"disabled":""} onclick="aiPickOpt(${idx},this.dataset.v)" data-v="${esc(o)}">${esc(o)}</button>`).join("");
  return `<div class="am a">${esc(a.q)}</div><div class="aichs${done?" done":""}">${opts}</div>${done?"":`<div class="aich-go"><button class="aich-any" onclick="aiAnswer(${idx},1)">${a.kind==="stores"?"🌍 Усі магазини":"🤷 Будь-який"}</button><button class="aich-ok" onclick="aiAnswer(${idx})" ${sel.size?"":"disabled"}>Далі →</button></div>`}`}
 function aiPickOpt(idx,v){const m=AIM[idx];if(!m||m.done)return;const s=new Set(m.ask.sel||[]);s.has(v)?s.delete(v):s.add(v);m.ask.sel=[...s];haptic&&haptic();
@@ -2367,7 +2370,11 @@ function aiMsgHtml(m,idx){
  if(m.ask)return aiAskHtml(m,idx);
  if(m.err&&!m.steps)return `<div class="am a err">${esc(m.text)}</div>`;
  let h="";
- if(m.steps&&m.steps.length)h+=`<div class="am a aisteps">${m.steps.map(s=>{const nw=s.a?"":" nw";s.a=1;return `<div class="ais ${s.st}${nw}"><i>${s.st==="run"?'<b class="spin"></b>':s.st==="err"?"⚠️":s.ic||"✓"}</i><span>${s.h||esc(s.t)}</span></div>`}).join("")}</div>`;
+ const stepH=s=>`<div class="ais ${s.st}"><i>${s.st==="run"?'<b class="spin"></b>':s.st==="err"?"⚠️":s.ic||"✓"}</i><span>${s.h||esc(s.t)}</span></div>`;
+ if(m.steps&&m.steps.length){
+  if(m.run){const cur=m.steps[m.steps.length-1];const k=m.steps.length+"|"+(cur.t||"");const nw=m._lk!==k;m._lk=k;
+   h+=`<div class="am a aisteps live"><div class="${nw?"nw":""}">${stepH(cur)}</div>${m.stat?`<div class="aistat">${m.stat}</div>`:""}</div>`}
+  else h+=`<details class="am a aisteps"><summary>${m.sum||"✅ Готово"} <span class="aidet">що я робив ›</span></summary>${m.steps.map(stepH).join("")}</details>`}
  const P=m.products||[];
  if(P.length){const top=new Set(m.top||[]);const lim=m.run?150:P.length;
   h+=`<div class="aisort">${plural(P.length,"товар","товари","товарів")}${m.sort&&!m.run?" · "+SORTN[m.sort]:""} →</div><div class="aiprods" id="aip${idx}">${P.slice(0,lim).map(r=>aiCard(r,top.has(r.key))).join("")}${P.length>lim?`<div class="aimore">+${P.length-lim}</div>`:""}</div>`}
@@ -2389,7 +2396,10 @@ function aiLive(now){clearTimeout(AIRT);const go=()=>{const box=$("aiMsgs"),i=AI
   if(box.scrollHeight-box.scrollTop-box.clientHeight<260)box.scrollTop=box.scrollHeight};
  if(now)go();else AIRT=setTimeout(go,250)}
 const aiWait=ms=>new Promise(r=>setTimeout(r,ms));
-async function aiPost(url,body){const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+let AICTL=null;
+function aiBusy(on){AIBUSY=on;const b=$("aiSend");b.disabled=false;b.classList.toggle("stop",on);b.innerHTML=on?'<i class="stopi"></i>':"➤";b.setAttribute("aria-label",on?"Зупинити":"Надіслати")}
+function aiStop(){if(AICTL)AICTL.abort()}
+async function aiPost(url,body){const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal:AICTL&&AICTL.signal});
  const d=await r.json().catch(()=>({error:"Помилка відповіді"}));if(!r.ok||d.error)throw new Error(d.error||"ШІ не відповів");return d}
 function aiRank(rows,sort){
  if(sort==="price")return rows.sort((a,b)=>(a.new_price||1e9)-(b.new_price||1e9));
@@ -2399,13 +2409,13 @@ function aiRank(rows,sort){
  const A=rows.filter(r=>main&&r.unit_label===main&&r.unit_price).sort((a,b)=>a.unit_price-b.unit_price),B=rows.filter(r=>!A.includes(r)).sort((a,b)=>(b.discount||0)-(a.discount||0));
  return A.concat(B)}
 // шукаємо так само, як звичайний пошук сайту: база + кожен магазин окремо
-async function aiSearchQ(q,keys,onRows){const words=normT(q).split(" ").filter(Boolean);
+async function aiSearchQ(q,keys,onRows){const words=normT(q).split(" ").filter(Boolean);const top=AICTL;
  const loc=ROWS.filter(r=>{const n=r._n||(r._n=" "+normT(r.name)+" "+normT(r.store)+" ");return words.every(w=>n.includes(w))});
  onRows("База",loc);
- await Promise.all(keys.map(async k=>{const ac=new AbortController(),t=setTimeout(()=>ac.abort(),25000);
+ await Promise.all(keys.map(async k=>{const ac=new AbortController(),t=setTimeout(()=>ac.abort(),25000);if(top)top.signal.addEventListener("abort",()=>ac.abort());
   try{const d=await (await fetch(`/api/search1?store=${encodeURIComponent(k)}&q=${encodeURIComponent(q)}`,{signal:ac.signal})).json();onRows(SBY[k].n,d.rows||[])}
-  catch(e){onRows(SBY[k].n,[])}finally{clearTimeout(t)}}))}
-function aiAsk(text){text=String(text||"").trim();if(!text||AIBUSY)return;
+  catch(e){onRows(SBY[k].n,[])}finally{clearTimeout(t)}}));if(top&&top.signal.aborted)throw new Error("stop")}
+async function aiAsk(text){text=String(text||"").trim();if(!text||AIBUSY)return;
  // відкрите питання з кнопками, а людина написала текстом — це відповідь на нього
  const last=AIM[AIM.length-1];
  if(AIPEND&&last&&last.ask&&!last.done){last.done=true;AIM.push({role:"user",text});
@@ -2413,15 +2423,19 @@ function aiAsk(text){text=String(text||"").trim();if(!text||AIBUSY)return;
   else if(!AIQ_SKIP.test(text.toLowerCase()))AIPEND.ans.push(text);
   aiNextQ();return}
  AIPEND=null;AIM.push({role:"user",text});
- const isFollow=AIM.some(m=>m.role==="ai"&&m.products&&m.products.length)&&text.split(/\s+/).length<=4&&!aiFindQ(text);
- const queue=[];const fq=aiFindQ(text);if(fq)queue.push({kind:"opt",q:fq.q,o:fq.o});
- if(!aiStoreMentioned(text)&&!isFollow){let pre=[];try{pre=JSON.parse(localStorage.getItem("aistores")||"[]")}catch(e){}
+ const queue=[];let fq=aiFindQ(text);
+ if(!fq&&!AIQ.some(([re])=>re.test(text.toLowerCase()))){   // немає в готовому списку — ШІ придумує різновиди з емодзі
+  AIM.push({role:"ai",run:true,steps:[{t:"Думаю, які бувають варіанти…",st:"run"}]});AICTL=new AbortController();aiBusy(true);aiRender();
+  try{const d=await aiPost("/api/ai/ask",{text});if(!d.specific&&d.options)fq={q:d.q,o:d.options}}catch(e){}
+  AIM.pop();AICTL=null;aiBusy(false)}
+ if(fq)queue.push({kind:"opt",q:fq.q,o:fq.o});
+ if(!aiStoreMentioned(text)){let pre=[];try{pre=JSON.parse(localStorage.getItem("aistores")||"[]")}catch(e){}
   queue.push({kind:"stores",q:"У яких магазинах шукати? Обери кілька або всі",o:aiStoreOpts(),sel:pre.filter(k=>SBY[k])})}
  if(queue.length){AIPEND={text,queue,ans:[],stores:null};aiNextQ();return}
  aiRun(text,null)}
 async function aiRun(text,onlyStores){if(AIBUSY)return;
  const M={role:"ai",run:true,steps:[],products:[]};AIM.push(M);const idx=AIM.length-1;
- AIBUSY=true;$("aiSend").disabled=true;aiRender();
+ AICTL=new AbortController();aiBusy(true);aiRender();let found=0,removed=0,plan={};
  track("search",{q:text,ai:1});
  const step=(t,st="run",ic)=>{const s={t,st,ic};M.steps.push(s);aiLive(1);return s};
  const conv=AIM.filter(m=>m.role==="user"||(m.text&&!m.run&&!m.err)).slice(-12).map(m=>({role:m.role==="user"?"user":"ai",text:m.text}));
@@ -2429,7 +2443,7 @@ async function aiRun(text,onlyStores){if(AIBUSY)return;
  try{
   let s=step("Розумію, що саме треба…");
   const stores=SEARCH_KEYS.filter(k=>SBY[k]).map(k=>({k,n:SBY[k].n,g:SBY[k].g}));
-  const plan=await aiPost("/api/ai/plan",{messages:conv,stores});
+  plan=await aiPost("/api/ai/plan",{messages:conv,stores});
   if(plan.question&&!(plan.queries||[]).length){M.steps.pop();M.text=plan.question;throw 0}
   s.st="ok";s.ic="🧠";s.t="Зрозумів: "+(plan.goal||text);
   const skip=new Set(plan.skip_stores||[]);
@@ -2441,10 +2455,10 @@ async function aiRun(text,onlyStores){if(AIBUSY)return;
    const per={},st=step(`Шукаю «${q}» у ${plural(keys.length,"магазині","магазинах","магазинах")}…`);let n=0;
    const upd=()=>{const L=Object.entries(per).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]);st.h=`${st.st==="run"?"Шукаю":"Знайшов за"} «<b>${esc(q)}</b>»: ${n}${L.length?" — "+L.map(([a,b])=>`${esc(a)} ${b}`).join(" · "):""}`;aiLive()};
    await aiSearchQ(q,keys,(name,rows)=>{for(const r0 of rows){const r=sbRow({...r0});const dk=r.store+"|"+normT(r.name)+"|"+r.new_price;if(seen.has(r.key)||seen.has(dk))continue;seen.set(r.key,1);seen.set(dk,1);M.products.push(r);BYK.set(r.key,r);n++;per[name]=(per[name]||0)+1}upd()});
-   st.st="ok";st.ic="🔎";upd()}
+   st.st="ok";st.ic="🔎";upd();found=M.products.length;M.stat=`Знайдено ${plural(found,"товар","товари","товарів")}`}
   if(!M.products.length){M.text="Нічого не знайшов у магазинах. Спробуй назвати товар інакше або коротше.";throw 0}
   const box=()=>document.querySelector(`[data-ai="${idx}"] .aiprods`);
-  const vanish=async keys=>{const b=box();if(b)b.querySelectorAll(".aipc").forEach(c=>{if(keys.has(c.dataset.k))c.classList.add("gone")});await aiWait(650);
+  const vanish=async keys=>{removed+=keys.size;M.stat=`Знайдено ${found} · прибрано ${removed} · залишилось ${M.products.length-keys.size}`;aiLive(1);await aiWait(80);const b=box();if(b)b.querySelectorAll(".aipc").forEach(c=>{if(keys.has(c.dataset.k))c.classList.add("gone")});await aiWait(650);
    M.products=M.products.filter(r=>!keys.has(r.key));aiLive(1);await aiWait(200)};
   // 1) магазини інколи на запит видають щось стороннє (кабель на «чипси») — прибираємо все, де в назві немає жодного слова з запитів
   const stems=[...new Set((plan.queries||[]).concat([text]).flatMap(q=>normT(q).split(" ")).filter(w=>w.length>=3&&!/^(для|без|або|чи|та|все|щось|треба|мені|типу|знайди|купити|найдешев|вигідн|акці|знижк)/.test(w)).map(w=>w.replace(/і/g,"и").slice(0,Math.max(3,Math.min(6,w.length-2)))))];
@@ -2454,7 +2468,7 @@ async function aiRun(text,onlyStores){if(AIBUSY)return;
   s=step(`Переглядаю ${plural(all.length,"товар","товари","товарів")}: назви, магазини, об'єми, знижки…`);
   const items=all.map((r,i)=>({i,s:r.store,n:r.name,p:r.new_price,d:r.discount||0,v:r.volume||"",u:r.unit_price?`${r.unit_price} ₴/${String(r.unit_label||"").replace(/^за\s*1?\s*/,"")}`:""}));
   // 2) ШІ перевіряє ВСІ товари: по 300 за раз (кілька частин паралельно), далі ще раз — найкращих, щоб обрати вигідні й написати відповідь
-  let pick;
+  let pick;try{
   if(items.length<=300)pick=await aiPost("/api/ai/pick",{goal:plan.goal,messages:conv,items});
   else{const parts=[];for(let i=0;i<items.length&&parts.length<4;i+=300)parts.push(items.slice(i,i+300));
    const res=await Promise.all(parts.map(p=>aiPost("/api/ai/pick",{goal:plan.goal,messages:conv,items:p,mode:"filter"}).catch(()=>({drop:[],drop_stores:[]}))));
@@ -2465,26 +2479,33 @@ async function aiRun(text,onlyStores){if(AIBUSY)return;
    if(items.length>checked.size)pick.drop.push({why:"не встиг перевірити",ids:items.filter(x=>!checked.has(x.i)).map(x=>x.i)});
    const gone=new Set(pick.drop.flatMap(g=>g.ids));const dsn=new Set(pick.drop_stores.map(d=>String(d.store).toLowerCase()));
    const left=items.filter(x=>!gone.has(x.i)&&!dsn.has(String(x.s).toLowerCase()));
-   const best=aiRank(left.map(x=>Object.assign({},all[x.i],{_i:x.i})),plan.sort||"unit").slice(0,250).map(r=>items[r._i]);
+   const best=aiRank(left.map(x=>Object.assign({},all[x.i],{_i:x.i})),plan.sort||"discount").slice(0,250).map(r=>items[r._i]);
    const fin=await aiPost("/api/ai/pick",{goal:plan.goal,messages:conv,items:best});
    pick.drop=pick.drop.concat(fin.drop||[]);pick.top=fin.top;pick.text=fin.text;pick.sort=fin.sort}
-  s.st="ok";s.ic="👀";s.t=`Переглянув ${plural(all.length,"товар","товари","товарів")}`;aiLive(1);
+  }catch(e){if(AICTL.signal.aborted)throw e;
+   s.st="err";s.t="ШІ не зміг переглянути товари ("+String(e.message||e).slice(0,80)+") — показую всі знайдені за запитом";
+   pick={drop:[],drop_stores:[],top:[],sort:plan.sort||"discount",text:"⚠️ Не вдалося перевірити товари через ШІ, тому показую всі знайдені за запитом, від найбільшої знижки. Спробуй ще раз за хвилину — тоді приберу зайве."}}
+  if(s.st!=="err"){s.st="ok";s.ic="👀";s.t=`Переглянув ${plural(all.length,"товар","товари","товарів")}`}aiLive(1);
   const dropS=(pick.drop_stores||[]).map(d=>d.store).filter(Boolean);
   if(dropS.length){const ns=new Set(dropS.map(x=>x.toLowerCase()));const ks=new Set(M.products.filter(r=>ns.has(String(r.store).toLowerCase())||ns.has(String((SBY[r.store]||{}).l||"").toLowerCase())).map(r=>r.key));
    if(ks.size){step(`Прибираю магазини, де такого не продають: ${dropS.join(", ")} (−${ks.size})`,"ok","🚫");await vanish(ks)}}
   for(const g of pick.drop||[]){const ks=new Set(g.ids.map(i=>(all[i]||{}).key).filter(k=>k&&M.products.some(r=>r.key===k)));if(!ks.size)continue;
    step(`Прибираю зайве: ${g.why} (−${ks.size})`,"ok","🗑");await vanish(ks)}
-  const sort=pick.sort||plan.sort||"unit";M.sort=sort;
+  const sort=pick.sort||plan.sort||"discount";M.sort=sort;
   step("Сортую: "+SORTN[sort],"ok","↕️");
   const topK=(pick.top||[]).map(i=>(all[i]||{}).key).filter(k=>k&&M.products.some(r=>r.key===k));M.top=topK;
   const rest=aiRank(M.products.filter(r=>!topK.includes(r.key)),sort);
   M.products=topK.map(k=>M.products.find(r=>r.key===k)).concat(rest);
   step(`Залишилось ${plural(M.products.length,"підхожий товар","підхожі товари","підхожих товарів")}, найвигідніші — першими`,"ok","✅");
   M.text=pick.text||"";
- }catch(e){if(e&&e.message){M.err=true;M.text=e.message;const r=M.steps.find(x=>x.st==="run");if(r)r.st="err"}}
+ }catch(e){
+  if(AICTL.signal.aborted){const r=M.steps.find(x=>x.st==="run");if(r)r.st="err";M.steps.push({t:"Зупинено",st:"ok",ic:"⏹"});
+   if(M.products.length){M.sort=M.sort||"discount";M.products=aiRank(M.products,M.sort)}M.text=M.text||"Зупинив. Що змінити в пошуку?"}
+  else if(e&&e.message){M.err=true;M.text=e.message;const r=M.steps.find(x=>x.st==="run");if(r)r.st="err"}}
  M.steps.forEach(x=>{if(x.st==="run")x.st="ok"});M.run=false;M.products=M.products.slice(0,80);
- AIBUSY=false;$("aiSend").disabled=false;aiSave();aiLive(1);aiScroll()}
-$("aiForm").addEventListener("submit",e=>{e.preventDefault();const t=$("aiText");const v=t.value;t.value="";t.style.height="";aiAsk(v)});
+ M.sum=found?`🔎 Знайшов ${found}${removed?` · 🧹 прибрав ${removed}`:""} · ✅ ${plural(M.products.length,"підхожий","підхожі","підхожих")}`:"";delete M.stat;
+ AICTL=null;aiBusy(false);aiSave();aiLive(1);aiScroll()}
+$("aiForm").addEventListener("submit",e=>{e.preventDefault();if(AIBUSY){aiStop();return}const t=$("aiText");const v=t.value;t.value="";t.style.height="";aiAsk(v)});
 $("aiText").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();$("aiForm").requestSubmit()}});
 $("aiText").addEventListener("input",e=>{const t=e.target;t.style.height="";t.style.height=Math.min(120,t.scrollHeight)+"px"});
 function getK(){return innerWidth>=900?.27:$("app").clientWidth/2160}
