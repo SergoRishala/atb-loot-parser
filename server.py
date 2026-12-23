@@ -5713,7 +5713,18 @@ def api_probe():
                                   "loc": (re.search(r"(?:Ваш магазин|location|city)[^<]{0,80}", html, re.I) or re.search(r"$^", "x") or [None])[0] if re.search(r"(?:Ваш магазин|location|city)[^<]{0,80}", html, re.I) else None}})
         except Exception as e:
             out.append({"backend": name, "error": str(e)[:160], "ms": int((time.time() - t) * 1000)})
-    return jsonify({"url": url, "src": SRC, "region": os.environ.get("VERCEL_REGION"), "results": out})
+    ms = None
+    if key in MS_SHOPS and q:
+        try:
+            c = MS_SHOPS[key]
+            r = requests.get("https://api.multisearch.io/", timeout=15, params={"id": c["id"], "query": q, "uid": c.get("uid", "guest"), "lang": "uk",
+                             "limit": 3, "offset": 0, "categories": 0, "fields": "name,price", **({"key": c["key"]} if c.get("key") else {}),
+                             **({"location": c["location"]} if c.get("location") else {})},
+                             headers={**HEADERS, "Accept": "application/json", "Referer": c["ref"], "Origin": c["ref"].rstrip("/")})
+            ms = {"status": r.status_code, "body": r.text[:300]}
+        except Exception as e:
+            ms = {"error": str(e)[:200]}
+    return jsonify({"url": url, "src": SRC, "region": os.environ.get("VERCEL_REGION"), "results": out, "multisearch": ms})
 
 
 def search_worker():
