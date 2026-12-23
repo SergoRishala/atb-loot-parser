@@ -4493,12 +4493,29 @@ def api_ai_chat():
 MAC_SEARCH = {"atb", "eva", "avrora", "jysk"}
 
 
+def search_db_store(k, q, note):
+    """Запасний пошук у нашій базі (Supabase), коли сайт магазину недоступний з Vercel, а домашній комп'ютер вимкнений."""
+    name = store_name(k)
+    words = [w for w in re.split(r"\s+", re.sub(r"[^\w'’ -]", " ", q.lower())) if len(w) >= 2][:4]
+    if not words:
+        return {"store": k, "name": name, "rows": [], "error": note}
+    f = [("select", AI_COLS), ("store", f"eq.{name}"), ("limit", "60"), ("order", "discount.desc.nullslast")]
+    for w in words:
+        stem = w if len(w) <= 4 else w[:max(4, len(w) - 2)]
+        f.append(("name", f"ilike.*{stem}*"))
+    try:
+        rows = supa_req("GET", "products?" + urlencode(f, safe="*(),.")).json()
+    except Exception:
+        rows = []
+    return {"store": k, "name": name, "rows": rows, "via": "db",
+            "error": None if rows else note, "note": "з бази (сайт магазину зараз недоступний)"}
+
+
 def search_via_mac(k, q):
     name = store_name(k)
     ws = worker_status()
     if not ws.get("online"):
-        return {"store": k, "name": name, "rows": [], "offline": True,
-                "error": "цей магазин шукається через домашній комп'ютер — зараз він вимкнений"}
+        return search_db_store(k, q, "цей магазин шукається через домашній комп'ютер — зараз він вимкнений, а в базі нічого не знайшлось")
     qid = uuid.uuid4().hex[:10]
     supa_req("POST", "queue", data=json.dumps([{"id": qid, "kind": "search", "params": {"store": k, "q": q}}],
                                                ensure_ascii=False).encode(), headers={"Prefer": "return=minimal"})
@@ -4518,7 +4535,7 @@ def search_via_mac(k, q):
                  headers={"Prefer": "return=minimal"})
     except Exception:
         pass
-    return {"store": k, "name": name, "rows": [], "error": "домашній комп'ютер не встиг відповісти"}
+    return search_db_store(k, q, "домашній комп'ютер не встиг відповісти, а в базі нічого не знайшлось")
 
 
 def search_one(k, q):
