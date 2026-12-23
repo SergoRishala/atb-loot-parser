@@ -145,7 +145,13 @@ def _session(i):
     return s
 
 
+_HCACHE = {}                            # короткий кеш сторінок, уже завантажених під час підрахунку сторінок
+
+
 def get_html(url, tries=2):
+    c = _HCACHE.pop(url, None)
+    if c and time.time() - c[0] < 300:
+        return c[1]
     u = urlparse(url)
     host = u.netloc
     referer = f"{u.scheme}://{host}/"
@@ -1044,6 +1050,7 @@ STORES = [
     {"key": "fora", "name": "Фора", "emoji": "🟢", "color": "#E2001A", "host": "fora.ua", "ready": True},
     {"key": "anc", "name": "АНЦ", "emoji": "💚", "color": "#00A651", "host": "anc.net.ua", "ready": True},
     {"key": "apteka911", "name": "Аптека 9-1-1", "emoji": "❤️", "color": "#E31E24", "host": "apteka911.ua", "ready": True},
+    {"key": "apteka3i", "name": "Аптека 3і", "emoji": "💙", "color": "#2B2E83", "host": "3i.ua", "ready": True},
     {"key": "apteka", "name": "Бажаємо здоров'я", "emoji": "💙", "color": "#0A5DB5", "host": "apteka.net.ua", "ready": True},
     {"key": "blyzenko", "name": "Близенько", "emoji": "🥬", "color": "#8FC95C", "host": "blyzenko.ua", "ready": True},
     {"key": "rukavychka", "name": "Рукавичка", "emoji": "🧤", "color": "#F37021", "host": "rukavychka.ua", "ready": True},
@@ -1796,6 +1803,33 @@ def parse_911(soup):
     return out
 
 
+def _911_page(url, p):
+    base = re.sub(r"/page=\d+$", "", url.split("?")[0].rstrip("/"))
+    return base if p <= 1 else f"{base}/page={p}"
+
+
+def pages_911(soup, url, n1):
+    """9-1-1 показує по 50 товарів, далі — «/page=N» (кнопки сторінок малює JavaScript). Рахуємо, поки йдуть нові товари."""
+    if n1 < 40 or "/search" in url:
+        return (1, lambda p: url)
+    prev = {r["url"] for r in parse_911(soup)}
+    last = 1
+    for p in range(2, 41):
+        u = _911_page(url, p)
+        try:
+            html = get_html(u)
+        except Exception:
+            break
+        cur = {r["url"] for r in parse_911(mksoup(html))}
+        if not cur or cur <= prev:
+            break
+        _HCACHE[u] = (time.time(), html)
+        last, prev = p, cur
+        if len(cur) < 40:
+            break
+    return (last, lambda p: _911_page(url, p))
+
+
 def parse_911_promos(soup):
     out, seen = [], set()
     for it in soup.select(".actions-list__item"):
@@ -1807,6 +1841,61 @@ def parse_911_promos(soup):
         out.append({"title": (img.get("alt") if img else "") or " ".join(a.get_text(" ", strip=True).split()) or "Акція 9-1-1",
                     "url": urljoin(A911, a["href"]), "image": img_url(img, A911) if img else ""})
     return out
+
+
+# ═════════════════════════ АПТЕКА 3і (3i.ua — HTML; старої ціни немає — рахуємо з % знижки) ═════════════════════════
+A3I = "https://3i.ua/"
+
+
+def parse_3i(soup):
+    out, seen = [], set()
+    for f in soup.select("form.product"):
+        a = f.select_one("a[href]")
+        if not a:
+            continue
+        url = urljoin(A3I, a["href"]).split("#")[0]
+        if url in seen:
+            continue
+        seen.add(url)
+        name = " ".join((f.select_one(".name") or a).get_text(" ", strip=True).split())
+        pr = f.select_one(".price")
+        new = to_float(pr.get_text(" ", strip=True)) if pr else None
+        if not name or not new:              # «В наявності» без ціни — ціна лише в певному місті, пропускаємо
+            continue
+        disc = None
+        for m in f.select(".TL img, .TR img, .BL img, .BR img"):
+            d = discount_in(m.get("alt") or "")
+            if d:
+                disc = d
+                break
+        old = round(new / (1 - disc / 100), 2) if disc and 0 < disc < 95 else None
+        img = f.select_one("img.responsive") or f.select_one("img")
+        out.append(make_row("Аптека 3і", name, url, img_url(img, A3I) if img else "", old, new, disc))
+    return out
+
+
+def parse_3i_promos(soup):
+    out, seen = [], set()
+    for a in soup.select(".items > a[href]"):
+        if a["href"] in seen:
+            continue
+        seen.add(a["href"])
+        img, t = a.select_one("img"), a.select_one(".title")
+        out.append({"title": " ".join((t.get_text(" ", strip=True) if t else "") .split()) or (img.get("alt") if img else "") or "Акція 3і",
+                    "url": urljoin(A3I, a["href"]), "image": img_url(img, A3I) if img else ""})
+    return out
+
+
+def _3i_page(url, p):
+    """3i.ua: сторінки — /page-N перед ?query (https://3i.ua/search/page-2?search=…)."""
+    u = urlparse(url)
+    path = re.sub(r"/page-\d+$", "", u.path.rstrip("/"))
+    return urlunparse(u._replace(path=path + (f"/page-{p}" if p > 1 else "")))
+
+
+def pages_3i(soup, url, n1):
+    nums = [int(m.group(1)) for a in soup.select(".pagination a[href]") for m in [re.search(r"/page-(\d+)", a["href"])] if m]
+    return (max(nums + [1]), lambda p: _3i_page(url, p))
 
 
 # ═════════════════════════ ЕПІЦЕНТР (epicentrk.ua — HTML з data-атрибутами, сторінки ?PAGEN_1=N) ═════════════════════════
@@ -2141,8 +2230,12 @@ ADAPTERS = {
             "parser": lambda soup: [], "pager": ".nothing", "param": "_p", "promos_url": ANC + "discounts", "promos_parser": parse_anc_promos,
             "promos_sort": promo_sort_by_count(lambda u: anc_api_page(u)[0].get("total")),
             "search": lambda q: f"{ANC}search/{quote(q)}"},
+    "apteka3i": {"base": A3I, "parser": parse_3i, "pager": ".nothing", "param": "page", "pages": pages_3i,
+                 "promos_url": A3I + "promos", "promos_parser": parse_3i_promos,
+                 "promos_sort": promo_sort_by_count(lambda u: len(parse_3i(soup_of(u)))),
+                 "search": lambda q: f"{A3I}search?search={quote_plus(q)}"},
     "apteka911": {"base": A911, "parser": parse_911, "pager": ".nothing", "param": "page",
-                  "pages": lambda soup, url, n1: (1, lambda p: url),
+                  "pages": pages_911,
                   "promos_url": A911 + "ua/shop/actions", "promos_parser": parse_911_promos,
                   "promos_sort": promo_sort_by_count(lambda u: len(parse_911(soup_of(u)))),
                   "search": lambda q: f"{A911}ua/shop/search?query={quote(q)}"},
@@ -4140,7 +4233,7 @@ ASK_SCHEMA = _S("OBJECT", properties={"specific": _S("BOOLEAN"), "q": _S("STRING
 AI_ASK = """Ти — ШІ-помічник покупця в Україні. Людина написала, що хоче купити. Якщо товар загальний (напр. «спеції», «чипси», «сир», «щось до чаю», «подарунок»),
 придумай уточнення: які різновиди/смаки/види цього товару бувають у супермаркетах України. Поверни JSON:
 {"specific": false, "q": "коротке питання, напр. «Які саме спеції?»", "options": ["10–12 варіантів, кожен починається з РІЗНОГО емодзі, що асоціюється саме з цим варіантом (для піци: «🧀 4 сири», «🍍 Гавайська», «🍄 З грибами», «🌶 Пепероні» — не однакові 🍕), і 1–3 слова, напр. «🌿 Базилік», «🥩 Приправа до м'яса», «🌶 Червоний перець», «🧄 Часник сушений»"]}
-ЗАВЖДИ пропонуй варіанти (напр. «каша» → «🌾 Гречка», «🍚 Рис», «🥣 Вівсянка», «🌽 Кукурудзяна», «🍯 Пшоно», «👶 Дитяча», «⚡ Швидкого приготування»…). Майже завжди пропонуй варіанти — навіть для досить конкретного запиту (напр. «Coca-Cola» → об'єм/Zero/банка/скло, «молоко Галичина» → жирність/об'єм). {"specific": true} — лише якщо вже названо і вид, і смак/жирність, і об'єм."""
+ЗАВЖДИ пропонуй варіанти (напр. «каша» → «🌾 Гречка», «🍚 Рис», «🥣 Вівсянка», «🌽 Кукурудзяна», «🍯 Пшоно», «👶 Дитяча», «⚡ Швидкого приготування»…). Пропонуй варіанти для БУДЬ-ЯКОГО товару, навіть конкретного бренду: «Coca-Cola» → «🥤 Classic», «🚫 Zero», «🍒 Cherry», «🧴 0,5 л», «🧴 2 л», «🥫 Банка», «🍾 Скло»; «стрепсілс» → «🍯 Мед-лимон», «🍊 Апельсин з вітаміном C», «🌿 Ментол-евкаліпт», «💪 Інтенсив», «➕ Плюс», «👶 Для дітей», «🚫 Без цукру», «🧴 Спрей»; «молоко Галичина» → жирність і об'єм. Не повертай {"specific": true} — завжди {"specific": false, ...} з 8–12 варіантами.""" 
 
 
 AI_CFG_DEF = {"min_found": 20, "min_show": 10, "max_queries": 8, "ask_prompt": "", "plan_prompt": "", "pick_prompt": ""}
@@ -4176,7 +4269,7 @@ def api_ai_ask():
     except Exception:
         return jsonify({"specific": True})
     opts = [" ".join(str(x).split())[:40] for x in (out.get("options") or []) if str(x).strip()][:12]
-    if out.get("specific") or len(opts) < 3:
+    if len(opts) < 3:
         return jsonify({"specific": True})
     return jsonify({"specific": False, "q": str(out.get("q") or "Що саме?")[:80], "options": opts})
 
