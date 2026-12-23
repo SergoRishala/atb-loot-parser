@@ -4559,8 +4559,33 @@ def atb_proxy_search(q):
     return rows
 
 
+def jysk_api_search(q):
+    """JYSK віддає пошук через свій API — він працює й з Vercel (сторінка пошуку малює товари JavaScript-ом)."""
+    r = requests.post(JYSK + "/service/search/search", timeout=15, json={"locale": "uk-UA", "type": "products", "q": q},
+                      headers={**HEADERS, "Accept": "application/json", "Origin": JYSK, "Referer": f"{JYSK}/search?query={quote(q)}"})
+    rows = []
+    for h in ((r.json().get("products") or {}).get("hits") or []) if r.status_code == 200 else []:
+        pr = (h.get("price") or {}).get("unformatted") or {}
+        new, old = to_float(pr.get("minSingle")), to_float(pr.get("gross"))
+        imgs = (h.get("media") or {}).get("images") or []
+        if not h.get("title") or not new:
+            continue
+        old = old if old and old > new else None
+        disc = ((h.get("price") or {}).get("discount") or {}).get("percentage") or (round((1 - new / old) * 100) if old else None)
+        rows.append(make_row("JYSK", " ".join(str(h["title"]).split()), JYSK + (h.get("url") or ""), imgs[0]["url"] if imgs else "", old, new, disc or None))
+    return rows
+
+
 def search_via_mac(k, q):
     name = store_name(k)
+    if k == "jysk":
+        try:
+            t0 = time.time()
+            rows = jysk_api_search(q)
+            if rows:
+                return {"store": k, "name": name, "rows": rows, "via": "jysk-api", "s": round(time.time() - t0, 1)}
+        except Exception:
+            pass
     if k == "atb" and ATB_PROXY:
         try:
             t0 = time.time()
