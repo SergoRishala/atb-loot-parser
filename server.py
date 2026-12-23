@@ -5668,7 +5668,11 @@ def api_probe():
             title = re.search(r"<title[^>]*>(.*?)</title>", html, re.S | re.I)
             out.append({"backend": name, "status": r.status_code, "len": len(html), "products": n,
                         "title": (title.group(1).strip()[:80] if title else ""), "ms": int((time.time() - t) * 1000),
-                        "cf": "cf-mitigated" in r.headers or "Just a moment" in html[:3000]})
+                        "cf": "cf-mitigated" in r.headers or "Just a moment" in html[:3000],
+                        "hints": {"catalog_item": html.count("catalog-item"), "price": html.count("product-price"),
+                                  "empty": bool(re.search(r"нічого не знайдено|не знайдено|no results", html, re.I)),
+                                  "h": re.sub(r"<[^>]+>|\s+", " ", (re.search(r"<h1[^>]*>.*?</h1>", html, re.S) or re.search(r"$^", "")).group(0) if re.search(r"<h1[^>]*>.*?</h1>", html, re.S) else "")[:120],
+                                  "loc": (re.search(r"(?:Ваш магазин|location|city)[^<]{0,80}", html, re.I) or re.search(r"$^", "x") or [None])[0] if re.search(r"(?:Ваш магазин|location|city)[^<]{0,80}", html, re.I) else None}})
         except Exception as e:
             out.append({"backend": name, "error": str(e)[:160], "ms": int((time.time() - t) * 1000)})
     return jsonify({"url": url, "src": SRC, "region": os.environ.get("VERCEL_REGION"), "results": out})
