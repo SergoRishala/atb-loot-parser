@@ -4493,6 +4493,36 @@ def api_ai_chat():
 MAC_SEARCH = {"atb", "eva", "avrora", "jysk"}
 
 
+# АТБ і Ева шукають через сервіс multisearch.io (його ключі — публічні, вбудовані в їхні сайти).
+# Він, на відміну від самих сайтів, відповідає й серверам за кордоном (Vercel), тож домашній комп'ютер не потрібен.
+MS_SHOPS = {
+    "atb": {"id": "11280", "key": "8a3d26adf4277edad53bff5b966f445c", "location": "1154", "ref": "https://www.atbmarket.com/"},
+    "eva": {"id": "10779", "uid": "f17b96b1", "ref": "https://eva.ua/"},
+}
+
+
+def ms_search(k, q, limit=60):
+    c = MS_SHOPS[k]
+    params = {"id": c["id"], "query": q, "uid": c.get("uid", "guest"), "lang": "uk", "limit": limit, "offset": 0,
+              "categories": 0, "sort": "relevance", "fields": "name,price,oldprice,picture,url"}
+    if c.get("key"):
+        params["key"] = c["key"]
+    if c.get("location"):
+        params["location"] = c["location"]
+    d = requests.get("https://api.multisearch.io/", params=params, timeout=15,
+                     headers={**HEADERS, "Accept": "application/json", "Referer": c["ref"], "Origin": c["ref"].rstrip("/")}).json()
+    name = store_name(k)
+    rows = []
+    for it in ((d.get("results") or {}).get("items") or []):
+        new, old = to_float(it.get("price")), to_float(it.get("oldprice"))
+        if not it.get("name") or not new:
+            continue
+        old = old if old and old > new else None
+        disc = round((1 - new / old) * 100) if old else None
+        rows.append(make_row(name, " ".join(str(it["name"]).split()), it.get("url") or c["ref"], it.get("picture") or "", old, new, disc))
+    return rows
+
+
 def search_db_store(k, q, note):
     """Запасний пошук у нашій базі (Supabase), коли сайт магазину недоступний з Vercel, а домашній комп'ютер вимкнений."""
     name = store_name(k)
@@ -4513,6 +4543,14 @@ def search_db_store(k, q, note):
 
 def search_via_mac(k, q):
     name = store_name(k)
+    if k in MS_SHOPS:
+        try:
+            t0 = time.time()
+            rows = ms_search(k, q)
+            if rows:
+                return {"store": k, "name": name, "rows": rows, "via": "multisearch", "s": round(time.time() - t0, 1)}
+        except Exception:
+            pass
     ws = worker_status()
     if not ws.get("online"):
         return search_db_store(k, q, "цей магазин шукається через домашній комп'ютер — зараз він вимкнений, а в базі нічого не знайшлось")
