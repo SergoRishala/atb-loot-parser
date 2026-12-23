@@ -4541,8 +4541,34 @@ def search_db_store(k, q, note):
             "error": None if rows else note, "note": "з бази (сайт магазину зараз недоступний)"}
 
 
+# АТБ не показує товари серверам у Франкфурті (fra1), а з Вашингтона (iad1) — показує.
+# Тому пошук АТБ іде через окремий маленький проєкт atb-search на Vercel (регіон iad1).
+ATB_PROXY = os.environ.get("ATB_PROXY", "https://atb-search.vercel.app/api/fast")
+
+
+def atb_proxy_search(q):
+    d = requests.get(ATB_PROXY, params={"q": q}, timeout=20).json()
+    rows = []
+    for it in d.get("rows") or []:
+        new, old = to_float(it.get("price")), to_float(it.get("old"))
+        if not it.get("name") or not new:
+            continue
+        old = old if old and old > new else None
+        rows.append(make_row("АТБ", " ".join(str(it["name"]).split()), it.get("url") or ATB, it.get("img") or "", old, new,
+                             round((1 - new / old) * 100) if old else None))
+    return rows
+
+
 def search_via_mac(k, q):
     name = store_name(k)
+    if k == "atb" and ATB_PROXY:
+        try:
+            t0 = time.time()
+            rows = atb_proxy_search(q)
+            if rows:
+                return {"store": k, "name": name, "rows": rows, "via": "atb-search", "s": round(time.time() - t0, 1)}
+        except Exception:
+            pass
     if k in MS_SHOPS:
         try:
             t0 = time.time()
