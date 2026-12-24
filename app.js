@@ -324,6 +324,8 @@ function renderAdmin(){
    <div class="srow" style="margin-top:10px"><label>Налаштування анімації (встав те, що скопіював кнопкою «Копіювати налаштування»):</label>
     <input id="introCfg" style="width:420px" value='${esc(JSON.stringify((a.intro||{}).cfg||{}))}'><button onclick="saveIntro(true)">💾 Зберегти</button></div>
    <div class="info" style="margin-top:6px">Заставка показується один раз за відкриття сайту, тап по ній — пропустити.${a.public&&!a.kv&&!a.gh_env?" ⚠ Щоб перемикач діяв назавжди, додай GITHUB_TOKEN у Vercel (або підключи Vercel KV).":""}</div></div>
+  <div class="apanel"><h3>🤖 Вкладка ШІ на сайті</h3>
+   <div class="srow"><label class="sw"><input type="checkbox" id="aiTabOn" ${a.ai_tab!==false?"checked":""} onchange="saveAiTab()"> <b id="aiTabLbl">${AI_TAB_LBL(a.ai_tab!==false)}</b></label><span class="info" id="aiTabMsg"></span></div></div>
   <div class="apanel"><h3>🛍 Сайт для покупців</h3>
    <div class="srow"><label>Швидкість руху категорій (рядок «Молоко · Хліб · Напої…»):</label>
     <input type="range" id="mqSpeed" min="0" max="120" step="1" value="${(a.site||{}).marquee_speed??25}" oninput="$('mqVal').textContent=this.value==0?'стоїть':this.value+' px/с'">
@@ -467,6 +469,10 @@ async function supaPush(){$("supaMsg").textContent="Переношу… (до х
 async function saveSupa(){const k=$("supaKey").value.trim();if(!k){$("supaSaved").textContent="Встав ключ";return}
  try{const r=await fetch("/api/admin/supabase",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:k})});const d=await r.json();
   $("supaSaved").textContent=r.ok?"✓ "+d.msg:"⚠ "+d.error;$("supaKey").value="";if(r.ok)setTimeout(loadAdmin,1500)}catch(e){$("supaSaved").textContent="⚠ "+e}}
+function AI_TAB_LBL(on){return on?"Увімкнена — кнопка ШІ є в нижній панелі":"Вимкнена — кнопки ШІ на сайті немає"}
+async function saveAiTab(){const c=$("aiTabOn"),on=c.checked;c.disabled=true;$("aiTabMsg").textContent="Зберігаю…";
+ try{const r=await fetch("/api/admin/ai_tab",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({on})});const d=await r.json();
+  if(!r.ok)throw d.error||r.status;$("aiTabLbl").textContent=AI_TAB_LBL(on);$("aiTabMsg").textContent="✅ Збережено, на сайті зміниться за хвилину"}catch(e){c.checked=!on;$("aiTabMsg").textContent="⚠ "+e}c.disabled=false}
 async function saveIntro(withCfg){const on=$("introOn").checked,body={on};
  if(withCfg){try{body.cfg=JSON.parse($("introCfg").value)}catch(e){$("introMsg").textContent="⚠ Налаштування — не JSON";return}}
  $("introLbl").textContent=on?"Увімкнена — бачать усі відвідувачі":"Вимкнена — нікому не показується";$("introMsg").textContent="Зберігаю…";

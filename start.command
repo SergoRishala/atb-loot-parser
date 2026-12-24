@@ -26,5 +26,17 @@ if [ ! -x "$VENV/bin/python" ]; then
   echo "=== Встановлено ==="
 fi
 
+# Пароль адмінки: питаємо один раз і зберігаємо у .env (цей файл на GitHub не потрапляє)
+if [ -z "$ADMIN_PASSWORD" ] && ! grep -q '^ADMIN_PASSWORD=.' .env 2>/dev/null && [ -t 0 ]; then
+  echo "Придумай пароль адмінки (той самий, що ADMIN_PASSWORD на Vercel). Букв не видно, це нормально."
+  read -r -s -p "Пароль: " PW; echo
+  if [ -n "$PW" ]; then
+    if [ -s .env ] && [ -n "$(tail -c1 .env)" ]; then echo >> .env; fi
+    printf 'ADMIN_PASSWORD=%s\n' "$PW" >> .env && chmod 600 .env && echo "Збережено."
+  else
+    echo "Пропущено: сайт працюватиме, а вхід в адмінку буде закритий."
+  fi
+fi
+
 export PYTHONIOENCODING=utf-8
 exec "$VENV/bin/python" server.py

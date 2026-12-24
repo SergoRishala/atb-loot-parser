@@ -4236,7 +4236,7 @@ AI_ASK = """Ти — ШІ-помічник покупця в Україні. Л�
 ЗАВЖДИ пропонуй варіанти (напр. «каша» → «🌾 Гречка», «🍚 Рис», «🥣 Вівсянка», «🌽 Кукурудзяна», «🍯 Пшоно», «👶 Дитяча», «⚡ Швидкого приготування»…). Пропонуй варіанти для БУДЬ-ЯКОГО товару, навіть конкретного бренду: «Coca-Cola» → «🥤 Classic», «🚫 Zero», «🍒 Cherry», «🧴 0,5 л», «🧴 2 л», «🥫 Банка», «🍾 Скло»; «стрепсілс» → «🍯 Мед-лимон», «🍊 Апельсин з вітаміном C», «🌿 Ментол-евкаліпт», «💪 Інтенсив», «➕ Плюс», «👶 Для дітей», «🚫 Без цукру», «🧴 Спрей»; «молоко Галичина» → жирність і об'єм. Не повертай {"specific": true} — завжди {"specific": false, ...} з 8–12 варіантами.""" 
 
 
-AI_CFG_DEF = {"min_found": 20, "min_show": 10, "max_queries": 8, "ask_prompt": "", "plan_prompt": "", "pick_prompt": ""}
+AI_CFG_DEF = {"enabled": True, "min_found": 20, "min_show": 10, "max_queries": 8, "ask_prompt": "", "plan_prompt": "", "pick_prompt": ""}
 _ai_cfg_c = {"t": 0, "v": None}
 
 
@@ -4252,6 +4252,34 @@ def ai_cfg():
         pass
     _ai_cfg_c.update(t=time.time(), v=v)
     return v
+
+
+def ai_enabled():
+    """Чи ввімкнена вкладка ШІ на сайті (перемикач в адмінці). Зберігається в Supabase; без бази — в admin.json."""
+    if supa_on():
+        return ai_cfg().get("enabled") is not False
+    return load_admin()["site"].get("ai_tab") is not False
+
+
+def api_admin_ai_tab():
+    on = bool((request.get_json(silent=True) or {}).get("on"))
+    if supa_on():
+        try:
+            row = (supa_req("GET", "meta?k=eq.ai&select=v").json() or [{}])[0].get("v") or {}
+            v = {**AI_CFG_DEF, **row, "enabled": on}
+            supa_req("POST", "meta?on_conflict=k", data=json.dumps([{"k": "ai", "v": v}], ensure_ascii=False).encode(),
+                     headers={"Prefer": "resolution=merge-duplicates,return=minimal"})
+            _ai_cfg_c.update(t=time.time(), v=v)
+        except Exception as e:
+            return jsonify({"error": "База не відповіла, не збережено: " + str(e)[:150]}), 502
+    elif PUBLIC:
+        return jsonify({"error": "Немає SUPABASE_SERVICE_KEY — зберегти ніде"}), 503
+    else:
+        with _admin_lock:
+            ad = load_admin()
+            ad["site"]["ai_tab"] = on
+            save_admin(ad)
+    return jsonify({"ok": True, "on": on})
 
 
 def api_ai_ask():
@@ -4772,6 +4800,7 @@ def api_admin_ai_cfg():
 app.add_url_rule("/api/ai/log", view_func=api_ai_log, methods=["POST"])
 app.add_url_rule("/api/ai/history", view_func=api_ai_history, methods=["GET"])
 app.add_url_rule("/api/admin/ai_chats", view_func=api_admin_ai_chats, methods=["GET"])
+app.add_url_rule("/api/admin/ai_tab", view_func=api_admin_ai_tab, methods=["POST"])
 app.add_url_rule("/api/admin/ai_cfg", view_func=api_admin_ai_cfg, methods=["GET", "POST"])
 app.add_url_rule("/api/ai/pick", view_func=api_ai_pick, methods=["POST"])
 
@@ -5966,39 +5995,43 @@ def mobile_page():
 
 # ═════════════════════════ БАЗА ТОВАРІВ tovars.json ═════════════════════════
 DB_FILE = DATA / "tovars.json"
-_PUBLIC_OK = ("/", "/m", "/api/stores", "/api/db", "/api/db/info", "/api/site", "/favicon.ico", "/api/search1", "/api/promos", "/api/suggest", "/api/probe", "/api/shops", "/api/ai/history")
+_PUBLIC_OK = ("/", "/m", "/api/stores", "/api/db", "/api/db/info", "/api/site", "/favicon.ico", "/api/search1", "/api/promos", "/api/suggest", "/api/probe", "/api/shops", "/api/ai/history", "/manifest.webmanifest")
 
 # ─────────── пароль адміністратора ───────────
-# У коді лише хеш (PBKDF2), самого пароля тут немає. Змінити пароль: змінна середовища ADMIN_PASSWORD
-# (на Vercel — Settings → Environment Variables) — тоді хеш нижче не використовується.
-_PW_HASH = "960cc28f57a62632c2141c0ac7a76f2d9f9e3aca3ef17046ea57f6642d2278af"
-_TOKEN_CHECK = "53d26b28d7b1b1fa84f76e14c5deacffc99b2afa414e21509f95b0029a6c0d73"
+# У коді пароля немає (навіть хеша: репозиторій відкритий). Він береться лише зі змінної середовища ADMIN_PASSWORD:
+#   Vercel — Settings → Environment Variables; Mac — файл .env поруч із server.py (start.command сам спитає його один раз).
+# Поки змінної немає, вхід в адмінку закритий.
 _COOKIE = "akcii_admin"
 _login_tries = {}                        # ip -> [час спроб] (захист від перебору)
 
 
-def _session_token(pw):
-    env = os.environ.get("ADMIN_PASSWORD")
-    if env:
-        return hmac.new(env.encode(), b"akcii-session-v1", "sha256").hexdigest()
-    return hashlib.pbkdf2_hmac("sha256", pw.encode(), b"akcii-session-v1", 300000).hex()
+def admin_pw():
+    """Пароль адмінки: змінна середовища ADMIN_PASSWORD, на комп'ютері — ще й рядок ADMIN_PASSWORD=… у файлі .env."""
+    v = (os.environ.get("ADMIN_PASSWORD") or "").strip()
+    if v or PUBLIC:
+        return v
+    try:
+        for ln in (_ROOT / ".env").read_text(encoding="utf-8").splitlines():
+            k, _, x = ln.partition("=")
+            if k.strip() == "ADMIN_PASSWORD":
+                return x.strip()
+    except OSError:
+        pass
+    return ""
+
+
+def _session_token():
+    return hmac.new(admin_pw().encode(), b"akcii-session-v1", "sha256").hexdigest()
 
 
 def _pw_ok(pw):
-    env = os.environ.get("ADMIN_PASSWORD")
-    if env:
-        return hmac.compare_digest(pw.encode(), env.encode())
-    return hmac.compare_digest(hashlib.pbkdf2_hmac("sha256", pw.encode(), b"akcii-admin-v1", 300000).hex(), _PW_HASH)
+    env = admin_pw()
+    return bool(env) and hmac.compare_digest(pw.strip().encode(), env.encode())
 
 
 def is_admin():
     t = request.cookies.get(_COOKIE) or ""
-    if not t:
-        return False
-    env = os.environ.get("ADMIN_PASSWORD")
-    if env:
-        return hmac.compare_digest(t, _session_token(""))
-    return hmac.compare_digest(hashlib.sha256(t.encode()).hexdigest(), _TOKEN_CHECK)
+    return bool(t and admin_pw()) and hmac.compare_digest(t.encode(), _session_token().encode())
 
 
 _LOGIN_HTML = """<!doctype html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -6010,7 +6043,7 @@ input{width:100%;box-sizing:border-box;font-size:26px;letter-spacing:10px;text-a
 input:focus{border-color:#111}button{margin-top:14px;width:100%;padding:14px;border:0;border-radius:14px;background:#111;color:#fff;font-size:16px;font-weight:700;cursor:pointer}
 .e{color:#d62828;font-size:13px;min-height:18px;margin-top:10px}a{display:block;margin-top:14px;color:#8a8d93;font-size:13px}
 </style></head><body><form id="f"><div style="font-size:34px">🔒</div><h1>Адмін-панель</h1><p>Введи пароль</p>
-<input id="pw" type="password" inputmode="numeric" autocomplete="current-password" autofocus>
+<input id="pw" type="password" autocomplete="current-password" autofocus>
 <button>Увійти</button><div class="e" id="e"></div><a href="/">← на сайт</a></form>
 <script>f.onsubmit=async ev=>{ev.preventDefault();e.textContent="";
 const r=await fetch("/api/admin/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password:pw.value})});
@@ -6024,6 +6057,8 @@ def admin_login():
     tries = [t for t in _login_tries.get(ip, []) if now - t < 600]
     if len(tries) >= 8:
         return jsonify({"error": "Забагато спроб — зачекай 10 хвилин"}), 429
+    if not admin_pw():
+        return jsonify({"error": "Пароль ще не заданий. Vercel: Settings → Environment Variables → ADMIN_PASSWORD, потім Redeploy. Mac: перезапусти start.command."}), 503
     pw = str((request.get_json(silent=True) or {}).get("password") or "")[:100]
     if not _pw_ok(pw):
         tries.append(now)
@@ -6032,7 +6067,7 @@ def admin_login():
         return jsonify({"error": "Невірний пароль"}), 401
     _login_tries.pop(ip, None)
     r = jsonify({"ok": True})
-    r.set_cookie(_COOKIE, _session_token(pw), max_age=30 * 24 * 3600, httponly=True, samesite="Lax",
+    r.set_cookie(_COOKIE, _session_token(), max_age=30 * 24 * 3600, httponly=True, samesite="Lax",
                  secure=request.is_secure or request.headers.get("X-Forwarded-Proto") == "https")
     return r
 
@@ -6047,6 +6082,8 @@ def admin_logout():
 @app.before_request
 def _guard():
     p = request.path
+    if p.startswith("/api/ai/") and p != "/api/ai/history" and not ai_enabled():
+        return jsonify({"error": "ШІ-помічник вимкнено"}), 403
     if p in ("/api/admin/login", "/admin/logout") or is_admin():
         return None
     if p in ("/parser", "/admin", "/admin/analytics"):  # парсер, адмінка й аналітика — лише після пароля
@@ -6055,7 +6092,7 @@ def _guard():
         return jsonify({"error": "Потрібен пароль адміністратора"}), 401
     if not PUBLIC:
         return None
-    if request.method in ("GET", "HEAD") and (p in _PUBLIC_OK or p.startswith(("/logos/", "/static/"))):
+    if request.method in ("GET", "HEAD") and (p in _PUBLIC_OK or p.startswith(("/logos/", "/static/", "/icons/"))):
         return None
     if request.method == "POST" and p in ("/api/suggest", "/api/track", "/api/ai/chat", "/api/ai/plan", "/api/ai/pick", "/api/ai/ask", "/api/ai/check", "/api/ai/log"):   # пропозиція магазину і статистика — від будь-кого
         return None
@@ -6681,6 +6718,7 @@ def api_admin():
         "site": dict(ad["site"], ai_key=("••••" + ad["site"]["ai_key"][-4:]) if ad["site"].get("ai_key") else "",
                      gh_token=("••••" + gh_token()[-4:]) if gh_token() else ""),
         "gh_env": bool(os.environ.get("GITHUB_TOKEN")), "public": PUBLIC, "intro": get_intro(), "kv": bool(_kv()),
+        "ai_tab": ai_enabled(),
         "supa": {"url": supa_cfg()["url"], "anon": bool(supa_cfg()["anon"]), "key": bool(supa_cfg()["key"]),
                  "env": bool(os.environ.get("SUPABASE_URL")), "last": _supa_state["last"]}, "db": db_info(),
         "running": j if job and job.status == "running" else None,
@@ -6694,9 +6732,33 @@ def api_site():
     st = load_admin()["site"]
     it = get_intro()
     sc = supa_cfg()
-    return jsonify({"marquee_speed": st.get("marquee_speed", 25), "ai_chat": bool(ai_key()), "ai": bool((st.get("ai_key") or "").strip()) and not PUBLIC,
+    return jsonify({"marquee_speed": st.get("marquee_speed", 25), "ai_chat": bool(ai_key()), "ai_tab": ai_enabled(), "ai": bool((st.get("ai_key") or "").strip()) and not PUBLIC,
                     "public": PUBLIC, "admin": is_admin(), "intro": it["on"], "intro_cfg": it["cfg"],
                     "supabase": ({"url": sc["url"], "anon": sc["anon"]} if sc["url"] and sc["anon"] else None)})
+
+
+@app.route("/icons/<fn>")
+def icons_file(fn):
+    """Логотип сайту: іконка вкладки, іконка на екрані телефона."""
+    if fn not in ("logo.svg", "favicon-32.png", "icon-180.png", "icon-512.png"):
+        return "", 404
+    r = Response((_ROOT / "icons" / fn).read_bytes(), mimetype="image/svg+xml" if fn.endswith("svg") else "image/png")
+    r.headers["Cache-Control"] = "public, max-age=86400"
+    return r
+
+
+@app.route("/favicon.ico")
+def favicon():
+    return icons_file("favicon-32.png")
+
+
+@app.route("/manifest.webmanifest")
+def manifest():
+    r = jsonify({"name": "Акції магазинів", "short_name": "Акції", "start_url": "/", "display": "standalone",
+                 "background_color": "#ffffff", "theme_color": "#ffffff",
+                 "icons": [{"src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}]})
+    r.mimetype = "application/manifest+json"
+    return r
 
 
 @app.route("/logos/<fn>")
