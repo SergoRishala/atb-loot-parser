@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#03130a">
+<meta name="robots" content="noindex">
+<link rel="canonical" href="__NEW__/">
+<link rel="icon" href="/icons/logo.svg" type="image/svg+xml">
+<title>Ми переїхали: На радарі</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#03130a;color:#d9ffe6;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+main{position:relative;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px 20px calc(24px + env(safe-area-inset-bottom));text-align:center}
+.box{max-width:460px;width:100%;padding:30px 24px 26px;border-radius:30px;background:rgba(3,19,10,.8);border:1px solid rgba(74,255,140,.35)}
+p{margin:0;font-size:17px;line-height:1.45;color:#a9e8bf}
+h1{margin:0 0 10px;font-size:clamp(30px,9vw,42px);line-height:1.08;letter-spacing:-.02em;color:#fff}
+a{display:block;margin-top:22px;padding:17px 14px;border-radius:18px;background:#4aff8c;color:#03130a;font-weight:800;font-size:18px;text-decoration:none;overflow-wrap:anywhere}
+a:focus-visible{outline:3px solid #fff;outline-offset:3px}
+small{display:block;margin-top:14px;font-size:14px;color:#8fd0a7}
+</style>
+</head>
+<body>
+<canvas id="c" aria-hidden="true"></canvas>
+<main><div class="box">
+ <h1>Ми переїхали</h1>
+ <p>Тепер сайт зі знижками називається <b style="color:#fff;white-space:nowrap">«На радарі»</b> і живе за новою адресою:</p>
+ <a id="go" href="__NEW__/"></a>
+ <small id="note">Збережи нову адресу в закладки</small>
+</div></main>
+<script>
+const NEW="__NEW__",go=document.getElementById("go");go.textContent=NEW.replace(/^https?:\/\//,"");
+// кошик і вибір магазинів переносимо з собою: лише ключі товарів і кількість
+try{
+ const c=JSON.parse(localStorage.getItem("m_cart")||"{}"),p=JSON.parse(localStorage.getItem("storePrefs")||"null");
+ const cart=Object.entries(c).map(([k,v])=>[k,v.q]).slice(0,60);
+ if(cart.length||p){go.href=NEW+"/#mv="+encodeURIComponent(JSON.stringify({c:cart,p}));
+  if(cart.length)document.getElementById("note").textContent="Твій кошик переїде разом з тобою. Збережи нову адресу в закладки"}
+}catch(e){}
+// радар
+const cv=document.getElementById("c"),x=cv.getContext("2d"),still=matchMedia("(prefers-reduced-motion: reduce)");
+let W,H,R,cx,cy,D;const TAU=Math.PI*2;
+const T=["−50%","−30%","−70%","−25%","−40%","−65%","−35%","−20%","−55%","−45%"];
+let B=[];
+function size(){D=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*D;cv.height=H*D;cx=W/2;cy=H/2;R=Math.hypot(W,H)/2;
+ const n=W<700?8:14;B=[];for(let i=0;i<n;i++){const b=blip(i);if(b)B.push(b)}}
+function blip(i){ // цілі розкидаємо по екрану поза карткою з текстом
+ for(let t=0;t<60;t++){const px=30+Math.random()*(W-60),py=30+Math.random()*(H-60);
+  if(Math.abs(px-cx)<Math.min(260,W/2-6)&&Math.abs(py-cy)<205)continue;
+  if(B.some(b=>Math.hypot(b.x-px,b.y-py)<88))continue;
+  return {x:px,y:py,a:(Math.atan2(py-cy,px-cx)+TAU)%TAU,t:T[i%T.length]}}
+ return null}
+function draw(ms){
+ const s=still.matches?5.4:(ms/1000*TAU/5)%TAU;
+ x.setTransform(D,0,0,D,0,0);x.fillStyle="#03130a";x.fillRect(0,0,W,H);
+ x.strokeStyle="rgba(74,255,140,.2)";x.lineWidth=1;
+ const st=Math.max(70,Math.min(W,H)/6);for(let r=st;r<R+st;r+=st){x.beginPath();x.arc(cx,cy,r,0,TAU);x.stroke()}
+ x.beginPath();for(let i=0;i<6;i++){const a=i*Math.PI/6;x.moveTo(cx-Math.cos(a)*R,cy-Math.sin(a)*R);x.lineTo(cx+Math.cos(a)*R,cy+Math.sin(a)*R)}x.stroke();
+ if(x.createConicGradient){const g=x.createConicGradient(s,cx,cy);g.addColorStop(0,"rgba(74,255,140,0)");g.addColorStop(.72,"rgba(74,255,140,0)");g.addColorStop(1,"rgba(74,255,140,.42)");
+  x.fillStyle=g;x.fillRect(0,0,W,H)}
+ x.strokeStyle="#4aff8c";x.lineWidth=2.5;x.beginPath();x.moveTo(cx,cy);x.lineTo(cx+Math.cos(s)*R,cy+Math.sin(s)*R);x.stroke();
+ x.font="700 16px -apple-system,Segoe UI,Roboto,sans-serif";x.textAlign="center";
+ for(const b of B){const age=((s-b.a)+TAU)%TAU/TAU,al=still.matches?.8:Math.max(0,1-age*1.25);if(al<=0)continue;
+  x.globalAlpha=al;x.fillStyle="#4aff8c";x.beginPath();x.arc(b.x,b.y,5,0,TAU);x.fill();
+  x.strokeStyle="#4aff8c";x.lineWidth=1.5;x.beginPath();x.arc(b.x,b.y,8+age*30,0,TAU);x.globalAlpha=al*.5;x.stroke();
+  x.globalAlpha=al;x.fillStyle="#eafff1";x.lineWidth=4;x.strokeStyle="#03130a";x.strokeText(b.t,b.x,b.y-14);x.fillText(b.t,b.x,b.y-14);x.globalAlpha=1}
+ if(!still.matches)requestAnimationFrame(draw)}
+addEventListener("resize",()=>{size();if(still.matches)draw(0)});still.addEventListener("change",()=>requestAnimationFrame(draw));
+size();requestAnimationFrame(draw);
+</script>
+</body>
+</html>

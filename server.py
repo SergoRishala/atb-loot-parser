@@ -4261,24 +4261,29 @@ def ai_enabled():
     return load_admin()["site"].get("ai_tab") is not False
 
 
-def api_admin_ai_tab():
-    on = bool((request.get_json(silent=True) or {}).get("on"))
+def ai_set(on):
+    """Вмикає/вимикає вкладку ШІ (з адмінки сайту або з Telegram)."""
     if supa_on():
-        try:
-            row = (supa_req("GET", "meta?k=eq.ai&select=v").json() or [{}])[0].get("v") or {}
-            v = {**AI_CFG_DEF, **row, "enabled": on}
-            supa_req("POST", "meta?on_conflict=k", data=json.dumps([{"k": "ai", "v": v}], ensure_ascii=False).encode(),
-                     headers={"Prefer": "resolution=merge-duplicates,return=minimal"})
-            _ai_cfg_c.update(t=time.time(), v=v)
-        except Exception as e:
-            return jsonify({"error": "База не відповіла, не збережено: " + str(e)[:150]}), 502
-    elif PUBLIC:
-        return jsonify({"error": "Немає SUPABASE_SERVICE_KEY — зберегти ніде"}), 503
+        row = (supa_req("GET", "meta?k=eq.ai&select=v").json() or [{}])[0].get("v") or {}
+        v = {**AI_CFG_DEF, **row, "enabled": on}
+        supa_req("POST", "meta?on_conflict=k", data=json.dumps([{"k": "ai", "v": v}], ensure_ascii=False).encode(),
+                 headers={"Prefer": "resolution=merge-duplicates,return=minimal"})
+        _ai_cfg_c.update(t=time.time(), v=v)
     else:
         with _admin_lock:
             ad = load_admin()
             ad["site"]["ai_tab"] = on
             save_admin(ad)
+
+
+def api_admin_ai_tab():
+    on = bool((request.get_json(silent=True) or {}).get("on"))
+    if PUBLIC and not supa_on():
+        return jsonify({"error": "Немає SUPABASE_SERVICE_KEY — зберегти ніде"}), 503
+    try:
+        ai_set(on)
+    except Exception as e:
+        return jsonify({"error": "База не відповіла, не збережено: " + str(e)[:150]}), 502
     return jsonify({"ok": True, "on": on})
 
 
@@ -6090,7 +6095,7 @@ def _guard():
         return Response(_LOGIN_HTML, mimetype="text/html; charset=utf-8")
     if p.startswith("/api/admin"):
         return jsonify({"error": "Потрібен пароль адміністратора"}), 401
-    if not PUBLIC:
+    if not PUBLIC or p in ("/api/tg", "/api/watch", "/api/cron/alerts"):   # бот, сповіщення відвідувачів і перевірка за розкладом
         return None
     if request.method in ("GET", "HEAD") and (p in _PUBLIC_OK or p.startswith(("/logos/", "/static/", "/icons/"))):
         return None
@@ -6678,6 +6683,7 @@ def start_update(target="main", auto=False, settings=None, save_default=False, j
                 job.logm("☁️ Переношу базу в Supabase…")
                 supa_push(log=lambda m: job.logm("✅ " + m + " — сайт уже показує нові товари"),
                           stores=[store_name(k) for k in keys], delete=not append)
+                radar.kick(job.logm)             # люди з сповіщеннями дізнаються про нові знижки
             except Exception as e:
                 job.logm(f"⚠ Supabase: {str(e)[:200]}")
         elif saved and target in ("main", "append") and PUBLIC and gh_token():   # на Vercel база тимчасова — одразу на GitHub
@@ -6754,7 +6760,7 @@ def favicon():
 
 @app.route("/manifest.webmanifest")
 def manifest():
-    r = jsonify({"name": "Акції магазинів", "short_name": "Акції", "start_url": "/", "display": "standalone",
+    r = jsonify({"name": "На радарі: знижки з усіх магазинів", "short_name": "На радарі", "start_url": "/", "display": "standalone",
                  "background_color": "#ffffff", "theme_color": "#ffffff",
                  "icons": [{"src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}]})
     r.mimetype = "application/manifest+json"
@@ -6894,6 +6900,10 @@ def lan_ip():
 
 
 
+
+
+import radar  # noqa: E402  — сповіщення про знижки, Telegram-бот, новий домен
+radar.init(globals())
 
 
 if __name__ == "__main__":

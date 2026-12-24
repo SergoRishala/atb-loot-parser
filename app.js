@@ -275,7 +275,7 @@ async function openAdmin(){
 async function loadAdmin(){
  clearTimeout(admTimer);
  try{ADM=await api("/api/admin")}catch(e){$("admin").innerHTML=`<div class="err">${esc(e.message)}</div>`;return}
- renderAdmin();
+ renderAdmin();loadTg();
  if(ADM.running&&!$("admin").classList.contains("hidden"))admTimer=setTimeout(loadAdmin,5000);
 }
 function storeColorByKey(k){return (storeBy(k)||{color:"#666"}).color}
@@ -324,6 +324,7 @@ function renderAdmin(){
    <div class="srow" style="margin-top:10px"><label>Налаштування анімації (встав те, що скопіював кнопкою «Копіювати налаштування»):</label>
     <input id="introCfg" style="width:420px" value='${esc(JSON.stringify((a.intro||{}).cfg||{}))}'><button onclick="saveIntro(true)">💾 Зберегти</button></div>
    <div class="info" style="margin-top:6px">Заставка показується один раз за відкриття сайту, тап по ній — пропустити.${a.public&&!a.kv&&!a.gh_env?" ⚠ Щоб перемикач діяв назавжди, додай GITHUB_TOKEN у Vercel (або підключи Vercel KV).":""}</div></div>
+  <div class="apanel"><h3>📡 Telegram-бот і сповіщення</h3><div id="tgBox" class="info">Перевіряю…</div></div>
   <div class="apanel"><h3>🤖 Вкладка ШІ на сайті</h3>
    <div class="srow"><label class="sw"><input type="checkbox" id="aiTabOn" ${a.ai_tab!==false?"checked":""} onchange="saveAiTab()"> <b id="aiTabLbl">${AI_TAB_LBL(a.ai_tab!==false)}</b></label><span class="info" id="aiTabMsg"></span></div></div>
   <div class="apanel"><h3>🛍 Сайт для покупців</h3>
@@ -469,6 +470,18 @@ async function supaPush(){$("supaMsg").textContent="Переношу… (до х
 async function saveSupa(){const k=$("supaKey").value.trim();if(!k){$("supaSaved").textContent="Встав ключ";return}
  try{const r=await fetch("/api/admin/supabase",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:k})});const d=await r.json();
   $("supaSaved").textContent=r.ok?"✓ "+d.msg:"⚠ "+d.error;$("supaKey").value="";if(r.ok)setTimeout(loadAdmin,1500)}catch(e){$("supaSaved").textContent="⚠ "+e}}
+async function loadTg(action,extra){const b=$("tgBox");if(!b)return;if(action)b.style.opacity=.5;
+ try{const r=await fetch("/api/admin/tg",action?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,...extra})}:{cache:"no-store"});const d=await r.json();b.style.opacity=1;
+  if(!r.ok){alert(d.error||"Не вдалося");return}
+  const li=(ok,t)=>`<div style="margin:6px 0">${ok?"✅":"⬜️"} ${t}</div>`;
+  b.innerHTML=li(d.db,d.db?`Таблиці сповіщень є · людей у боті: <b>${d.users}</b>, сповіщень: <b>${d.watches}</b>`:"Таблиць сповіщень ще немає в Supabase")
+   +li(d.token,d.token?"Токен бота заданий у Vercel":a_public()?"Додай у Vercel змінну <b>TELEGRAM_BOT_TOKEN</b> і зроби Redeploy":"Токен потрібен лише на Vercel: відкрий адмінку на сайті")
+   +(d.token?li(d.hook_ok&&!d.hook_err,d.hook_ok?`Бот <a href="https://t.me/${esc(d.bot)}" target="_blank">@${esc(d.bot)}</a> підключений${d.hook_err?" · остання помилка: "+esc(d.hook_err):""}`:"Бот ще не підключений до сайту"+(d.hook_err?": "+esc(d.hook_err):"")):"")
+   +li(d.new_ok,d.new_ok?`Новий домен працює: <a href="${esc(d.new_site)}" target="_blank">${esc(d.new_site.replace("https://",""))}</a>. Стара адреса показує радар «ми переїхали»`:`Новий домен ${esc(d.new_site.replace("https://",""))} ще не доданий у Vercel (Settings → Domains)`)
+   +`<div class="srow" style="margin-top:10px">${d.token?`<button onclick="loadTg('setup')">${d.hook_ok?"⟳ Підключити заново":"🔌 Підключити бота"}</button>`:""}${d.adm_link&&d.hook_ok?`<a class="btnlink" href="${esc(d.adm_link)}" target="_blank">🛠 Стати адміном бота (діє 10 хв)</a>`:""}<a class="btnlink" href="/moved" target="_blank">📡 Сторінка переїзду</a></div>`
+   +((d.admins||[]).length?`<div style="margin-top:8px">Адміни бота: ${d.admins.map(x=>`${esc(x.name||"без імені")} <button class="gray sm" onclick="confirm('Забрати права адміна?')&&loadTg('unadmin',{id:'${esc(x.id)}'})">✕</button>`).join(" ")}</div>`:"")}
+ catch(e){b.style.opacity=1;b.textContent="⚠ Не вдалося перевірити бота"}}
+const a_public=()=>/vercel\.app$/.test(location.hostname);
 function AI_TAB_LBL(on){return on?"Увімкнена — кнопка ШІ є в нижній панелі":"Вимкнена — кнопки ШІ на сайті немає"}
 async function saveAiTab(){const c=$("aiTabOn"),on=c.checked;c.disabled=true;$("aiTabMsg").textContent="Зберігаю…";
  try{const r=await fetch("/api/admin/ai_tab",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({on})});const d=await r.json();
