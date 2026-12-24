@@ -44,8 +44,10 @@ alter table public.events enable row level security;   -- статистика �
 create table if not exists public.watchers(
  id uuid primary key default gen_random_uuid(), chat_id bigint unique, name text,
  is_admin boolean not null default false, paused boolean not null default false, blocked boolean not null default false,
- state jsonb not null default '{}'::jsonb, link_code text unique, link_exp timestamptz,
+ state jsonb not null default '{}'::jsonb, username text, stores text[], code text, code_exp timestamptz, test_at timestamptz, link_code text unique, link_exp timestamptz,
  created timestamptz not null default now(), last_seen timestamptz not null default now());
+create index if not exists watchers_code on public.watchers(code);
+create index if not exists watchers_un on public.watchers(username);
 create table if not exists public.watcher_tokens(token_hash text primary key,
  watcher_id uuid not null references public.watchers(id) on delete cascade, created timestamptz not null default now());
 create index if not exists watcher_tokens_w on public.watcher_tokens(watcher_id);
@@ -62,6 +64,9 @@ create table if not exists public.watch_hits(
  created timestamptz not null default now(), tg_sent timestamptz, read_at timestamptz);
 create index if not exists watch_hits_w on public.watch_hits(watcher_id, created desc);
 create index if not exists watch_hits_x on public.watch_hits(watch_id);
+create table if not exists public.link_tries(id bigint generated always as identity primary key, k text not null, t timestamptz not null default now());
+create index if not exists link_tries_t on public.link_tries(t);
+alter table public.link_tries enable row level security;
 alter table public.watchers enable row level security;
 alter table public.watcher_tokens enable row level security;
 alter table public.watches enable row level security;
@@ -72,30 +77,31 @@ create or replace function public.wn(t text) returns text language sql immutable
 $$ select ' '||lower(translate(coalesce(t,''), '’ʼ`Ёё"«»“”„().,;:!?/\+-–—_[]*&|™®%', '''''''Ее'||repeat(' ',40)))||' ' $$;
 
 create or replace function public.watch_match(p_any text[], p_cat text[], p_all text[], p_stores text[], p_min int)
-returns table(key text,store text,name text,new_price numeric,old_price numeric,discount int,image text,url text)
+returns table(key text,store text,name text,new_price numeric,old_price numeric,discount int,image text,url text,volume text)
 language sql stable set search_path='' as $$
- select p.key,p.store,p.name,p.new_price,p.old_price,p.discount,p.image,p.url
+ select p.key,p.store,p.name,p.new_price,p.old_price,p.discount,p.image,p.url,p.volume
  from public.products p, lateral (select public.wn(p.name) as t) w
- where p.discount >= greatest(p_min,1) and p.discount < 95 and p.new_price > 0
+ where p.new_price > 0 and (p_min <= 0 or (p.discount >= p_min and p.discount < 95))
   and (coalesce(cardinality(p_stores),0)=0 or p.store = any(p_stores))
   and (coalesce(cardinality(p_any),0)=0 or w.t like any(p_any))
   and (coalesce(cardinality(p_cat),0)=0 or w.t like any(p_cat))
   and (coalesce(cardinality(p_all),0)=0 or w.t like all(p_all)) $$;
 
-create or replace function public.watch_find(p_any text[], p_cat text[], p_all text[], p_stores text[], p_min int, p_limit int)
+create or replace function public.watch_find(p_any text[], p_cat text[], p_all text[], p_stores text[], p_min int, p_limit int, p_offset int default 0)
 returns jsonb language sql stable set search_path='' as $$
  with m as materialized (select * from public.watch_match(p_any,p_cat,p_all,p_stores,p_min))
  select jsonb_build_object('n',(select count(*) from m),
-  'items',coalesce((select jsonb_agg(t) from (select * from m order by discount desc,new_price limit p_limit) t),'[]'::jsonb)) $$;
+  'items',coalesce((select jsonb_agg(t) from (select * from m order by discount desc,new_price,key limit p_limit offset p_offset) t),'[]'::jsonb)) $$;
 
 create or replace function public.watch_check(p_watch bigint, p_seed boolean default false) returns int
 language plpgsql set search_path='' as $$
-declare w public.watches; cnt int; its jsonb;
+declare w public.watches; cnt int; its jsonb; st text[];
 begin
  select * into w from public.watches where id=p_watch for update;
  if not found then return 0; end if;
+ select coalesce(nullif(w.stores,'{}'), stores) into st from public.watchers where id=w.watcher_id;
  with m as materialized (
-  select distinct on (h) hashtextextended(x.key,0) h, x.* from public.watch_match(w.any_pats,w.cat_pats,w.all_pats,w.stores,w.min_discount) x order by h),
+  select distinct on (h) hashtextextended(x.key,0) h, x.* from public.watch_match(w.any_pats,w.cat_pats,w.all_pats,st,greatest(w.min_discount,1)) x order by h),
  f as materialized (select m.* from m left join public.watch_seen s on s.watch_id=p_watch and s.h=m.h where s.h is null or m.new_price < s.price*0.97),
  up as (insert into public.watch_seen(watch_id,h,price,seen) select p_watch,h,new_price::real,current_date from m
   on conflict(watch_id,h) do update set price=excluded.price, seen=excluded.seen returning 1)
@@ -109,8 +115,8 @@ begin
  return cnt;
 end $$;
 revoke all on function public.watch_match(text[],text[],text[],text[],int) from public,anon,authenticated;
-revoke all on function public.watch_find(text[],text[],text[],text[],int,int) from public,anon,authenticated;
+revoke all on function public.watch_find(text[],text[],text[],text[],int,int,int) from public,anon,authenticated;
 revoke all on function public.watch_check(bigint,boolean) from public,anon,authenticated;
 grant execute on function public.watch_match(text[],text[],text[],text[],int) to service_role;
-grant execute on function public.watch_find(text[],text[],text[],text[],int,int) to service_role;
+grant execute on function public.watch_find(text[],text[],text[],text[],int,int,int) to service_role;
 grant execute on function public.watch_check(bigint,boolean) to service_role;

@@ -5461,7 +5461,7 @@ def queue_worker():
 _trk_rate = {}
 _TRK_SALT = os.environ.get("TRACK_SALT") or "akcii-" + (os.environ.get("VERCEL_PROJECT_ID") or "local")
 TRK_TYPES = {"visit", "page", "leave", "search", "search_done", "store_open", "story_open", "product_open", "cart_add", "cart_remove",
-             "cart_open", "tab", "category", "promo_open", "suggest_open", "sort_open", "page_next", "store_menu", "out_click"}
+             "cart_open", "tab", "category", "promo_open", "suggest_open", "sort_open", "page_next", "store_menu", "out_click", "alert_add", "tg_link"}
 
 
 def ua_info(ua):
@@ -6683,7 +6683,7 @@ def start_update(target="main", auto=False, settings=None, save_default=False, j
                 job.logm("☁️ Переношу базу в Supabase…")
                 supa_push(log=lambda m: job.logm("✅ " + m + " — сайт уже показує нові товари"),
                           stores=[store_name(k) for k in keys], delete=not append)
-                radar.kick(job.logm)             # люди з сповіщеннями дізнаються про нові знижки
+                radar.kick(job.logm, f"✅ База оновлена ({SRC}): {n} товарів, магазинів: {len(keys)}")             # люди з сповіщеннями дізнаються про нові знижки
             except Exception as e:
                 job.logm(f"⚠ Supabase: {str(e)[:200]}")
         elif saved and target in ("main", "append") and PUBLIC and gh_token():   # на Vercel база тимчасова — одразу на GitHub
