@@ -6444,7 +6444,7 @@ def supa_pull():
     cols = ",".join(SUPA_COLS)
 
     def page(a):
-        return supa_req("GET", f"products?select={cols}&order=pop.asc", headers={"Range": f"{a}-{a + 999}"}).json()
+        return supa_req("GET", f"products?select={cols}&order=pop.asc,key.asc", headers={"Range": f"{a}-{a + 999}"}).json()
     with ThreadPoolExecutor(6) as ex:
         parts = list(ex.map(page, range(0, n, 1000))) if n else []
     items = [{k: v for k, v in p.items() if v is not None or k in ("old_price", "unit_price")} for part in parts for p in part]
