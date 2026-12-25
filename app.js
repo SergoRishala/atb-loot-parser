@@ -327,6 +327,12 @@ function renderAdmin(){
   <div class="apanel"><h3>📡 Telegram-бот і сповіщення</h3><div id="tgBox" class="info">Перевіряю…</div></div>
   <div class="apanel"><h3>🤖 Вкладка ШІ на сайті</h3>
    <div class="srow"><label class="sw"><input type="checkbox" id="aiTabOn" ${a.ai_tab!==false?"checked":""} onchange="saveAiTab()"> <b id="aiTabLbl">${AI_TAB_LBL(a.ai_tab!==false)}</b></label><span class="info" id="aiTabMsg"></span></div></div>
+  <div class="apanel"><h3>🔊 Звуки на сайті</h3><div class="info" style="margin-bottom:8px">Вибери звук, і він одразу збережеться та зіграє. Кнопка ▶ лише програє.</div>
+   ${(a.ui_acts||[]).map(x=>`<div class="srow" style="margin-top:6px"><label for="snd_${x.k}" style="min-width:290px">${esc(x.n)}</label>
+    <select id="snd_${x.k}" data-v="${esc(a.ui.snd[x.k])}" onchange="saveSnd('${x.k}')">${x.opts.map(([f,t])=>`<option value="${f}"${f===a.ui.snd[x.k]?" selected":""}>${esc(t)}</option>`).join("")}</select>
+    <button class="gray sm" onclick="playSnd('${x.k}')" aria-label="Прослухати: ${esc(x.n)}">▶</button><span class="info" id="sndMsg_${x.k}"></span></div>`).join("")}</div>
+  <div class="apanel"><h3>🎨 Колір сторінки магазину</h3>
+   <div class="srow"><label class="sw"><input type="checkbox" id="paintOn" ${(a.ui||{}).paint!==false?"checked":""} onchange="savePaint()"> <b id="paintLbl">${PAINT_LBL((a.ui||{}).paint!==false)}</b></label><span class="info" id="paintMsg"></span></div></div>
   <div class="apanel"><h3>🛍 Сайт для покупців</h3>
    <div class="srow"><label>Швидкість руху категорій (рядок «Молоко · Хліб · Напої…»):</label>
     <input type="range" id="mqSpeed" min="0" max="120" step="1" value="${(a.site||{}).marquee_speed??25}" oninput="$('mqVal').textContent=this.value==0?'стоїть':this.value+' px/с'">
@@ -491,6 +497,17 @@ function AI_TAB_LBL(on){return on?"Увімкнена — кнопка ШІ є �
 async function saveAiTab(){const c=$("aiTabOn"),on=c.checked;c.disabled=true;$("aiTabMsg").textContent="Зберігаю…";
  try{const r=await fetch("/api/admin/ai_tab",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({on})});const d=await r.json();
   if(!r.ok)throw d.error||r.status;$("aiTabLbl").textContent=AI_TAB_LBL(on);$("aiTabMsg").textContent="✅ Збережено, на сайті зміниться за хвилину"}catch(e){c.checked=!on;$("aiTabMsg").textContent="⚠ "+e}c.disabled=false}
+// звуки кнопок і колір сторінки магазину: зберігається одразу після вибору
+const SND_VOL={"click.wav":.5,"tick.wav":.5,"close.mp3":.5,"hover.wav":1,"ambient.mp3":.3};let sndA=null,sndT=0;
+function playSnd(k){const v=$("snd_"+k).value;clearTimeout(sndT);if(sndA){sndA.pause();if(k==="bg"&&sndA.k===k){sndA=null;return}sndA=null}
+ const go=f=>{const s=sndA=new Audio("/sounds/"+f);s.k=k;s.volume=SND_VOL[f]||(/^smiley/.test(f)?.45:.4);s.onended=()=>{if(sndA===s)sndA=null};s.play().catch(e=>{if(e.name!=="AbortError")$("sndMsg_"+k).textContent="⚠ Не вдалося програти"})};
+ if(v==="alt"){go("list.mp3");sndT=setTimeout(()=>go("spiral.mp3"),900)}else if(v)go(v)}
+async function saveUi(body,msg){msg.textContent="Зберігаю…";
+ try{const r=await fetch("/api/admin/ui",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const d=await r.json();if(!r.ok)throw d.error||r.status;msg.textContent="✅ Збережено, на сайті зміниться за хвилину";return true}
+ catch(e){msg.textContent="⚠ "+e;return false}}
+async function saveSnd(k){const s=$("snd_"+k);playSnd(k);s.disabled=true;if(await saveUi({snd:{[k]:s.value}},$("sndMsg_"+k)))s.dataset.v=s.value;else s.value=s.dataset.v;s.disabled=false}
+function PAINT_LBL(on){return on?"Увімкнено: сторінка плавно фарбується в колір магазину":"Вимкнено: кольорова лише нижня частина, верх білий"}
+async function savePaint(){const c=$("paintOn"),on=c.checked;c.disabled=true;if(!await saveUi({paint:on},$("paintMsg")))c.checked=!on;$("paintLbl").textContent=PAINT_LBL(c.checked);c.disabled=false}
 async function saveIntro(withCfg){const on=$("introOn").checked,body={on};
  if(withCfg){try{body.cfg=JSON.parse($("introCfg").value)}catch(e){$("introMsg").textContent="⚠ Налаштування — не JSON";return}}
  $("introLbl").textContent=on?"Увімкнена — бачать усі відвідувачі":"Вимкнена — нікому не показується";$("introMsg").textContent="Зберігаю…";

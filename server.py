@@ -4276,6 +4276,75 @@ def ai_set(on):
             save_admin(ad)
 
 
+# ── звуки сайту й фарбування сторінки магазину (адмінка → Supabase meta k=ui; без бази — admin.json) ──
+UI_FILES = {"smiley1.mp3": "Смайлик 1", "smiley2.mp3": "Смайлик 2", "smiley3.mp3": "Смайлик 3", "smiley4.mp3": "Смайлик 4",
+            "click.wav": "Клац", "tick.wav": "Тік", "longclick.mp3": "Довгий клац", "hover.wav": "Легкий дотик", "switch.mp3": "Перемикач",
+            "close.mp3": "Закриття", "homelink.mp3": "Перехід додому", "aboutlink.mp3": "Перехід на вкладку", "list.mp3": "Список", "spiral.mp3": "Спіраль"}
+UI_ACTS = {"add": ("Додати в кошик", "smiley1.mp3"), "dec": ("Зменшити або прибрати з кошика", "tick.wav"), "fav": ("Додати в обране", "smiley2.mp3"),
+           "open": ("Відкрити товар або магазин", "longclick.mp3"), "close": ("Закрити вікно", "close.mp3"), "home": ("Кнопка «Головна»", "homelink.mp3"),
+           "tab": ("Інші кнопки нижнього меню", "aboutlink.mp3"), "view": ("Кнопка виду карток", "alt"), "radar": ("Відкрити радар", "switch.mp3"),
+           "click": ("Усі інші кнопки", "click.wav"), "hover": ("Наведення мишкою (комп'ютер)", "hover.wav"), "bg": ("Музика в радарі", "ambient.mp3")}
+_ui_c = {"t": 0, "v": None}
+
+
+def ui_opts(act):
+    """Які звуки можна поставити на дію; порожній рядок — без звуку."""
+    if act == "bg":
+        return {"ambient.mp3": "Музика радара", "": "Без звуку"}
+    return {**({"alt": "По черзі: Список і Спіраль"} if act == "view" else {}), **UI_FILES, "": "Без звуку"}
+
+
+def clean_ui(v):
+    v = v if isinstance(v, dict) else {}
+    snd = v.get("snd") if isinstance(v.get("snd"), dict) else {}
+    return {"paint": v.get("paint") is not False,
+            "snd": {a: snd[a] if isinstance(snd.get(a), str) and snd[a] in ui_opts(a) else d for a, (_, d) in UI_ACTS.items()}}
+
+
+def _ui_read():
+    if supa_on():
+        return clean_ui((supa_req("GET", "meta?k=eq.ui&select=v").json() or [{}])[0].get("v"))
+    return clean_ui(load_admin()["site"].get("ui"))
+
+
+def ui_cfg():
+    if _ui_c["v"] is None or time.time() - _ui_c["t"] > 60:
+        try:
+            _ui_c["v"] = _ui_read()
+        except Exception:
+            _ui_c["v"] = _ui_c["v"] or clean_ui(None)
+        _ui_c["t"] = time.time()
+    return _ui_c["v"]
+
+
+def api_admin_ui():
+    """Зберігає лише те, що змінили: {"paint": bool} або {"snd": {"add": "tick.wav"}}."""
+    b = request.get_json(silent=True)
+    b = b if isinstance(b, dict) else {}
+    snd = b.get("snd") if isinstance(b.get("snd"), dict) else {}
+    if any(a not in UI_ACTS or not isinstance(f, str) or f not in ui_opts(a) for a, f in snd.items()):
+        return jsonify({"error": "Немає такого звуку"}), 400
+    if PUBLIC and not supa_on():
+        return jsonify({"error": "Немає SUPABASE_SERVICE_KEY — зберегти ніде"}), 503
+    try:
+        v = _ui_read()
+        v["snd"].update(snd)
+        if "paint" in b:
+            v["paint"] = bool(b["paint"])
+        if supa_on():
+            supa_req("POST", "meta?on_conflict=k", data=json.dumps([{"k": "ui", "v": v}], ensure_ascii=False).encode(),
+                     headers={"Prefer": "resolution=merge-duplicates,return=minimal"})
+        else:
+            with _admin_lock:
+                ad = load_admin()
+                ad["site"]["ui"] = v
+                save_admin(ad)
+        _ui_c.update(t=time.time(), v=v)
+    except Exception as e:
+        return jsonify({"error": "База не відповіла, не збережено: " + str(e)[:150]}), 502
+    return jsonify({"ok": True, "ui": v})
+
+
 def api_admin_ai_tab():
     on = bool((request.get_json(silent=True) or {}).get("on"))
     if PUBLIC and not supa_on():
@@ -4806,6 +4875,7 @@ app.add_url_rule("/api/ai/log", view_func=api_ai_log, methods=["POST"])
 app.add_url_rule("/api/ai/history", view_func=api_ai_history, methods=["GET"])
 app.add_url_rule("/api/admin/ai_chats", view_func=api_admin_ai_chats, methods=["GET"])
 app.add_url_rule("/api/admin/ai_tab", view_func=api_admin_ai_tab, methods=["POST"])
+app.add_url_rule("/api/admin/ui", view_func=api_admin_ui, methods=["POST"])
 app.add_url_rule("/api/admin/ai_cfg", view_func=api_admin_ai_cfg, methods=["GET", "POST"])
 app.add_url_rule("/api/ai/pick", view_func=api_ai_pick, methods=["POST"])
 
@@ -5617,7 +5687,7 @@ def api_an_admin():
 _ADMIN_ACTIONS = [("/api/admin/login", "Вхід в адмінку"), ("/admin/logout", "Вихід з адмінки"), ("/api/admin/db/clear", "Очищення бази"),
                   ("/api/admin/shops", "Зміна магазинів і категорій"), ("/api/admin/supabase/push", "Вивантаження бази в Supabase"),
                   ("/api/admin/supabase/test", "Перевірка звʼязку з Supabase"), ("/api/admin/supabase", "Ключі Supabase"),
-                  ("/api/admin/intro", "Налаштування заставки"), ("/api/admin/an/label", "Мітка відвідувача"), ("/api/admin/logs", "Журнал"),
+                  ("/api/admin/intro", "Налаштування заставки"), ("/api/admin/ui", "Звуки й кольори сайту"), ("/api/admin/an/label", "Мітка відвідувача"), ("/api/admin/logs", "Журнал"),
                   ("/api/admin", "Дія в адмінці"), ("/api/job", "Запуск задачі"), ("/api/update", "Оновлення бази"),
                   ("/api/custom", "Магазин користувача"), ("/api/site", "Налаштування сайту"), ("/api/github", "Публікація на GitHub")]
 _SECRET_KEYS = re.compile(r"pass|key|token|secret|pw", re.I)
@@ -6097,7 +6167,7 @@ def _guard():
         return jsonify({"error": "Потрібен пароль адміністратора"}), 401
     if not PUBLIC or p in ("/api/tg", "/api/watch", "/api/widget", "/api/cron/alerts"):   # бот, сповіщення відвідувачів і перевірка за розкладом
         return None
-    if request.method in ("GET", "HEAD") and (p in _PUBLIC_OK or p.startswith(("/logos/", "/static/", "/icons/"))):
+    if request.method in ("GET", "HEAD") and (p in _PUBLIC_OK or p.startswith(("/logos/", "/static/", "/icons/", "/sounds/"))):
         return None
     if request.method == "POST" and p in ("/api/suggest", "/api/track", "/api/ai/chat", "/api/ai/plan", "/api/ai/pick", "/api/ai/ask", "/api/ai/check", "/api/ai/log"):   # пропозиція магазину і статистика — від будь-кого
         return None
@@ -6724,7 +6794,8 @@ def api_admin():
         "site": dict(ad["site"], ai_key=("••••" + ad["site"]["ai_key"][-4:]) if ad["site"].get("ai_key") else "",
                      gh_token=("••••" + gh_token()[-4:]) if gh_token() else ""),
         "gh_env": bool(os.environ.get("GITHUB_TOKEN")), "public": PUBLIC, "intro": get_intro(), "kv": bool(_kv()),
-        "ai_tab": ai_enabled(),
+        "ai_tab": ai_enabled(), "ui": ui_cfg(),
+        "ui_acts": [{"k": a, "n": n, "opts": [[f, t] for f, t in ui_opts(a).items()]} for a, (n, _) in UI_ACTS.items()],
         "supa": {"url": supa_cfg()["url"], "anon": bool(supa_cfg()["anon"]), "key": bool(supa_cfg()["key"]),
                  "env": bool(os.environ.get("SUPABASE_URL")), "last": _supa_state["last"]}, "db": db_info(),
         "running": j if job and job.status == "running" else None,
@@ -6739,8 +6810,20 @@ def api_site():
     it = get_intro()
     sc = supa_cfg()
     return jsonify({"marquee_speed": st.get("marquee_speed", 25), "ai_chat": bool(ai_key()), "ai_tab": ai_enabled(), "ai": bool((st.get("ai_key") or "").strip()) and not PUBLIC,
-                    "public": PUBLIC, "admin": is_admin(), "intro": it["on"], "intro_cfg": it["cfg"],
+                    "public": PUBLIC, "admin": is_admin(), "intro": it["on"], "intro_cfg": it["cfg"], "ui": ui_cfg(),
                     "supabase": ({"url": sc["url"], "anon": sc["anon"]} if sc["url"] and sc["anon"] else None)})
+
+
+@app.route("/sounds/<fn>")
+def sounds_file(fn):
+    """Звуки сайту на комп'ютері; на Vercel їх віддає сам хостинг із папки public."""
+    if fn not in UI_FILES and fn != "ambient.mp3":
+        return "", 404
+    try:
+        return Response((_ROOT / "public" / "sounds" / fn).read_bytes(), mimetype="audio/wav" if fn.endswith("wav") else "audio/mpeg",
+                        headers={"Cache-Control": "public, max-age=86400"})
+    except OSError:
+        return "", 404
 
 
 @app.route("/icons/<fn>")
