@@ -247,7 +247,7 @@ def tg(method, **a):
         raise TgErr(d.get("error_code") or 0, str(d.get("description") or "")[:200])
 
 
-def tg_photo(chat, img, caption, kb=None, mid=None):
+def tg_photo(chat, img, caption, kb=None, mid=None, top=False):
     """Фото (байти або адреса) з підписом: нове повідомлення або заміна в уже надісланому (mid)."""
     t = token()
     if not t:
@@ -259,10 +259,10 @@ def tg_photo(chat, img, caption, kb=None, mid=None):
     src = "attach://f" if fl else img
     if mid:
         m = "editMessageMedia"
-        a.update(message_id=mid, media=json.dumps({"type": "photo", "media": src, "caption": caption, "parse_mode": "HTML"}, ensure_ascii=False))
+        a.update(message_id=mid, media=json.dumps({"type": "photo", "media": src, "caption": caption, "parse_mode": "HTML", "show_caption_above_media": top}, ensure_ascii=False))
     else:
         m = "sendPhoto"
-        a.update(caption=caption, parse_mode="HTML", photo=src)
+        a.update(caption=caption, parse_mode="HTML", photo=src, show_caption_above_media="true" if top else "false")
     try:
         d = requests.post(f"https://api.telegram.org/bot{t}/{m}", data=a, files=fl, timeout=25).json()
     except Exception as e:
@@ -330,33 +330,82 @@ def vis(t):
     return len(html.unescape(re.sub(r"<[^>]+>", "", t)))
 
 
+def row(p, c):
+    """Короткий вигляд для великої кількості: один товар — один рядок."""
+    nm = str(p.get("name") or "").strip()
+    nm = H(nm if len(nm) <= c else nm[:c - 1].rstrip() + "…")
+    u = str(p.get("url") or "")
+    e = next((x["emoji"] for x in S["STORES"] if x["name"] == p.get("store")), "🏪")
+    old = f"<s>{money(p['old_price'])}</s> " if p.get("old_price") and float(p["old_price"]) > float(p.get("new_price") or 0) else ""
+    return f"{e} " + (f'<a href="{H(u, quote=True)}">{nm}</a>' if u.startswith("http") else nm) + f" {old}<b>{money(p['new_price'])} грн" + (f" ({p['discount']}%)" if p.get("discount") else "") + "</b>"
+
+
 def caption(head, ps, foot=""):
-    """Підпис до фото: у Telegram до 1024 видимих символів, тож за потреби коротшають назви."""
-    for c in (90, 70, 50, 36, 26):
-        t = head + "\n\n" + (item(ps[0], None, c, "\n") if len(ps) == 1 else "\n\n".join(item(p, i + 1, c) for i, p in enumerate(ps))) + foot
-        if vis(t) <= 1000:
-            break
+    """Підпис до фото: у Telegram до 1024 видимих символів, тож за потреби коротшають назви, а далі й вигляд."""
+    if len(ps) == 1:
+        return head + "\n\n" + item(ps[0], None, 90, "\n") + foot
+    for f, sep, cs in ((item, "\n\n", (90, 70, 50, 36) if len(ps) <= 4 else ()), (row, "\n", (80, 60, 45, 36, 28, 22, 16, 11, 8))):
+        for c in cs:
+            t = head + "\n\n" + sep.join(f(p, None, c) if f is item else f(p, c) for p in ps) + foot
+            if vis(t) <= 1000:
+                return t
     return t
 
 
-def show(chat, ps, head, kb=None, mid=None, foot=""):
-    """Один товар — велике фото, кілька — одна картинка-колаж із номерами. mid — замінити в наявному повідомленні з фото."""
+def show(chat, ps, head, kb=None, mid=None, foot="", top=False):
+    """Фото з ціною, знижкою й логотипом магазину на кожному товарі. top — підпис над фото, щоб кнопки були одразу під ним.
+    mid — замінити в наявному повідомленні з фото."""
     cp = caption(head, ps, foot)
     import collage
-    if len(ps) == 1 and collage.ok_url(ps[0].get("image")):
+    img = ps[0]["image"] if len(ps) == 1 and collage.ok_url(ps[0].get("image")) and not collage.load(ps[0]["image"]) else None
+    if img:                                                   # ми фото не дістали — може, дістане сам Telegram
         try:
-            return tg_photo(chat, ps[0]["image"], cp, kb, mid)
+            return tg_photo(chat, img, cp, kb, mid, top)
         except TgErr as e:
             if "not modified" in str(e):
                 return None
             if e.code == 403:
                 raise
+    img = collage.make(ps, S["STORES"])
     try:
-        return tg_photo(chat, collage.make(ps), cp, kb, mid)
+        return tg_photo(chat, img, cp, kb, mid, top)
     except TgErr as e:
+        if "not modified" in str(e):
+            return None
         if e.code == 403 or not mid:
             raise
-        return tg_photo(chat, collage.make(ps), cp, kb)       # старе повідомлення без фото — надсилаємо нове
+        return tg_photo(chat, img, cp, kb, None, top)         # старе повідомлення без фото — надсилаємо нове
+
+
+def count_of(w):
+    """Скільки товарів людина хоче бачити на одному фото (1–16, спершу 4)."""
+    try:
+        r = db("GET", f"meta?k=eq.tgn:{w['id']}&select=v")
+        return max(1, min(16, int(r[0]["v"]["n"]))) if r else 4
+    except Exception:
+        return 4
+
+
+def set_count(w, n):
+    n = max(1, min(16, int(n)))
+    db("POST", "meta?on_conflict=k", [{"k": f"tgn:{w['id']}", "v": {"n": n}}], "resolution=merge-duplicates,return=minimal")
+    return n
+
+
+def count_kb(now_, pick, back):
+    return ik(*[[(f"✅ {i}" if i == now_ else str(i), f"n{pick[0]}:{i}{pick[1:]}") for i in range(a, a + 4)] for a in (1, 5, 9, 13)], [("← Назад", back)])
+
+
+def bells(ps, cb):
+    """Кнопки «стежити»: на кнопці та сама ціна, що й на фото."""
+    if len(ps) == 1:
+        return [[("🔔 Стежити за товаром", cb(0))]]
+    L = [(f"🔔 {money(p['new_price'])}", cb(i)) for i, p in enumerate(ps)]
+    k = 3 if len(L) in (3, 5, 6, 9) else 4
+    return [L[i:i + k] for i in range(0, len(L), k)]
+
+
+BELL = "\n\n🔔 з ціною: стежити за цим товаром"
 
 
 def qtext(msg):
@@ -475,30 +524,33 @@ def scr_cats(page=0):
 def show_cat(w, chat, mid, ci, si=None):
     sp, c = spec_cat(ci, si), CATS[ci]
     st = w.get("stores") or None
-    d = find(sp, 4, 1, st)
+    n = count_of(w)
+    d = find(sp, n, 1, st)
     subs = [] if si is not None else [[(s["n"], f"c:{ci}:{j + k}") for k, s in enumerate(c["subs"][j:j + 2])] for j in range(0, len(c["subs"]), 2)]
     ref = f"{ci}" + (f":{si}" if si is not None else "")
     fc = f"{ci}" + (f".{si}" if si is not None else "")
-    kb = ik([(f"🔔 Стежити: {sp['title']}"[:60], f"wc:{ref}")], [("📰 Гортати всі", f"f:4:{fc}:-:4")] if d["n"] > 4 else [], *subs,
+    kb = ik([("Гортати далі ➡️", f"f:{n}:{fc}:-:{n}")] if d["n"] > n else [], [(f"🔔 Стежити: {sp['title']}"[:60], f"wc:{ref}")], *subs,
             [("← " + (c["n"] if si is not None else "Категорії"), f"c:{ci}" if si is not None else "cp:0")])
     head = f"{c['e']} <b>{H(sp['title'])}</b> · знижок: {num(d['n'])}"
     if not d["items"]:
         return send(chat, head + "\n\nЗараз знижок немає. Постав на радар, і я напишу, щойно з'являться.", kb)
-    show(chat, d["items"], head, kb, mid)
+    show(chat, d["items"], head, kb, mid, top=True)
 
 
-def show_search(w, chat, q, off=0, mid=None):
+def show_search(w, chat, q, off=0, mid=None, n=0):
     sp = spec_text(q)
     if not sp:
         return send(chat, "Напиши назву товару хоча б з трьох літер, наприклад: <i>кава в зернах</i>")
-    d = find(sp, 4, 0, offset=off)
+    n = n or count_of(w)
+    d = find(sp, n, 0, offset=off)
     ps = d["items"]
     more = [("🌐 Шукати на сайтах магазинів", "ql")]
     if not ps:
         return send(chat, f"🔍 «{H(sp['title'])}» · у базі немає\n\nМожу пошукати прямо на сайтах магазинів або стежити, поки з'явиться.", ik([("🔔 Стежити за всім цим", "wq")], more))
-    nav = ([("⬅️", f"q:{max(0, off - 4)}")] if off else []) + ([("➡️", f"q:{off + 4}")] if off + 4 < d["n"] else [])
-    kb = ik(nav, [(f"🔔 {i + 1}" if len(ps) > 1 else "🔔 Стежити за товаром", f"wp:{off + i}:q") for i in range(len(ps))], [("🔔 Стежити за всім цим", "wq")], more)
-    show(chat, ps, f"🔍 «{H(sp['title'])}» · {off + 1}–{off + len(ps)} з {num(d['n'])}", kb, mid, "\n\n🔔 з номером: стежити за цим товаром" if len(ps) > 1 else "")
+    tot = d["n"]
+    kb = ik([("⬅️", f"q:{max(0, off - n) if off else (tot - 1) // n * n}:{n}"), (f"На фото: {n}", f"pq:{off}:{n}"), ("➡️", f"q:{off + n if off + n < tot else 0}:{n}")],
+            *bells(ps, lambda i: f"wp:{off + i}:q"), [("🔔 Стежити за всім цим", "wq")], more)
+    show(chat, ps, f"🔍 «{H(sp['title'])}» · {off + 1}–{off + len(ps)} з {num(tot)}", kb, mid, BELL if len(ps) > 1 else "", True)
 
 
 def live_search(q):
@@ -535,10 +587,10 @@ def feed_ctx(w, c, s):
     return ci, sp, [skey(s)] if s != "-" and skey(s) else (w.get("stores") or None)
 
 
-def show_feed(w, chat, mid=None, off=0, c="-", s="-", n=4):
-    """Стрічка: по 4 товари однією картинкою або по одному з великим фото."""
+def show_feed(w, chat, mid=None, off=0, c="-", s="-", n=0):
+    """Стрічка: від 1 до 16 товарів на одному фото, гортається кнопками одразу під ним."""
     ci, sp, st = feed_ctx(w, c, s)
-    n = 1 if n == 1 else 4
+    n = max(1, min(16, n)) if n else count_of(w)
     d = find(sp, n, 1, st, max(0, off))
     if not d["items"] and off:
         off = 0
@@ -547,27 +599,27 @@ def show_feed(w, chat, mid=None, off=0, c="-", s="-", n=4):
     flt = [("🗂 Категорія", f"fc:0:{s}"), ("🏪 Магазин", f"fs:{c}")]
     ps, tot = d["items"], d["n"]
     if not ps:
-        return send(chat, f"📰 {head}\n\nТут поки немає знижок. Вибери іншу категорію або магазин.", ik(flt, [("↺ Уся стрічка", "f:0:-:-:4")]))
+        return send(chat, f"📰 {head}\n\nТут поки немає знижок. Вибери іншу категорію або магазин.", ik(flt, [("↺ Уся стрічка", "f:0:-:-")]))
     last = max(0, (tot - 1) // n * n)
     u = str(ps[0].get("url") or "")
-    kb = ik([("⬅️", f"f:{off - n if off >= n else last}:{c}:{s}:{n}"), ("▦ По 4" if n == 1 else "▢ По одному", f"f:{off if n == 1 else off}:{c}:{s}:{4 if n == 1 else 1}"), ("➡️", f"f:{off + n if off + n < tot else 0}:{c}:{s}:{n}")],
+    kb = ik([("⬅️", f"f:{max(0, off - n) if off else last}:{c}:{s}:{n}"), (f"На фото: {n}", f"pf:{off}:{c}:{s}:{n}"), ("➡️", f"f:{off + n if off + n < tot else 0}:{c}:{s}:{n}")],
             [("🛒 Відкрити в магазині", u)] if len(ps) == 1 and u.startswith("http") else [],
-            [(f"🔔 {i + 1}" if len(ps) > 1 else "🔔 Стежити за товаром", f"wp:{off + i}:{c}:{s}") for i in range(len(ps))],
+            *bells(ps, lambda i: f"wp:{off + i}:{c}:{s}"),
             flt, [("🔔 Стежити: " + sp["title"], "wc:" + ":".join(map(str, ci)))] if ci else [])
     pos = f"{off + 1}" if len(ps) == 1 else f"{off + 1}–{off + len(ps)}"
-    show(chat, ps, f"📰 {head} · {pos} з {num(tot)}", kb, mid)
+    show(chat, ps, f"📰 {head} · {pos} з {num(tot)}", kb, mid, BELL if len(ps) > 1 else "", True)
 
 
 def scr_fc(page, s):
     n = 16
     L = list(enumerate(CATS))[page * n:(page + 1) * n]
     nav = ([("←", f"fc:{page - 1}:{s}")] if page else []) + ([("Ще →", f"fc:{page + 1}:{s}")] if (page + 1) * n < len(CATS) else [])
-    return ik(*[[(f"{c['e']} {c['n']}", f"f:0:{i}:{s}:4") for i, c in L[j:j + 2]] for j in range(0, len(L), 2)], nav, [("Усі категорії", f"f:0:-:{s}:4")])
+    return ik(*[[(f"{c['e']} {c['n']}", f"f:0:{i}:{s}") for i, c in L[j:j + 2]] for j in range(0, len(L), 2)], nav, [("Усі категорії", f"f:0:-:{s}")])
 
 
 def scr_fs(c):
     L = [x for x in S["STORES"] if x["ready"] and not x.get("custom")]
-    return ik(*[[(x["name"], f"f:0:{c}:{x['key']}:4") for x in L[j:j + 3]] for j in range(0, len(L), 3)], [("Усі магазини", f"f:0:{c}:-:4")])
+    return ik(*[[(x["name"], f"f:0:{c}:{x['key']}") for x in L[j:j + 3]] for j in range(0, len(L), 3)], [("Усі магазини", f"f:0:{c}:-")])
 
 
 def scr_stores(w):
@@ -956,7 +1008,7 @@ def on_cb(w, chat, mid, d, msg):
     if p[0] == "a":
         return (*admin_cb(w, chat, p[1], p[2:]), "") if w["is_admin"] else (None, None, "Лише для адміна")
     if p[0] == "f":
-        show_feed(w, chat, mid if msg.get("photo") else None, int(p[1]), p[2], p[3], int(p[4]) if len(p) > 4 else 4)
+        show_feed(w, chat, mid if msg.get("photo") else None, int(p[1]), p[2], p[3], int(p[4]) if len(p) > 4 else 0)
         return None, None, ""
     if p[0] in ("fc", "fs"):
         tg("editMessageReplyMarkup", chat_id=chat, message_id=mid, reply_markup=scr_fc(int(p[1]), p[2]) if p[0] == "fc" else scr_fs(p[1]))
@@ -966,16 +1018,31 @@ def on_cb(w, chat, mid, d, msg):
         if not q:
             return None, None, "Напиши назву товару ще раз"
         if p[0] == "q":
-            show_search(w, chat, q, int(p[1]), mid if msg.get("photo") else None)
+            show_search(w, chat, q, int(p[1]), mid if msg.get("photo") else None, max(0, min(16, int(p[2]))) if len(p) > 2 else 0)
             return None, None, ""
         send(chat, "🌐 Шукаю на сайтах магазинів, до 25 секунд…")
         L = live_search(q)
         if not L:
             send(chat, f"🌐 «{H(q)}» · на сайтах магазинів нічого не знайшов. Спробуй коротшу назву.", ik([("🔔 Стежити за всім цим", "wq")]))
         else:
-            ps = L[:6]
-            show(chat, ps, f"🌐 «{H(q)}» · на сайтах магазинів: {len(L)}", ik([(f"🔔 {i + 1}", f"wl:{i}") for i in range(len(ps))], [("🔔 Стежити за всім цим", "wq")]), foot="\n\n🔔 з номером: написати, коли цей товар подешевшає")
+            ps = L[:count_of(w)]
+            show(chat, ps, f"🌐 «{H(q)}» · на сайтах магазинів: {len(L)}", ik(*bells(ps, lambda i: f"wl:{i}"), [("🔔 Стежити за всім цим", "wq")]), foot=BELL if len(ps) > 1 else "", top=True)
         return None, None, ""
+    if p[0] in ("pf", "pq"):                                  # вибір кількості товарів на фото
+        n = int(p[-1])
+        kb = count_kb(n, "f:" + ":".join(p[1:4]), "f:" + ":".join(p[1:])) if p[0] == "pf" else count_kb(n, f"q:{p[1]}", f"q:{p[1]}:{n}")
+        tg("editMessageReplyMarkup", chat_id=chat, message_id=mid, reply_markup=kb)
+        return None, None, "Скільки товарів показувати на фото?"
+    if p[0] in ("nf", "nq"):
+        n, ph = set_count(w, p[1]), mid if msg.get("photo") else None
+        if p[0] == "nf":
+            show_feed(w, chat, ph, int(p[2]), p[3], p[4], n)
+        else:
+            q = qtext(msg)
+            if not q:
+                return None, None, "Напиши назву товару ще раз"
+            show_search(w, chat, q, int(p[2]), ph, n)
+        return None, None, f"Тепер на фото: {n}"
     if p[0] in ("wp", "wl"):
         need(w)
         q = qtext(msg)
@@ -1365,6 +1432,18 @@ def _watch(b, act, th):
                     "tg": (w.get("name") or "підключено") if w.get("chat_id") and not w.get("blocked") else None, "bot": bool(token())})
 
 
+_pic = {}
+
+
+def api_sample():
+    """Приклад картинки з бота: по одному товару з 16 магазинів. Щоб перевірити фото, шрифт і емблеми на сервері."""
+    if not _pic or time.time() - _pic["t"] > 3600:
+        import collage
+        L = [find(ANY, 1, 1, [x["name"]])["items"] for x in S["STORES"] if x["ready"]]
+        _pic.update(t=time.time(), b=collage.make([x[0] for x in L if x][-16:], S["STORES"]))
+    return Response(_pic["b"], mimetype="image/jpeg", headers={"Cache-Control": "public, max-age=3600, s-maxage=86400"})
+
+
 _wg = {}
 
 
@@ -1481,6 +1560,7 @@ def init(g):
     app.before_request_funcs.setdefault(None, []).insert(0, before)
     app.add_url_rule("/api/tg", view_func=api_tg, methods=["POST"])
     app.add_url_rule("/api/watch", view_func=api_watch, methods=["POST"])
+    app.add_url_rule("/icons/sample.jpg", view_func=api_sample, methods=["GET"])
     app.add_url_rule("/api/widget", view_func=api_widget, methods=["GET"])
     app.add_url_rule("/api/cron/alerts", view_func=api_cron, methods=["GET", "POST"])
     app.add_url_rule("/api/admin/tg", view_func=api_admin_tg, methods=["GET", "POST"])
