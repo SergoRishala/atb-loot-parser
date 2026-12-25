@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="icon" href="/icons/logo.svg?v=25.10" type="image/svg+xml"><link rel="alternate icon" href="/icons/favicon-32.png?v=25.10"><link rel="apple-touch-icon" href="/icons/icon-180.png?v=25.10"><link rel="manifest" href="/manifest.webmanifest"><meta name="apple-mobile-web-app-title" content="На радарі">
+<link rel="icon" href="/icons/logo.svg?v=25.11" type="image/svg+xml"><link rel="alternate icon" href="/icons/favicon-32.png?v=25.11"><link rel="apple-touch-icon" href="/icons/icon-180.png?v=25.11"><link rel="manifest" href="/manifest.webmanifest"><meta name="apple-mobile-web-app-title" content="На радарі">
 <title>На радарі: знижки з усіх магазинів</title>
 <meta name="description" content="Знижки з АТБ, Сільпо, Єви, аптек та інших магазинів в одному місці. Постав товар на радар і дізнайся першим, коли він подешевшає.">
 <meta property="og:title" content="На радарі: знижки з усіх магазинів"><meta property="og:image" content="https://naradari.vercel.app/icons/icon-512.png">
@@ -1155,7 +1155,7 @@ svg.fxbg path{fill:var(--bc)}
   <form class="sform" id="sform" action="javascript:void 0" onsubmit="event.preventDefault();doSearch();return false"><label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
    <input id="q" placeholder="Пошук товарів або брендів" autocomplete="off" enterkeyhint="search"><button type="button" class="clr hidden" id="qx" aria-label="Очистити">✕</button><button type="button" class="sgo ex hidden" id="qex">Точний</button><button type="submit" class="sgo" id="qgo">Пошук</button></label></form>
   <button class="round" onclick="openSort()" aria-label="Сортувати"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#222" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/></svg><span class="dot hidden" id="sortDot"></span></button>
-  <span class="sver" id="sver" title="Версія сайту">v 25.10</span>
+  <span class="sver" id="sver" title="Версія сайту">v 25.11</span>
  </div>
  <div id="dbView" class="dbv hidden"><div class="dbv-h"><b>🗄 База товарів</b><input id="dbq" placeholder="Пошук у базі: назва, магазин, акція…" oninput="dbRender(0)" autocomplete="off">
   <select id="dbs" onchange="dbRender(0)"></select><span id="dbn" class="dbn"></span><button class="xbtn" onclick="closeDbView()">✕</button></div>
@@ -2344,15 +2344,15 @@ function radarHide(now){const el=$("rdp");if(!el.classList.contains("on")||el.da
 function radarShow(){const el=$("rdp");if(el.classList.contains("on")&&!el.dataset.out)return;delete el.dataset.out;track("tab",{tab:"radar"});el.classList.add("on");
  document.documentElement.style.overflow=document.body.style.overflow="hidden";rdTheme("#03130a");radarDraw();rdClip(true,()=>{if(el.classList.contains("on"))document.body.classList.add("rdopen")})}
 const rdPl=(n,a,b,c)=>{const x=n%100,y=n%10;return x>10&&x<20?c:y===1?a:y>1&&y<5?b:c};
-// магазин стає в центр, навколо на колах 100 його товарів: що ближче до центру, то більша знижка. Поле рухається й масштабується
-const RDR=[8,14,20,26,32],RD1=130,RDG=109,RDE=RD1+RDG*4+52;      // товарів на колі, радіус першого, крок, край поля
+// магазин стає в центр, навколо на колах 200 його товарів: що ближче до центру, то більша знижка. Поле рухається й масштабується
+const RDR=[7,14,21,29,36,43,50],RDN=200,RD1=150,RDG=150,RDE=RD1+RDG*(RDR.length-1)+52;      // товарів на колі, разом, радіус першого, крок, край поля
 let RDV=null;
 function radarBack(){if(RDV){radarDraw()}else closeRadar()}
 function radarFoot(){const f=$("rdF");$("rdp").classList.toggle("sv1",!!RDV);f.className="rdp-f"+(RDV?" two":"");
- f.innerHTML=RDV?`${RDV.L.length>100?'<button onclick="radarMore()">Інші товари</button>':""}<button onclick="closeRadar(()=>enterStore('${RDV.s.k}'))">Відкрити магазин</button>`:'<button class="alx" onclick="closeRadar(openAlerts)">🔔 Поставити товар на радар</button>'}
+ f.innerHTML=RDV?`${RDV.L.length>RDN?'<button onclick="radarMore()">Інші товари</button>':""}<button onclick="closeRadar(()=>enterStore('${RDV.s.k}'))">Відкрити магазин</button>`:'<button class="alx" onclick="closeRadar(openAlerts)">🔔 Поставити товар на радар</button>'}
 function radarStore(s,n,b){RDT.forEach(clearTimeout);RDT=[];const el=$("rdS"),W=innerWidth,H=innerHeight,cs=getComputedStyle(el),cx=parseFloat(cs.getPropertyValue("--cx")),cy=parseFloat(cs.getPropertyValue("--cy")),
   pic=r=>!badImg(r.image)&&!/no_photo|no_img|placeholder|loyaltyCard/.test(r.image),A=ROWS.filter(r=>r.store===s.n&&(r.discount||0)>0).sort((a,b)=>b.discount-a.discount),P=A.filter(pic);
- RDV={s,n,L:P.length>=100?P:P.concat(A.filter(r=>!pic(r))),off:0,cx,cy,x:0,y:0,k:1,min:Math.min(.8,Math.min(W/2,(H-214)/2)/RDE),max:2.6};radarFoot();track("radar_store",{store:s.n});
+ RDV={s,n,L:P.length>=RDN?P:P.concat(A.filter(r=>!pic(r))),off:0,cx,cy,x:0,y:0,k:1,min:Math.min(.8,Math.min(W/2,(H-214)/2)/RDE),max:2.6};radarFoot();track("radar_store",{store:s.n});
  el.querySelectorAll(".rd-b").forEach(x=>{if(x!==b)x.classList.add("gone")});
  b.classList.add("on","mid");b.style.left=cx+"px";b.style.top=cy+"px";b.style.setProperty("--z","84px");b.setAttribute("aria-label","Відкрити магазин "+(s.t||s.l));
  // сітка: кола точно там, де стоять товари, далі порожні до краю; промінь дістає до країв і на найменшому масштабі
@@ -2363,7 +2363,7 @@ function radarStore(s,n,b){RDT.forEach(clearTimeout);RDT=[];const el=$("rdS"),W=
  RDT.push(setTimeout(radarMore,RM?0:380))}
 function radarMore(){const V=RDV;if(!V)return;RDT.forEach(clearTimeout);RDT=[];const el=$("rdS"),w=el.querySelector(".rd-w"),N=V.L.length,c=[];
  w.querySelectorAll(".rd-i,.rd-b.gone").forEach(x=>x.remove());
- for(let i=0;i<Math.min(100,N);i++)c.push(V.L[(V.off+i)%N]);V.off=(V.off+c.length)%Math.max(1,N);c.sort((a,b)=>b.discount-a.discount);
+ for(let i=0;i<Math.min(RDN,N);i++)c.push(V.L[(V.off+i)%N]);V.off=(V.off+c.length)%Math.max(1,N);c.sort((a,b)=>b.discount-a.discount);
  if(!c.length){$("rdT").textContent="Список товарів у самому магазині";return}
  const an=(el.querySelector(".rd-l").getAnimations?.()||[])[0],now=an?((an.currentTime||0)/1000)%RDS:0,box=document.createElement("div");box.className="rd-i";let k=0;
  RDR.forEach((cap,i)=>{const L=c.slice(k,k+cap),r=RD1+RDG*i,a0=Math.random()*6.283;k+=cap;
