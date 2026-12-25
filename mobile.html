@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="icon" href="/icons/logo.svg?v=25.11" type="image/svg+xml"><link rel="alternate icon" href="/icons/favicon-32.png?v=25.11"><link rel="apple-touch-icon" href="/icons/icon-180.png?v=25.11"><link rel="manifest" href="/manifest.webmanifest"><meta name="apple-mobile-web-app-title" content="На радарі">
+<link rel="icon" href="/icons/logo.svg?v=25.12" type="image/svg+xml"><link rel="alternate icon" href="/icons/favicon-32.png?v=25.12"><link rel="apple-touch-icon" href="/icons/icon-180.png?v=25.12"><link rel="manifest" href="/manifest.webmanifest"><meta name="apple-mobile-web-app-title" content="На радарі">
 <title>На радарі: знижки з усіх магазинів</title>
 <meta name="description" content="Знижки з АТБ, Сільпо, Єви, аптек та інших магазинів в одному місці. Постав товар на радар і дізнайся першим, коли він подешевшає.">
 <meta property="og:title" content="На радарі: знижки з усіх магазинів"><meta property="og:image" content="https://naradari.vercel.app/icons/icon-512.png">
@@ -1155,7 +1155,7 @@ svg.fxbg path{fill:var(--bc)}
   <form class="sform" id="sform" action="javascript:void 0" onsubmit="event.preventDefault();doSearch();return false"><label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
    <input id="q" placeholder="Пошук товарів або брендів" autocomplete="off" enterkeyhint="search"><button type="button" class="clr hidden" id="qx" aria-label="Очистити">✕</button><button type="button" class="sgo ex hidden" id="qex">Точний</button><button type="submit" class="sgo" id="qgo">Пошук</button></label></form>
   <button class="round" onclick="openSort()" aria-label="Сортувати"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#222" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/></svg><span class="dot hidden" id="sortDot"></span></button>
-  <span class="sver" id="sver" title="Версія сайту">v 25.11</span>
+  <span class="sver" id="sver" title="Версія сайту">v 25.12</span>
  </div>
  <div id="dbView" class="dbv hidden"><div class="dbv-h"><b>🗄 База товарів</b><input id="dbq" placeholder="Пошук у базі: назва, магазин, акція…" oninput="dbRender(0)" autocomplete="off">
   <select id="dbs" onchange="dbRender(0)"></select><span id="dbn" class="dbn"></span><button class="xbtn" onclick="closeDbView()">✕</button></div>
@@ -1331,6 +1331,41 @@ const HAPT=(()=>{try{const l=document.createElement("label");l.setAttribute("ari
  const i=document.createElement("input");i.type="checkbox";i.setAttribute("switch","");i.tabIndex=-1;l.appendChild(i);document.body.appendChild(l);return l}catch(e){return null}})();
 function haptic(strong){try{if(navigator.vibrate&&navigator.vibrate(strong?[12,50,18]:10))return;
  if(HAPT){HAPT.click();if(strong)setTimeout(()=>HAPT.click(),110)}}catch(e){}}
+
+// ── звуки інтерфейсу: м'який «бульк» на натискання, тихий «тік» на наведення мишкою ──
+// звук рахується тут же, без аудіофайлів; браузер дозволяє його лише після першого натискання на сторінці
+const SND=(()=>{const AC=window.AudioContext||window.webkitAudioContext;let ac=null,buf=null,last=0;
+ // p: [частота на старті, частота в кінці, гучність]; at — наростання, hold — полиця, tau — згасання (секунди)
+ const synth=(sr,{len,at,hold,tau,vol,p})=>{const n=Math.ceil(sr*len),d=new Float32Array(n),ph=p.map(()=>0);let mx=0;
+  for(let i=0;i<n;i++){const t=i/sr,env=t<at?Math.sin(t/at*Math.PI/2):t<at+hold?1:Math.exp(-(t-at-hold)/tau);let v=0;
+   p.forEach(([a,b,g],j)=>{ph[j]+=2*Math.PI*(b+(a-b)*Math.exp(-t/.018))/sr;v+=g*Math.sin(ph[j])});
+   d[i]=v*env*Math.min(1,(n-i)/(sr*.004));mx=Math.max(mx,Math.abs(d[i]))}
+  return d.map(v=>v/mx*vol)};
+ const KIT={click:{len:.09,at:.004,hold:.009,tau:.0088,vol:.4,p:[[472,425,1],[770,735,.4],[168,145,.42],[1050,1030,.1]]},
+  hover:{len:.045,at:.0012,hold:.0015,tau:.0045,vol:.15,p:[[600,690,1],[210,190,.2],[760,770,.35]]}};
+ function wake(){if(!AC)return;try{
+  if(!ac){try{if(navigator.audioSession)navigator.audioSession.type="ambient"}catch(e){}      // iPhone: не глушить музику й слухає беззвучний режим
+   ac=new AC();buf={};for(const k in KIT){const d=synth(ac.sampleRate,KIT[k]);buf[k]=ac.createBuffer(1,d.length,ac.sampleRate);buf[k].getChannelData(0).set(d)}}
+  if(ac.state!=="running"){const r=ac.resume();r&&r.catch(()=>{})}}catch(e){ac=null}}
+ function play(k){if(!ac||!buf||(k==="hover"&&ac.state!=="running"))return;const now=performance.now();if(k==="hover"&&now-last<35)return;last=now;
+  try{const s=ac.createBufferSource();s.buffer=buf[k];s.connect(ac.destination);s.start()}catch(e){}}
+ const BTN="button,a[href],summary,select,[role=button],[data-open],.sp-av,.aipc,.rd-b,.dbt th[data-s]";
+ const dead=b=>b.disabled||b.getAttribute("aria-disabled")==="true"&&!$("homeTop").classList.contains("srch");
+ const hit=t=>{if(!t||!t.closest)return null;let b=t.closest(BTN);
+  if(!b&&getComputedStyle(t).cursor==="pointer"){b=t;while(b.parentElement&&getComputedStyle(b.parentElement).cursor==="pointer")b=b.parentElement}
+  return b&&!dead(b)?b:null};
+ let dn=null,hov=null,mx=-1,my=-1;
+ // натискання: на відпускання пальця, щоб гортання сторінки не клацало
+ addEventListener("pointerdown",e=>{dn=e.isPrimary&&e.button===0&&hit(e.target)?[e.clientX,e.clientY]:null},true);
+ addEventListener("pointercancel",()=>{dn=null},true);
+ addEventListener("pointerup",e=>{wake();if(dn&&e.isPrimary&&Math.hypot(e.clientX-dn[0],e.clientY-dn[1])<10)play("click");if(e.isPrimary)dn=null},true);
+ addEventListener("click",e=>{if(e.isTrusted&&e.detail===0&&!e.pointerType&&hit(e.target)){wake();play("click")}},true);   // Enter / пробіл
+ // наведення: лише мишка; картка товару — одне ціле, кнопки на ній звучать окремо
+ // (якщо сторінка сама зрушила або перемалювалась під нерухомою мишкою — тиша)
+ addEventListener("pointermove",e=>{mx=e.clientX;my=e.clientY},{capture:true,passive:true});
+ addEventListener("pointerover",e=>{if(e.pointerType!=="mouse")return;const still=e.clientX===mx&&e.clientY===my;mx=e.clientX;my=e.clientY;const t=e.target,h=hit(t),c=t.closest&&t.closest(".card[data-k]");
+  const b=h&&!h.matches("[data-open]")?h:c||h;if(b===hov)return;const back=hov&&b&&b.contains(hov);hov=b;if(b&&!back&&!still&&!e.buttons)play("hover")},true);
+ return {synth,KIT}})();
 
 // ── сторіс ──
 function storiesOf(s){return ROWS.filter(r=>r.store===s.n&&r.image).sort((a,b)=>(b.discount||0)-(a.discount||0)).slice(0,10)
