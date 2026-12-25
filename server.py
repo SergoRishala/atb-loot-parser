@@ -5461,7 +5461,7 @@ def queue_worker():
 _trk_rate = {}
 _TRK_SALT = os.environ.get("TRACK_SALT") or "akcii-" + (os.environ.get("VERCEL_PROJECT_ID") or "local")
 TRK_TYPES = {"visit", "page", "leave", "search", "search_done", "store_open", "story_open", "product_open", "cart_add", "cart_remove",
-             "cart_open", "tab", "category", "promo_open", "suggest_open", "sort_open", "page_next", "store_menu", "out_click", "alert_add", "tg_link"}
+             "cart_open", "tab", "category", "promo_open", "suggest_open", "sort_open", "page_next", "store_menu", "out_click", "alert_add", "tg_link", "a2h", "radar_store"}
 
 
 def ua_info(ua):
@@ -6095,7 +6095,7 @@ def _guard():
         return Response(_LOGIN_HTML, mimetype="text/html; charset=utf-8")
     if p.startswith("/api/admin"):
         return jsonify({"error": "Потрібен пароль адміністратора"}), 401
-    if not PUBLIC or p in ("/api/tg", "/api/watch", "/api/cron/alerts"):   # бот, сповіщення відвідувачів і перевірка за розкладом
+    if not PUBLIC or p in ("/api/tg", "/api/watch", "/api/widget", "/api/cron/alerts"):   # бот, сповіщення відвідувачів і перевірка за розкладом
         return None
     if request.method in ("GET", "HEAD") and (p in _PUBLIC_OK or p.startswith(("/logos/", "/static/", "/icons/"))):
         return None
@@ -6746,7 +6746,7 @@ def api_site():
 @app.route("/icons/<fn>")
 def icons_file(fn):
     """Логотип сайту: іконка вкладки, іконка на екрані телефона."""
-    if fn not in ("logo.svg", "favicon-32.png", "icon-180.png", "icon-512.png"):
+    if fn not in ("logo.svg", "favicon-32.png", "icon-180.png", "icon-512.png", "telegram.png"):
         return "", 404
     r = Response((_ROOT / "icons" / fn).read_bytes(), mimetype="image/svg+xml" if fn.endswith("svg") else "image/png")
     r.headers["Cache-Control"] = "public, max-age=86400"

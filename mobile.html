@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="icon" href="/icons/logo.svg?v=25.7" type="image/svg+xml"><link rel="alternate icon" href="/icons/favicon-32.png?v=25.7"><link rel="apple-touch-icon" href="/icons/icon-180.png?v=25.7"><link rel="manifest" href="/manifest.webmanifest"><meta name="apple-mobile-web-app-title" content="На радарі">
+<link rel="icon" href="/icons/logo.svg?v=25.8" type="image/svg+xml"><link rel="alternate icon" href="/icons/favicon-32.png?v=25.8"><link rel="apple-touch-icon" href="/icons/icon-180.png?v=25.8"><link rel="manifest" href="/manifest.webmanifest"><meta name="apple-mobile-web-app-title" content="На радарі">
 <title>На радарі: знижки з усіх магазинів</title>
 <meta name="description" content="Знижки з АТБ, Сільпо, Єви, аптек та інших магазинів в одному місці. Постав товар на радар і дізнайся першим, коли він подешевшає.">
 <meta property="og:title" content="На радарі: знижки з усіх магазинів"><meta property="og:image" content="https://naradari.vercel.app/icons/icon-512.png">
@@ -104,7 +104,7 @@ input{font:inherit}
 @keyframes aiglow{to{filter:hue-rotate(360deg)}}
 .aip{position:fixed;inset:0;z-index:60;background:#F3F4F6;display:none;flex-direction:column;height:100%;height:100dvh;overflow:hidden}
 .aip.on{display:flex;animation:aipIn .22s ease-out}
-body.aiopen .shade{z-index:62}body.aiopen .sheet{z-index:63}
+body.aiopen .shade,body.rdopen .shade{z-index:62}body.aiopen .sheet,body.rdopen .sheet{z-index:63}
 @keyframes aipIn{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}
 .aip-h,.aip-in{flex:none}
 .aip-h>*,.aip-in>*{min-width:0}
@@ -389,10 +389,10 @@ details.aisteps summary{list-style:none;cursor:pointer;font-weight:600;color:#3c
 .rst u{position:absolute;width:8%;height:8%;margin:-4%;border-radius:50%;background:#d6ffe4;opacity:0;animation:rdot 12s linear infinite}
 @keyframes rdot{0%{opacity:0;transform:scale(.4)}1.5%{opacity:1;transform:scale(1.25)}5%{transform:scale(1)}24%{opacity:.75}33%{opacity:0}100%{opacity:0}}
 @media(prefers-reduced-motion:reduce){.rst u{animation:none;opacity:0}.rst u:nth-of-type(3n){opacity:1}}
-.tgst .lg{background:#2AABEE!important}.tgst .lg svg{width:58%;height:58%}
+.tgst .lg{background:#2AABEE!important}.tgst .lg img{width:100%;height:100%;object-fit:cover;padding:0}
 .rdp{position:fixed;inset:0;z-index:58;background:#03130a;color:#fff;display:none;flex-direction:column;height:100%;height:100dvh}
 .rdp.on{display:flex}body.rdopen .app,body.rdopen .tabs{visibility:hidden}
-.rdp-t{position:relative;z-index:3;display:flex;align-items:flex-start;gap:12px;padding:calc(14px + env(safe-area-inset-top,0px)) 16px 0}
+.sheet:not(.show){pointer-events:none}.rdp-t{pointer-events:none}.rdp-t button{pointer-events:auto}.rdp-t{position:relative;z-index:3;display:flex;align-items:flex-start;gap:12px;padding:calc(14px + env(safe-area-inset-top,0px)) 16px 0}
 .rdp-t button{width:46px;height:46px;border-radius:50%;background:rgba(74,255,140,.16);color:#eafff1;font-size:22px;flex:none}
 .rdp-n{flex:1;text-align:center;padding-right:58px;font-variant-numeric:tabular-nums}
 .rdp-n b{display:block;font-size:40px;line-height:1.05;font-weight:800;letter-spacing:-.02em}.rdp-n span{display:block;font-size:16px;line-height:1.35;color:#a9e8bf;margin-top:4px}
@@ -401,7 +401,15 @@ details.aisteps summary{list-style:none;cursor:pointer;font-weight:600;color:#3c
 .rdp .rd-b.on .rd-a{animation:rdpop .5s cubic-bezier(.3,1.6,.5,1)}@keyframes rdpop{from{transform:scale(.3)}}
 .rdp .rd-b em{display:block;position:absolute;left:50%;top:100%;transform:translateX(-50%);margin-top:7px;font:700 14px/1.2 Inter,-apple-system,sans-serif;white-space:nowrap;color:#eafff1;text-shadow:0 0 4px #03130a,0 0 4px #03130a,0 0 8px #03130a}
 .rdp .rd-b:focus-visible .rd-a{outline:3px solid #fff;outline-offset:5px}
-.rdp-f{position:relative;z-index:3;margin-top:auto;padding:0 16px calc(18px + env(safe-area-inset-bottom,0px));text-align:center}
+.rd-b.gone{opacity:0!important;pointer-events:none}.rd-b.mid{z-index:3;opacity:1!important;transition:left .5s cubic-bezier(.4,0,.15,1),top .5s cubic-bezier(.4,0,.15,1),opacity .3s}.rd-b.mid .rd-a{transition:width .5s,height .5s}.rd-b.mid em{display:none}
+.rd-b.pr .rd-a{background:#fff;box-shadow:0 0 0 2px #03130a,0 0 0 4px #4aff8c}.rd-b.pr .rd-a img{width:78%;height:78%;object-fit:contain}.rd-b.pr em{font-size:15px;margin-top:6px}
+.rdp-f.two{display:flex;gap:10px;justify-content:center}.rdp-f.two button{flex:1;max-width:260px;font-size:16px;padding:0 8px}.rdp-f.two button:first-child:not(:only-child){background:rgba(74,255,140,.16);color:#eafff1}
+.al-r{margin:0 0 6px}.al-r button.pp{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:9px 0;border-bottom:1px solid var(--line);font-size:15px;line-height:1.3;color:inherit;background:none}
+.al-r .im{width:54px;height:54px;border-radius:12px;background:#F4F5F7;flex:none;overflow:hidden;display:flex;align-items:center;justify-content:center}.al-r .im img{width:100%;height:100%;object-fit:contain}
+.al-r .tx{flex:1;min-width:0}.al-r .tx>span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:600}.al-r .tx small{display:block;color:#55595f;font-size:13px;margin-top:2px}.al-r .tx small b{color:#111}.al-r .tx small i{font-style:normal;color:var(--red);font-weight:700}
+.al-r .bl{width:44px;height:44px;border-radius:50%;background:#111;color:#fff;display:flex;align-items:center;justify-content:center;flex:none;font-size:18px}.al-r .ok .bl{background:#127a3a}
+.a2h{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px 14px;border-radius:18px;background:#EAF7EF;color:#0c3a20;margin:14px 0 4px;font-size:14px;line-height:1.35}.a2h img{width:46px;height:46px;border-radius:12px;flex:none}.a2h b{display:block;font-size:16px;color:#06240f}
+.a2s{margin:0 0 18px;padding-left:24px;font-size:16px;line-height:1.5}.a2s li{margin-bottom:8px}.rdp-f{position:relative;z-index:3;margin-top:auto;padding:0 16px calc(18px + env(safe-area-inset-bottom,0px));text-align:center}
 .rdp-f button{max-width:420px;width:100%;height:54px;border-radius:18px;background:#4aff8c;color:#03130a;font-weight:800;font-size:17px}
 @media(prefers-reduced-motion:reduce){.rdp .rd-b.on .rd-a{animation:none}}
 /* сповіщення про знижки */
@@ -1142,7 +1150,7 @@ svg.fxbg path{fill:var(--bc)}
   <form class="sform" id="sform" action="javascript:void 0" onsubmit="event.preventDefault();doSearch();return false"><label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
    <input id="q" placeholder="Пошук товарів або брендів" autocomplete="off" enterkeyhint="search"><button type="button" class="clr hidden" id="qx" aria-label="Очистити">✕</button><button type="button" class="sgo ex hidden" id="qex">Точний</button><button type="submit" class="sgo" id="qgo">Пошук</button></label></form>
   <button class="round" onclick="openSort()" aria-label="Сортувати"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#222" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/></svg><span class="dot hidden" id="sortDot"></span></button>
-  <span class="sver" id="sver" title="Версія сайту">v 25.7</span>
+  <span class="sver" id="sver" title="Версія сайту">v 25.8</span>
  </div>
  <div id="dbView" class="dbv hidden"><div class="dbv-h"><b>🗄 База товарів</b><input id="dbq" placeholder="Пошук у базі: назва, магазин, акція…" oninput="dbRender(0)" autocomplete="off">
   <select id="dbs" onchange="dbRender(0)"></select><span id="dbn" class="dbn"></span><button class="xbtn" onclick="closeDbView()">✕</button></div>
@@ -1186,8 +1194,8 @@ svg.fxbg path{fill:var(--bc)}
  <form class="aip-in" id="aiForm"><textarea id="aiText" rows="1" placeholder="Що хочеш купити? Напр.: продукти на борщ до 300 ₴"></textarea><button id="aiSend" aria-label="Надіслати">➤</button></form>
 </div>
 <div class="rdp" id="rdp" role="dialog" aria-modal="true" aria-label="Радар знижок"><div class="rdp-m"><div class="rd" id="rdS"></div></div>
- <div class="rdp-t"><button onclick="closeRadar()" aria-label="Назад">←</button><div class="rdp-n"><b id="rdN">0</b><span id="rdT">Сканую магазини…</span></div></div>
- <div class="rdp-f"><button class="alx" onclick="closeRadar(openAlerts)">🔔 Поставити товар на радар</button></div></div>
+ <div class="rdp-t"><button onclick="radarBack()" aria-label="Назад">←</button><div class="rdp-n"><b id="rdN">0</b><span id="rdT">Сканую магазини…</span></div></div>
+ <div class="rdp-f" id="rdF"></div></div>
 <div class="shade hidden" id="shade" onclick="closeSheet()"></div>
 <div class="sheet" id="sheet"><div class="grab"></div><div id="sheetIn" style="display:flex;flex-direction:column;min-height:0"></div></div>
 <div class="toast" id="toast"></div>
@@ -1338,7 +1346,7 @@ function renderStories(){
  $("stories").innerHTML=`<button class="st rst" data-radar="1" style="--T:4s;--rc:#1c8a4c;--c:#03130a"><div class="ring"><div><div class="lg"><svg class="rd-g" style="width:100%;height:100%" viewBox="0 0 100 100" fill="none" stroke="rgba(74,255,140,.38)" stroke-width="1.4"><circle cx="50" cy="50" r="16"/><circle cx="50" cy="50" r="32"/><path d="M50 0V100M0 50H100"/></svg><div class="rd-o"><div class="rd-s" style="--ks:${rk*1.1}"><div class="rd-r" style="animation-delay:${rt}s"><i></i></div></div><div class="rd-r rd-l" style="--R:60px;animation-delay:${rt}s"><i></i></div></div>${rdDots()}</div></div></div><b>Радар</b></button>`+storyOrder().map(s=>{const hid=isHid(s.k),has=!hid&&ROWS.some(r=>r.store===s.n);
   return `<button class="st${STORE===s.k?" on":""}${hid?" hid":""}" data-st="${s.k}" ${hid?'data-hid="1" title="Товари цього магазину вимкнені — затисни, щоб повернути"':has?"":'data-off="1" aria-disabled="true" title="Поки немає акцій"'} style="--c:${s.c};--rc:${s.rc||s.c};--g:${grad(s)};${has?"":"opacity:.45;cursor:default"}">
    <div class="ring"><div><div class="lg lg-${s.k}${s.custom?(/^\/logos\//.test(s.logo||"")?" lg-own":" lg-custom"):""}">${logoHtml(s)}</div></div></div><b>${SPREF.pin.includes(s.k)?"📌 ":""}${esc(s.t||s.l)}</b></button>`}).join("")+
-  `<button class="st tgst alx" data-tg="1" style="--c:#2AABEE;--rc:#2AABEE"><div class="ring"><div><div class="lg"><svg viewBox="0 0 24 24" fill="none"><path d="M21.5 3.6 2.9 10.9c-.9.4-.9 1.6.1 1.9l4.6 1.4 1.8 5.3c.2.8 1.2 1 1.8.4l2.6-2.5 4.6 3.4c.6.4 1.4.1 1.6-.6L23 4.9c.2-.9-.7-1.7-1.5-1.3Z" fill="#fff"/><path d="m8 14 10-7-7.6 8.4-.6 3.6" fill="none" stroke="#2AABEE" stroke-width="1.5" stroke-linejoin="round"/></svg></div></div></div><b>Telegram</b></button><button class="st addst" data-add="1" style="--rc:#d9d9db"><div class="ring"><div><div class="lg"><svg viewBox="0 0 24 24" width="44%" height="44%"><path d="M12 4v16M4 12h16" stroke="#c9c9cb" stroke-width="2.6"/></svg></div></div></div><b>Додати</b></button>`;
+  `<button class="st tgst alx" data-tg="1" style="--c:#2AABEE;--rc:#2AABEE"><div class="ring"><div><div class="lg"><img src="/icons/telegram.png" alt=""></div></div></div><b>Telegram</b></button><button class="st addst" data-add="1" style="--rc:#d9d9db"><div class="ring"><div><div class="lg"><svg viewBox="0 0 24 24" width="44%" height="44%"><path d="M12 4v16M4 12h16" stroke="#c9c9cb" stroke-width="2.6"/></svg></div></div></div><b>Додати</b></button>`;
  storyBadges();
 }
 // тап — сторінка магазину (з віброоткликом); затиснути — меню магазину
@@ -2248,12 +2256,47 @@ function openCart(){
   ${items.map(([k,c])=>`<div class="cl"><div class="im">${c.r.image?imgT(c.r.image):"🛍"}</div>
    <div class="tx"><div>${esc(c.r.name)}</div><b>${money(c.r.new_price*c.q)} ₴</b>${c.r.old_price?`<s>${money(c.r.old_price*c.q)}</s>`:""}</div>
    <div class="qty"><button onclick="addCart('${esc(k)}',-1);openCart();refreshCard('${esc(k)}')">−</button><b>${c.q}</b><button onclick="addCart('${esc(k)}',1);openCart();refreshCard('${esc(k)}')">+</button></div></div>`).join("")}</div>`}).join("")
-  :'<div class="empty"><div>🛒</div>Кошик порожній.<br>Натискай «+» на товарах</div>'}</div>
+  :'<div class="empty"><div>🛒</div>Кошик порожній.<br>Натискай «+» на товарах</div>'}${a2hBtn()}</div>
  ${L.length?`<div class="ctot"><div class="row"><span>Разом · ${L.reduce((p,[k,c])=>p+c.q,0)} шт</span><b>${money(tot)} ₴</b></div>
   ${sav>0?`<div class="row" style="margin-top:-6px"><span class="save">Економія з акціями</span><span class="save">−${money(sav)} ₴</span></div>`:""}
   <div class="btns"><button class="btn lt" style="flex:0 0 auto;width:auto;padding:0 20px" onclick="if(confirm('Очистити кошик?')){CART={};LS.set('cart',CART);badges();openCart();renderList();renderHot()}">🗑</button>
   <button class="btn" onclick="shareCart()">Поділитися списком</button></div></div>`:""}`);
 }
+// сайт на екрані телефона: Android ставить сам, на iPhone показуємо кроки; віджет — через безкоштовний Scriptable
+let A2H=null;const inApp=()=>matchMedia("(display-mode: standalone)").matches||navigator.standalone===true,isIOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1;
+addEventListener("beforeinstallprompt",e=>{e.preventDefault();A2H=e});addEventListener("appinstalled",()=>{A2H=null;toast("Готово, іконка на екрані")});
+const a2hBtn=()=>inApp()&&!isIOS?"":`<button class="a2h" onclick="openA2H()"><img src="/icons/icon-180.png" alt=""><span><b>${inApp()?"Віджет із товарами":"На екран телефона"}</b>${inApp()?"Знижки прямо на екрані iPhone":isIOS?"Іконка сайту та віджет зі знижками":"Відкривай «На радарі» як застосунок"}</span></button>`;
+async function openA2H(){track("a2h",{ios:isIOS});if(A2H){const e=A2H;A2H=null;e.prompt();return}
+ sheet(`<div class="sh-h"><h3>На екран телефона</h3><button class="xbtn" onclick="closeSheet()" aria-label="Закрити">✕</button></div><div class="sh-b al">
+ ${inApp()?"":isIOS?`<h4>Іконка сайту</h4><ol class="a2s"><li>Натисни «Поділитися» (квадрат зі стрілкою вгору) у Safari.</li><li>Вибери «На початковий екран».</li><li>Натисни «Додати».</li></ol>`:/Android/.test(navigator.userAgent)?`<h4>Іконка сайту</h4><ol class="a2s"><li>Відкрий меню браузера ⋮.</li><li>Вибери «Додати на головний екран» або «Встановити застосунок».</li></ol>`:`<h4>Іконка сайту</h4><p class="al-n" style="font-size:16px">Відкрий naradari.vercel.app на телефоні, зайди в кошик і натисни цю саму кнопку.</p>`}
+ ${/Android/.test(navigator.userAgent)?"":`<h4>Віджет зі знижками для iPhone</h4><div class="al-n">Сайт не може сам поставити віджет, тому потрібен безкоштовний застосунок Scriptable. Віджет показує знижки з твоїх сповіщень, а якщо їх немає, то найбільші.</div>
+ <ol class="a2s"><li>Встанови <a href="https://apps.apple.com/app/scriptable/id1405459188" target="_blank" rel="noopener">Scriptable</a> з App Store.</li><li>Скопіюй код кнопкою нижче.</li><li>У Scriptable натисни «+», встав код і назви його «На радарі».</li><li>На екрані iPhone додай віджет Scriptable, утримуй його, «Редагувати віджет», Script: «На радарі».</li></ol>
+ <button class="btn" onclick="wgCopy()">Скопіювати код віджета</button>`}</div>`)}
+const WGJS=()=>`// На радарі: віджет зі знижками
+const SITE=${JSON.stringify(location.origin)},TOK=${JSON.stringify(alTok)};
+const w=new ListWidget();w.backgroundColor=new Color("#03130a");w.setPadding(12,12,12,12);w.url=SITE;
+w.refreshAfterDate=new Date(Date.now()+3600000);
+const f=config.widgetFamily||"medium",cols=f==="small"?1:f==="medium"?3:3,rows=f==="large"?2:1;
+try{
+ const r=new Request(SITE+"/api/widget");r.headers={"X-Wtok":TOK};
+ const L=(await r.loadJSON()).items||[];
+ const h=w.addText("📡 На радарі");h.font=Font.boldSystemFont(12);h.textColor=new Color("#4aff8c");w.addSpacer(6);
+ const s=L.length>cols*rows?Math.floor(Math.random()*(L.length-cols*rows+1)):0;
+ const show=L.slice(s,s+cols*rows);
+ for(let y=0;y<rows;y++){const line=w.addStack();
+  for(const p of show.slice(y*cols,(y+1)*cols)){
+   const c=line.addStack();c.layoutVertically();if(p.u)c.url=p.u;
+   try{const im=await new Request("https://wsrv.nl/?url="+encodeURIComponent(p.i)+"&w=240&h=240&fit=contain&cbg=white&output=png").loadImage();
+    const e=c.addImage(im);e.imageSize=new Size(f==="small"?72:78,f==="small"?72:f==="medium"?62:78);e.cornerRadius=12}catch(e){}
+   const n=c.addText(p.n);n.font=Font.systemFont(10);n.lineLimit=1;n.textColor=Color.white();
+   const q=c.addText(p.p+" ₴  −"+p.d+"%");q.font=Font.boldSystemFont(12);q.lineLimit=1;q.minimumScaleFactor=.7;q.textColor=new Color("#4aff8c");
+   line.addSpacer(6)}
+  if(y<rows-1)w.addSpacer(8)}
+ if(!L.length){const t=w.addText("Поки немає знижок");t.textColor=Color.white();t.font=Font.systemFont(13)}
+}catch(e){const t=w.addText("Немає зв'язку з сайтом");t.textColor=Color.white();t.font=Font.systemFont(13)}
+Script.setWidget(w);if(!config.runsInWidget)await w.presentMedium();Script.complete();`;
+function wgCopy(){const t=WGJS(),bad=()=>{const a=document.createElement("textarea");a.value=t;document.body.appendChild(a);a.select();const k=document.execCommand("copy");a.remove();toast(k?"Код скопійовано":"Не вдалося скопіювати")};
+ navigator.clipboard&&navigator.clipboard.writeText?navigator.clipboard.writeText(t).then(()=>toast("Код скопійовано ✓"),bad):bad()}
 function shareCart(){
  const by={};Object.values(CART).forEach(c=>(by[c.r.store]=by[c.r.store]||[]).push(c));let t="🛒 Список покупок\n";
  Object.entries(by).forEach(([s,L])=>{t+=`\n${s}:\n`+L.map(c=>`• ${c.r.name} × ${c.q} — ${money(c.r.new_price*c.q)} ₴`).join("\n")+"\n"});
@@ -2272,7 +2315,7 @@ function openProduct(k){
    ${r.old_price?`<div><span>Економія</span><b style="color:var(--ok)">${money(r.old_price-r.new_price)} ₴</b></div>`:""}
    ${r.promo?`<div><span>Акція</span><b>${esc(r.promo)}</b></div>`:""}${r.category?`<div><span>Категорія</span><b>${esc(r.category)}</b></div>`:""}</div>
   ${same.length?`<div class="cmp"><h4>Цей товар в інших магазинах</h4>${same.map(x=>{const t=st(x);return `<a href="#" onclick="event.preventDefault();openProduct('${esc(x.key)}')"><div class="slogo" style="--c:${t.c}">${logoHtml(t)}</div><span>${esc(t.l)}</span><b style="${x.new_price<r.new_price?"color:var(--ok)":""}">${money(x.new_price)} ₴</b></a>`}).join("")}</div>`:""}
-  <button class="btn lt alx" style="margin-bottom:10px;font-size:16px" data-n="${esc(alName(r.name))}" onclick="alQuick({text:this.dataset.n,min:5},this)">🔔 Повідомити про нову знижку</button>
+  <button class="btn lt alx" style="margin-bottom:10px;font-size:16px" data-n="${esc(r.name)}" data-s="${esc(r.store)}" onclick="alQuick({prod:{name:this.dataset.n,store:this.dataset.s},min:1},this)">🔔 Повідомити про нову знижку</button>
   <div class="btns">${r.url?`<a class="btn lt" style="flex:0 0 auto;width:auto;padding:0 20px;text-decoration:none" href="${esc(r.url)}" target="_blank">На сайті ↗</a>`:""}
    <button class="btn" id="pdAdd" onclick="addCart('${esc(k)}',1);haptic();refreshCard('${esc(k)}');this.textContent='✓ У кошику ('+CART['${esc(k)}'].q+')'">${c?`✓ У кошику (${c.q})`:"🛒 Додати в кошик"}</button></div></div>`);
 }
@@ -2290,13 +2333,41 @@ function rdClip(open,done){const el=$("rdp"),b=document.querySelector("#stories 
  const x=r.left+r.width/2,y=r.top+r.height/2,R=Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y)),k=[{clipPath:`circle(${r.width/2}px at ${x}px ${y}px)`},{clipPath:`circle(${R}px at ${x}px ${y}px)`}];
  RDA=el.animate(open?k:k.reverse(),{duration:open?620:420,easing:open?"cubic-bezier(.5,0,.15,1)":"cubic-bezier(.4,0,.2,1)",fill:"both"});RDA.onfinish=()=>{const a=RDA;RDA=null;done();a&&a.cancel()}}
 function radarHide(now){const el=$("rdp");if(!el.classList.contains("on")||el.dataset.out)return;RDT.forEach(clearTimeout);RDT=[];
- document.body.classList.remove("rdopen");rdTheme("#ffffff");
+ RDV=null;document.body.classList.remove("rdopen");rdTheme("#ffffff");if($("sheet").classList.contains("show"))closeSheet();
  const end=()=>{delete el.dataset.out;el.classList.remove("on");document.documentElement.style.overflow=document.body.style.overflow="";$("rdS").innerHTML=""};
  if(now){end();return}el.dataset.out="1";rdClip(false,end)}
 function radarShow(){const el=$("rdp");if(el.classList.contains("on")&&!el.dataset.out)return;delete el.dataset.out;track("tab",{tab:"radar"});el.classList.add("on");
  document.documentElement.style.overflow=document.body.style.overflow="hidden";rdTheme("#03130a");radarDraw();rdClip(true,()=>{if(el.classList.contains("on"))document.body.classList.add("rdopen")})}
 const rdPl=(n,a,b,c)=>{const x=n%100,y=n%10;return x>10&&x<20?c:y===1?a:y>1&&y<5?b:c};
-function radarDraw(){RDT.forEach(clearTimeout);RDT=[];const el=$("rdS"),W=innerWidth,H=innerHeight;RDW=W;
+// магазин стає в центр, а промінь знаходить навколо його акційні товари: фото й нова ціна
+let RDV=null;
+function radarBack(){if(RDV){radarDraw()}else closeRadar()}
+function radarFoot(){const f=$("rdF");f.className="rdp-f"+(RDV?" two":"");
+ f.innerHTML=RDV?`${RDV.L.length>RDV.per?'<button onclick="radarMore()">Інші товари</button>':""}<button onclick="closeRadar(()=>enterStore('${RDV.s.k}'))">Відкрити магазин</button>`:'<button class="alx" onclick="closeRadar(openAlerts)">🔔 Поставити товар на радар</button>'}
+function radarStore(s,n,b){RDT.forEach(clearTimeout);RDT=[];const W=innerWidth,L=ROWS.filter(r=>r.store===s.n&&(r.discount||0)>0&&!badImg(r.image)&&!/no_photo|no_img|placeholder|loyaltyCard/.test(r.image)).sort((a,b)=>b.discount-a.discount);
+ RDV={s,n,L,off:0,per:0};radarFoot();track("radar_store",{store:s.n});
+ document.querySelectorAll("#rdS .rd-b").forEach(x=>{if(x!==b)x.classList.add("gone")});
+ b.classList.add("on","mid");const cs=getComputedStyle($("rdS"));b.style.left=cs.getPropertyValue("--cx");b.style.top=cs.getPropertyValue("--cy");b.style.setProperty("--z",(W<700?84:112)+"px");
+ b.setAttribute("aria-label","Відкрити магазин "+(s.t||s.l));
+ $("rdN").textContent=s.t||s.l;$("rdT").textContent=`${n.toLocaleString("uk")} ${rdPl(n,"товар","товари","товарів")} зі знижкою`;
+ RDT.push(setTimeout(radarMore,RM?0:380))}
+function radarMore(){const V=RDV;if(!V)return;RDT.forEach(clearTimeout);RDT=[];const el=$("rdS"),W=innerWidth,H=innerHeight;
+ el.querySelectorAll(".rd-b.pr,.rd-b.gone").forEach(x=>x.remove());
+ const top=118,bot=96,cx=W/2,cy=parseFloat(getComputedStyle(el).getPropertyValue("--cy")),ph=W<700,Z=ph?62:88,mid=ph?84:112,want=Math.min(ph?16:34,Math.floor(W*(H-top-bot)/(ph?15500:30000))),Q=[];
+ const c=[];for(let i=0;i<Math.min(want,V.L.length);i++)c.push(V.L[(V.off+i)%V.L.length]);
+ for(const p of c){let z=Math.round(Z*(.86+Math.random()*.34)),ok=null;
+  for(let t=0;t<600&&!ok;t++){if(t===400)z=Math.round(Z*.8);const lx=W/2-z/2-12,x=(Math.random()*2-1)*lx,y=top+z/2+Math.random()*(H-top-bot-z-30)-cy;
+   if(Math.max(Math.abs(x)-(z+mid)/2-14,Math.abs(y)-(z+mid)/2-(y<0?34:14))<0)continue;
+   if(Q.every(q=>Math.max(Math.abs(x-q.x)-Math.max((z+q.z)/2,66)-6,Math.abs(y-q.y)-(z+q.z)/2-(y<q.y?q.z<z?28:28:28))>=0))ok={p,x,y,z}}
+  if(ok)Q.push(ok)}
+ V.per=Q.length;V.off=(V.off+c.length)%Math.max(1,V.L.length);radarFoot();
+ if(!Q.length){$("rdT").textContent="Фото товарів поки немає. Відкрий магазин, там увесь список";return}
+ const anim=el.querySelector(".rd-l"),an=anim&&anim.getAnimations?anim.getAnimations()[0]:null,now=an?((an.currentTime||0)/1000)%RDS:0;
+ for(const q of Q){const a=((Math.atan2(q.x,-q.y)/Math.PI*180+360)%360)/360*RDS,w=RM?0:((a-now+RDS)%RDS)*.45,b=document.createElement("button");
+  b.className="rd-b pr";b.style.cssText=`left:${cx+q.x}px;top:${cy+q.y}px;--z:${q.z}px`;b.setAttribute("aria-label",`${q.p.name}, ${money(q.p.new_price)} гривень`);
+  b.innerHTML=`<span class="rd-a">${imgT(q.p.image).replace('loading="lazy" ','')}</span><em>${money(q.p.new_price)} ₴</em>`;
+  b.onclick=()=>{haptic();document.body.classList.add("rdopen");openProduct(q.p.key)};el.appendChild(b);RDT.push(setTimeout(()=>b.classList.add("on"),w*1000+30))}}
+function radarDraw(){RDV=null;radarFoot();RDT.forEach(clearTimeout);RDT=[];const el=$("rdS"),W=innerWidth,H=innerHeight;RDW=W;
  const top=118,bot=document.body.classList.contains("alok")?96:40,cx=W/2,cy=top+(H-top-bot)/2,R=Math.hypot(Math.max(cx,W-cx),Math.max(cy,H-cy)),st=Math.max(64,Math.min(W,H-top)/7);
  let g="";for(let r=st;r<R+st;r+=st)g+=`<circle cx="${cx}" cy="${cy}" r="${r}"/>`;
  for(let i=0;i<6;i++){const a=i*Math.PI/6,x=Math.cos(a)*R,y=Math.sin(a)*R;g+=`<path d="M${cx-x} ${cy-y}L${cx+x} ${cy+y}"/>`}
@@ -2324,7 +2395,7 @@ function radarDraw(){RDT.forEach(clearTimeout);RDT=[];const el=$("rdS"),W=innerW
   for(const p of P){const a=((Math.atan2(p.x,-p.y)/Math.PI*180+360)%360)/360*RDS,w=RM?0:(a-now+RDS)%RDS,b=document.createElement("button");
    b.className="rd-b";b.style.cssText=`left:${cx+p.x}px;top:${cy+p.y}px;${p.z?`--z:${p.z}px;`:""}--c:${p.s.c};--rc:${p.s.rc||p.s.c}`;b.setAttribute("aria-label",`${p.s.t||p.s.l}: ${F(p.n)} товарів зі знижкою`);
    b.innerHTML=`<span class="rd-p" style="--d:${w.toFixed(2)}s"></span><span class="rd-a${p.s.k==="jysk"&&!p.s.logo?" jy":p.s.k==="makeup"&&!p.s.logo?" mk":p.s.custom&&!/^\/logos\//.test(p.s.logo||"")?" ct":""}">${logoHtml(p.s)}</span><em>${F(p.n)}</em>`;
-   b.onclick=()=>{haptic();closeRadar(()=>enterStore(p.s.k))};el.appendChild(b);
+   b.onclick=()=>{haptic();RDV?closeRadar(()=>enterStore(p.s.k)):radarStore(p.s,p.n,b)};el.appendChild(b);
    RDT.push(setTimeout(()=>{b.classList.add("on");cnt++;tot+=p.n;$("rdN").textContent=F(tot);
     $("rdT").textContent=`${rdPl(tot,"товар","товари","товарів")} зі знижкою у ${cnt} ${cnt%10===1&&cnt%100!==11?"магазині":"магазинах"}`},w*1000))}};
  go()}
@@ -2342,7 +2413,7 @@ function alHere(q){const e=$("alHere");let t="",a=null;
  if(TAB!=="fav"&&!PROMOF){if(q){t=parseQ(q).q;a={text:t}}else if(CAT!=null){const c=CATS[CAT];t=SUB!=null?c.subs[SUB].n:c.n;a={cat:c.n,sub:SUB}}}
  alHere.a=a;e.innerHTML=a&&normT(t).length>2?`<button class="alhere alx" onclick="alQuick(alHere.a,this)">🔔 <span>Стежити за знижками: ${esc(t)}</span></button>`:""}
 async function alQuick(a,btn){if(!a)return;btn.disabled=true;haptic();
- try{ALD=await alApi({action:"add",min:10,...a});track("alert_add",{t:a.cat||a.text});toast("Додано на радар ✓");if(!ALD.tg)openAlerts();else btn.innerHTML="✓ <span>На радарі</span>"}
+ try{ALD=await alApi({action:"add",min:10,...a});track("alert_add",{t:a.cat||a.text||a.prod.name});toast("Додано на радар ✓");if(!ALD.tg)openAlerts();else btn.innerHTML="✓ <span>На радарі</span>"}
  catch(e){btn.disabled=false;toast(e.message);if(/уже/.test(e.message))openAlerts()}}
 function openAlerts(){track("tab",{tab:"alerts"});ALP={cat:null,sub:null,min:10};
  sheet(`<div class="sh-h"><h3>Сповіщення про знижки</h3><button class="xbtn" onclick="closeSheet()" aria-label="Закрити">✕</button></div><div class="sh-b al" id="alB"><div class="note">Завантажую…</div></div>`);
@@ -2357,21 +2428,24 @@ function alRender(msg,ok){const B=$("alB");if(!B||!ALD)return;const y=B.scrollTo
    <form onsubmit="event.preventDefault();alSendCode()"><label for="alCode">Код від бота (4 цифри)</label><div class="al-f"><input id="alCode" inputmode="numeric" autocomplete="one-time-code" maxlength="4" pattern="[0-9]*" placeholder="••••" oninput="this.value=this.value.replace(/\\D/g,'');if(this.value.length===4)alSendCode()"><button>Ввести</button></div></form>
    <form onsubmit="event.preventDefault();alSendNick()"><label for="alNick">Уже користувався ботом? Надішлю код на твій нік</label><div class="al-f"><input id="alNick" placeholder="@нік" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="40"><button>Код</button></div></form></div>`}
  <div class="al-msg${ok?" ok":""}" role="status">${esc(msg||"")}</div>
- <h4 style="margin-top:4px">Мої магазини</h4><div class="al-n">${my.length?`Вибрано ${my.length}. Знижки лише з них.`:"Зараз усі. Натисни на ті, що цікавлять."}</div>
- <div class="al-st">${STORES.filter(x=>!x.soon&&!x.shop&&!x.custom).map(x=>`<button class="${my.includes(x.n)?"on":""}" aria-pressed="${my.includes(x.n)}" onclick="alStore('${x.k}')"><span class="slogo" style="--c:${x.c}">${logoHtml(x)}</span>${esc(x.t||x.l)}</button>`).join("")}</div>
- <h4>Що шукати</h4>
- <form class="al-f" onsubmit="event.preventDefault();alAdd()"><input id="alQ" placeholder="Товар: кава, підгузки, Finish" maxlength="60" enterkeyhint="done" aria-label="Який товар відстежувати"><button>Додати</button></form>
+ <h4 style="margin-top:4px">Що шукати</h4>
+ <div class="al-n">Напиши назву й натисни на товар. Коли він буде на акції в цьому магазині, прийде сповіщення.</div>
+ <form class="al-f" onsubmit="event.preventDefault();$('alQ').blur();alLive()"><input id="alQ" type="search" placeholder="Товар: пепсі, кава, Finish" maxlength="60" enterkeyhint="search" autocomplete="off" oninput="alType()" aria-label="Який товар відстежувати"><button>Знайти</button></form>
+ <div class="al-r" id="alR"></div>
  <div class="al-min">Знижка від ${[10,20,30,50].map(n=>`<button type="button" class="${ALP.min===n?"on":""}" onclick="ALP.min=${n};alRender()">${n}%</button>`).join("")}</div>
+ <div class="al-n" style="margin-top:-8px">Для категорій і «всього». За окремим товаром стежу з будь-якою знижкою.</div>
  <h4>${c?`${c.e} ${esc(c.n)}`:"Або вибери категорію"}</h4>
  <div class="al-c">${c?`<button onclick="ALP.cat=ALP.sub=null;alRender()">← Усі категорії</button><button class="${ALP.sub==null?"on":""}" onclick="ALP.sub=null;alRender()">Уся категорія</button>`+c.subs.map(x=>`<button class="${ALP.sub===x.j?"on":""}" onclick="ALP.sub=${x.j};alRender()">${esc(x.n)}</button>`).join("")
   :`<button onclick="alDo({action:'add',all:true,min:ALP.min},'Усі знижки на радарі')">🛍 Усі знижки</button>`+CATS.map(x=>`<button onclick="ALP.cat=${x.i};ALP.sub=null;alRender()">${x.e} ${esc(x.n)}</button>`).join("")}</div>
  ${c?`<button class="al-ok" style="width:100%;margin-top:8px" onclick="alAdd(true)">🔔 Стежити: ${esc(ALP.sub!=null?c.subs[ALP.sub].n:c.n)}, від ${ALP.min}%</button>`:""}
+ <h4>Мої магазини</h4><div class="al-n">${my.length?`Вибрано ${my.length}. Знижки лише з них.`:"Зараз усі. Натисни на ті, що цікавлять."}</div>
+ <div class="al-st">${STORES.filter(x=>!x.soon&&!x.shop&&!x.custom).map(x=>`<button class="${my.includes(x.n)?"on":""}" aria-pressed="${my.includes(x.n)}" onclick="alStore('${x.k}')"><span class="slogo" style="--c:${x.c}">${logoHtml(x)}</span>${esc(x.t||x.l)}</button>`).join("")}</div>
  <h4>На радарі ${W.length?`· ${W.length}`:""}</h4>
  ${W.length?W.map(w=>`<div class="al-w"><span>${esc(w.emoji||"🔎")} ${esc(w.title)}</span><select aria-label="Мінімальна знижка: ${esc(w.title)}" onchange="alDo({action:'min',id:${w.id},min:+this.value})">${[...new Set([...mins,w.min_discount])].sort((a,b)=>a-b).map(n=>`<option value="${n}"${n===w.min_discount?" selected":""}>від ${n}%</option>`).join("")}</select><button onclick="alDo({action:'del',id:${w.id}})" aria-label="Прибрати ${esc(w.title)}">🗑</button></div>`).join("")
   :'<div class="note">Поки порожньо. Додай товар або категорію, і тут з\'являться нові знижки.</div>'}
  ${ALD.hits.length?`<h4>Знайдені знижки</h4>`+ALD.hits.map(h=>`<div class="al-h${h.read_at?"":" new"}"><b>${esc((h.watches||{}).emoji||"🔎")} ${esc((h.watches||{}).title||"")}</b> <small>${new Date(h.created).toLocaleString("uk",{day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"})} · нових: ${h.n}</small>
   ${h.items.slice(0,4).map(p=>`<a class="al-p" ${/^https?:/.test(p.url||"")?`href="${esc(p.url)}" target="_blank" rel="noopener"`:""}>${/^https?:/.test(p.image||"")?`<img src="${esc(p.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:"<em></em>"}<span>${esc(p.name)}<br><small>${esc(p.store)}</small></span><strong>${money(p.new_price)} ₴<small>−${+p.discount}%</small></strong></a>`).join("")}</div>`).join(""):""}`;
- $("alQ").value=v;for(const i in keep)if($(i))$(i).value=keep[i];B.scrollTop=y;
+ $("alQ").value=v;alDraw();for(const i in keep)if($(i))$(i).value=keep[i];B.scrollTop=y;
  if(msg){const m=B.querySelector(".al-msg"),a=m.getBoundingClientRect(),b=B.getBoundingClientRect();if(a.top<b.top||a.bottom>b.bottom)toast(msg)}}
 async function alSendCode(){const v=$("alCode").value;if(v.length!==4){alRender("Код складається з 4 цифр");return}if(alSendCode.b)return;alSendCode.b=1;
  if(await alDo({action:"code",code:v},"Telegram підключено ✓")){haptic(true);track("tg_link",{by:"code"})}else if($("alCode"))$("alCode").value="";alSendCode.b=0}
@@ -2380,10 +2454,29 @@ async function alSendNick(){const v=$("alNick").value.trim();if(!v){alRender("Н
 function alStore(k){const n=SBY[k].n,L=ALD.stores||(ALD.stores=[]);L.includes(n)?L.splice(L.indexOf(n),1):L.push(n);haptic();alRender();
  clearTimeout(alStore.t);alStore.t=setTimeout(()=>{alApi({action:"stores",stores:ALD.stores}).then(d=>{ALD=d;alRender("Магазини збережено",true)}).catch(e=>alRender(e.message))},900)}
 async function alDo(a,ok){try{ALD=await alApi(a);alRender(ok||"",true);return true}catch(e){alRender(e.message);return false}}
+// пошук товару для сповіщення: спершу база, потім (кнопка «Знайти» або коли в базі мало) сайти магазинів
+let ALF={q:"",live:[],run:0,n:12,added:new Set(),id:0};
+const BRN={пепсі:"pepsi",кока:"coca",кола:"cola",спрайт:"sprite",фанта:"fanta",нескафе:"nescafe",якобс:"jacobs",лавацца:"lavazza",фейрі:"fairy",тайд:"tide",аріель:"ariel",персил:"persil",памперс:"pampers",хагіс:"huggies",колгейт:"colgate",нівея:"nivea",рошен:"roshen",мілка:"milka",орео:"oreo",снікерс:"snickers",твікс:"twix",баунті:"bounty",кіндер:"kinder",лейс:"lay",прінглс:"pringles",фініш:"finish",ленор:"lenor",лего:"lego",самсунг:"samsung",філіпс:"philips",бош:"bosch",віскас:"whiskas"},BRR=Object.fromEntries(Object.entries(BRN).map(([a,b])=>[b,a]));
+function alFind(q){const ws=normT(q).split(" ").filter(Boolean).slice(0,8).map(w=>[w.length>4?w.replace(/[аеиіоуюяєїйь]+$/,""):w,BRN[w]||BRR[w]].filter(Boolean));if(!ws.length||!ws.some(w=>w[0].length>2))return null;
+ const my=(ALD&&ALD.stores)||[],seen=new Set(),hit=r=>{if(seen.has(r.key)||my.length&&!my.includes(r.store))return false;const t=" "+normT(r.name);if(!ws.every(w=>w.some(x=>t.includes(" "+x))))return false;seen.add(r.key);return true};
+ const cmp=(a,b)=>((b.discount||0)>0)-((a.discount||0)>0)||(a.name.length-b.name.length),A=ROWS.filter(hit).sort(cmp),N=ALF.live.filter(hit).sort(cmp);ALF.new=N.length;return N.concat(A)}   // щойно знайдене на сайтах — зверху
+function alType(){const q=$("alQ").value.trim();if(q!==ALF.q)Object.assign(ALF,{q,live:[],run:0,n:12,id:ALF.id+1});clearTimeout(alType.t);clearTimeout(alType.l);
+ alType.t=setTimeout(()=>{alDraw();const L=alFind(q);if(L&&L.length<5)alType.l=setTimeout(alLive,900)},200)}
+async function alLive(){clearTimeout(alType.l);const q=$("alQ")?$("alQ").value.trim():"";if(q.length<3||ALF.run&&ALF.q===q)return;if(ALF.q!==q)Object.assign(ALF,{q,live:[],n:12});const id=++ALF.id,my=(ALD&&ALD.stores)||[];
+ const ks=SEARCH_KEYS.filter(k=>SBY[k]&&!isHid(k)&&(!my.length||my.includes(SBY[k].n)));ALF.run=ks.length;alDraw();
+ await Promise.all(ks.map(async k=>{try{const d=await (await fetch(`/api/search1?store=${encodeURIComponent(k)}&q=${encodeURIComponent(q)}`)).json();if(ALF.id!==id)return;ALF.live.push(...(d.rows||[]))}catch(e){}if(ALF.id!==id)return;ALF.run--;alDraw()}));if(ALF.id===id){ALF.run=0;alDraw()}}
+function alDraw(){const e=$("alR");if(!e)return;const q=ALF.q,L=q&&alFind(q);if(!L){e.innerHTML="";ALF.L=[];return}ALF.L=L;
+ e.innerHTML=`<button class="al-ok" style="width:100%;margin:0 0 6px" onclick="alAdd()">🔔 Стежити за всім «${esc(q)}», від ${ALP.min}%</button>
+ ${L.slice(0,ALF.n).map((r,i)=>{const ok=ALF.added.has(r.key);return `<button class="pp${ok?" ok":""}" onclick="alPick(${i},this)" aria-label="Стежити: ${esc(r.name)}, ${esc(r.store)}"><span class="im">${imgT(r.image)}</span><span class="tx"><span>${esc(r.name)}</span><small>${esc(r.store)} · <b>${money(r.new_price)} ₴</b>${(r.discount||0)>0?` <i>−${+r.discount}%</i>`:""}</small></span><span class="bl">${ok?"✓":"🔔"}</span></button>`}).join("")}
+ ${L.length>ALF.n?`<button class="al-ok" style="width:100%;margin-top:8px;background:var(--pill);color:#111" onclick="ALF.n+=24;alDraw()">Показати ще ${Math.min(24,L.length-ALF.n)} із ${L.length-ALF.n}</button>`:""}
+ <div class="al-n" role="status" style="margin:10px 0 0">${ALF.run?`Шукаю на сайтах магазинів, залишилось ${ALF.run}…`:!L.length?"Такого товару не знайшов. Можна стежити за всім цим: напишу, коли з'явиться.":ALF.live.length?(ALF.new?`На сайтах магазинів знайшов ще ${ALF.new}, вони зверху.`:"На сайтах магазинів нових товарів немає."):"Немає потрібного? Натисни «Знайти», пошукаю на сайтах магазинів."}</div>`}
+async function alPick(i,b){const r=ALF.L[i];if(!r||ALF.added.has(r.key))return;b.disabled=true;haptic();
+ try{ALD=await alApi({action:"add",min:1,prod:{name:r.name,store:r.store}});ALF.added.add(r.key);track("alert_add",{t:r.name});alRender();toast((r.discount||0)>0?"На радарі ✓ Зараз уже є знижка, напишу про нову":"На радарі ✓ Напишу, коли буде акція")}
+ catch(e){b.disabled=false;if(/уже/.test(e.message)){ALF.added.add(r.key);alDraw()}toast(e.message)}}
 async function alAdd(cat){const a={action:"add",min:ALP.min};
  if(cat){a.cat=CATS[ALP.cat].n;a.sub=ALP.sub}else{a.text=$("alQ").value.trim();if(!a.text){alRender("Напиши назву товару");$("alQ").focus();return}}
  const t=cat?(ALP.sub!=null?CATS[ALP.cat].subs[ALP.sub].n:a.cat):a.text;
- if(await alDo(a,`«${t}» на радарі. Повідомлю про нові знижки від ${ALP.min}%.`)){haptic();track("alert_add",{t});$("alQ").value="";if(cat){ALP.cat=ALP.sub=null;alRender(`«${t}» на радарі. Повідомлю про нові знижки від ${ALP.min}%.`,true)}$("alB").scrollTop=0}}
+ if(await alDo(a,`«${t}» на радарі. Повідомлю про нові знижки від ${ALP.min}%.`)){haptic();track("alert_add",{t});$("alQ").value="";ALF.q="";alDraw();if(cat){ALP.cat=ALP.sub=null;alRender(`«${t}» на радарі. Повідомлю про нові знижки від ${ALP.min}%.`,true)}$("alB").scrollTop=0}}
 async function alLink(b){b.disabled=true;try{const d=await alApi({action:"link"});alLink.w=1;location.href=d.url}catch(e){alRender(e.message)}b.disabled=false}
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&alLink.w&&$("alB")&&$("sheet").classList.contains("show"))alLoad()});
 // кнопки сповіщень показуємо, лише коли сервер до них готовий
