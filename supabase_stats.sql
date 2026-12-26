@@ -129,6 +129,15 @@ select coalesce(jsonb_agg(x order by t desc),'[]') from (select t, level, src, i
 revoke all on function an_ev(int,boolean), an_more(int,boolean), an_who(int,boolean,jsonb), an_product(text), an_logs(text,text,date,text) from public, anon, authenticated;
 grant execute on function an_ev(int,boolean), an_more(int,boolean), an_who(int,boolean,jsonb), an_product(text), an_logs(text,text,date,text) to service_role;
 
+-- розміри екранів: скільки людей і яка частина екрана дістається сторінці (медіана вікна браузера)
+create or replace function an_screens(p_days int, p_excl boolean default true) returns jsonb language sql stable as $$
+select coalesce(jsonb_agg(x order by n desc, screen),'[]') from (select screen, device, count(distinct vid) n,
+  round(percentile_cont(0.5) within group (order by an_num(data->>'w'))) w, round(percentile_cont(0.5) within group (order by an_num(data->>'h'))) h
+ from an_ev(p_days,p_excl) where screen ~ '^[0-9]{3,4}x[0-9]{3,4}$' and device <> 'бот' group by 1,2 order by 3 desc limit 60) x $$;
+
+revoke all on function an_screens(int,boolean) from public, anon, authenticated;
+grant execute on function an_screens(int,boolean) to service_role;
+
 -- ── Telegram адміна (notify.py): підсумок дня і скільки людей зараз на сайті. Без адміна, прихованих відвідувачів і ботів ──
 create or replace function an_day(p_day date) returns jsonb language sql stable as $$
 with b as (select (p_day::timestamp at time zone 'Europe/Kyiv') t0, ((p_day+1)::timestamp at time zone 'Europe/Kyiv') t1, ((p_day-1)::timestamp at time zone 'Europe/Kyiv') tp),

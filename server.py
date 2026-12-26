@@ -5644,6 +5644,16 @@ def api_an_more():
         return jsonify({"error": str(e)[:300]}), 502
 
 
+@app.route("/api/admin/an/screens")
+def api_an_screens():
+    """Розміри екранів і видима частина сторінки на кожному."""
+    days = max(1, min(3650, int(request.args.get("days", 7) or 7)))
+    try:
+        return jsonify({"items": _rpc("an_screens", p_days=days, p_excl=request.args.get("excl", "1") != "0") or []})
+    except Exception as e:
+        return jsonify({"error": str(e)[:300]}), 502
+
+
 _WHO_INT = {"mins": (1, 1440), "dow": (1, 7), "h": (0, 23), "vmin": (0, 10 ** 6), "vmax": (0, 10 ** 6)}
 _WHO_FLAG = {"radar", "exact", "zero", "clicked", "first", "new", "bounce"}
 _WHO_TEXT = {"key", "store", "v", "q", "w", "src", "utm", "camp", "device", "os", "browser", "screen", "lang", "city", "country"}
@@ -6915,6 +6925,21 @@ def sounds_file(fn):
                         headers={"Cache-Control": "public, max-age=86400"})
     except OSError:
         return "", 404
+
+
+@app.route("/icons/<any(stores, os):d>/<fn>")
+def icons_sub(d, fn):
+    """Логотипи магазинів і систем для аналітики."""
+    f = _ROOT / "icons" / d / fn
+    if not re.fullmatch(r"[a-z0-9_]+\.(png|webp)", fn) or not f.is_file():
+        return "", 404
+    return Response(f.read_bytes(), mimetype="image/" + fn.rsplit(".", 1)[1], headers={"Cache-Control": "public, max-age=604800"})
+
+
+@app.route("/icons/stats.json")
+def icons_stats():
+    """Карта України (контури й міста) і значки сервісів для аналітики."""
+    return Response((_ROOT / "icons" / "stats.json").read_bytes(), mimetype="application/json", headers={"Cache-Control": "public, max-age=86400"})
 
 
 @app.route("/icons/<fn>")
