@@ -90,7 +90,7 @@ PAGE.upd=a=>{const last=(a.runs||[])[0],mx=last?Math.max(...last.stores.map(s=>s
  ${card("🔄 Оновити зараз",`<p class="mut">Програма збере свіжі товари й ціни та замінить їх у базі. Магазини й ліміти вибереш у наступному вікні.</p><button class="bigb" onclick="openUpdateDialog()">🔄 Оновити товари</button>`)}
  ${a.public?card("🖥 Програма на Mac",'<div id="wk" class="wait sm">Перевіряю…</div>'):card("🕛 Наступне автооновлення",`<div class="hero"><b>${a.next_auto?fmtDate(a.next_auto):"—"}</b><small>щодня о 00:01</small></div>`)}
  ${last?card("📦 Останнє оновлення",`<div class="shops">${[...last.stores].sort((x,y)=>y.products-x.products).map(s=>`<div class="shop" title="${esc(s.name)}: ${fmtDur(s.duration_s)}, ${fmtSpeed(s.per_sec)} тов/с">${ring(s.products/mx,shopLogo(s.name),s.errors?"#E30713":storeColor(s.name),84)}<b>${fmtN(s.products)}</b><small>${esc(s.name)}</small><small class="${s.errors?"bad":""}">${s.errors?`⚠️ помилок ${s.errors}`:"⏱ "+fmtDur(s.duration_s)}</small></div>`).join("")}</div>`,{full:true,r:`${fmtDate(last.finished)} · ${fmtN(last.products)} тов. · ${fmtDur(last.duration_s)}`}):""}
- ${a.public?card("🌙 Щоденне оновлення о 00:01",'<p class="mut">О 00:01 базу оновлює програма на Mac, якщо вона запущена. Магазини й ліміти для цього оновлення задаються в адмінці на Mac.</p>',{full:true}):card("🌙 Щоденне оновлення о 00:01",`<div id="aBox">${limitsForm(a.auto_settings||{},"a")}</div><div class="mbtns"><button onclick="saveAutoSettings()">💾 Зберегти</button></div>`,{full:true,r:a.auto_saved?"":"зараз: усі магазини, без лімітів"})}</div>`};
+ ${a.public?card("🕒 Оновлення за розкладом",'<p class="mut">База може оновлюватися сама на сервері: вибери дату, час і скільки товарів брати. Окремо від цього програма на Mac, якщо вона запущена, оновлює базу щодня о 00:01.</p><button class="gray" onclick="go(&quot;db&quot;)">📅 Налаштувати розклад</button>',{full:true}):card("🌙 Щоденне оновлення о 00:01",`<div id="aBox">${limitsForm(a.auto_settings||{},"a")}</div><div class="mbtns"><button onclick="saveAutoSettings()">💾 Зберегти</button></div>`,{full:true,r:a.auto_saved?"":"зараз: усі магазини, без лімітів"})}</div>`};
 AFTER.upd=a=>{if(a.public)getJ("/api/worker").then(w=>{if($("wk"))$("wk").outerHTML=`<div class="hero"><span class="big">${w.online?"🟢":"⚪️"}</span><b>${w.online?"Онлайн":"Офлайн"}</b><small>${w.online?(w.busy?"зараз оновлює базу":"чекає на задачу"):w.age!=null?"була на зв'язку "+fmtAgo(w.age):"ще не підключалась"}</small></div>${w.online?"":'<p class="mut">Ева, Аврора й JYSK оновлюються лише через неї. Щоб увімкнути, запусти start.command на Mac.</p>'}`}).catch(()=>{if($("wk"))$("wk").textContent="Не вдалося перевірити"})};
 async function saveAutoSettings(){const st=readLimits("a");if(!st.stores.length){toast("Обери хоча б один магазин",true);return}
  await post("/api/admin/settings",st,"Збережено, так оновлюватиметься кожної ночі")}
@@ -329,9 +329,67 @@ async function loadTg(action,extra){const b=$("tgBox");if(!b)return;if(action)b.
   if(d.msg)toast(d.msg)}
  catch(e){b.style.opacity=1;if(!action)b.innerHTML='<div class="err">Не вдалося перевірити бота</div>';else toast("⚠️ Немає зв'язку",true)}}
 
+// ── оновлення бази зараз або за розкладом: працює на сервері, вкладку можна закрити (autoupd.py) ──
+let UPD=null,UF=null,updT=0;               // UPD — відповідь сервера; UF — що вибрано у формі
+const REP={"":"Один раз",day:"Щодня",week:"Щотижня"},NLIM=[["","Усі"],[500,"500"],[1000,"1000"],[2000,"2000"],[5000,"5000"]];
+const kyiv=t=>new Date(t).toLocaleString("uk-UA",{timeZone:"Europe/Kyiv",weekday:"short",day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"});
+const wall=t=>{const d=new Date(t+":00Z");return isNaN(d)?"":d.toLocaleString("uk-UA",{timeZone:"UTC",day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"})};
+const updWhat=st=>{const v=[...new Set(st.stores.map(k=>st.limits[k]||0))];return `${st.stores.length} ${plural(st.stores.length,"магазин","магазини","магазинів")} · ${v.length>1?"різні ліміти":v[0]?`до ${fmtN(v[0])} тов. з кожного`:"усі товари"}`};
+AFTER.db=()=>{UPD=UF=null;updLoad()};
+async function updLoad(){clearTimeout(updT);if(CUR!=="db"||!$("updBox"))return;
+ let d;try{d=await getJ("/api/admin/upd")}catch(e){if($("updBox")&&!UPD)$("updBox").innerHTML=`<div class="err">Розклад не завантажився: ${esc(e.message)}</div>`;else updT=setTimeout(updLoad,8000);return}
+ updGot(d)}
+function updGot(d){if(CUR!=="db"||!$("updBox"))return;const first=!UPD,was=UPD&&UPD.run&&!UPD.run.finished_at;UPD=d;
+ if(first){const st=((d.plans[0]||d.run||{}).settings)||{},all=ready().map(s=>s.key),t=new Date(d.now+":00Z");t.setUTCDate(t.getUTCDate()+1);
+  const lim={...(st.limits||{})},v=[...new Set((st.stores||all).map(k=>lim[k]||""))];
+  if(v.length===1)all.forEach(k=>lim[k]=v[0]||null);
+  UF={stores:all,limits:lim,n:v.length===1?v[0]:null,when:"at",date:t.toISOString().slice(0,10),time:"03:00",rep:"day"};$("updBox").innerHTML=updHtml()}
+ else{$("updRun").innerHTML=updRun();$("updRun").className=d.run&&!d.run.finished_at?"":"fin";$("updPlans").innerHTML=updPlans();updBtn()}
+ const live=d.run&&!d.run.finished_at;if(was&&!live){dbInfo();toast("✅ Оновлення бази завершено")}
+ clearTimeout(updT);updT=setTimeout(updLoad,live?4000:30000)}
+const updHtml=()=>`<div id="updRun" class="${UPD.run&&!UPD.run.finished_at?"":"fin"}">${updRun()}</div><div class="grid g2 updg">${card("🔄 Оновити базу",'<div id="updForm">'+updForm()+"</div>")}${card("🕒 Заплановано",`<div id="updPlans">${updPlans()}</div>`,{r:"за київським часом"})}</div>`;
+function updForm(){const f=UF,n=f.stores.length,all=ready(),mac=all.filter(s=>UPD.blocked.includes(s.key)&&f.stores.includes(s.key)),w=UPD.worker||{};
+ return `<div class="ul">Скільки товарів брати з кожного магазину</div>
+ <div class="uchips" role="group" aria-label="Скільки товарів з кожного магазину">${NLIM.map(([v,t])=>`<button class="${f.n===v?"on":""}" aria-pressed="${f.n===v}" onclick="updN(${v||"''"})">${t}</button>`).join("")}<input type="number" id="updN" min="1" step="100" inputmode="numeric" placeholder="своє число" aria-label="Своє число товарів для всіх магазинів" value="${f.n&&!NLIM.some(x=>x[0]===f.n)?f.n:""}" oninput="updOwn(this.value)"></div>
+ <p class="mut" id="updHint">${updHint()}</p>
+ <details class="adv" id="updSt" ${f.open?"open":""} ontoggle="UF.open=this.open"><summary>Магазини: <b id="updCnt">${n===all.length?"усі "+n:n+" з "+all.length}</b></summary>
+  <div class="ulinks"><button class="gray sm" onclick="updAll(true)">Вибрати всі</button><button class="gray sm" onclick="updAll(false)">Зняти всі</button></div>
+  <div class="lgrid" id="updGrid">${all.map(s=>`<label class="lrow" style="--c:${s.color}"><input type="checkbox" value="${s.key}" ${f.stores.includes(s.key)?"checked":""} onchange="updStore(this)">${shopLogo(s.name)}<span class="lname">${esc(s.name)}</span><input type="number" class="lnum" min="1" step="100" inputmode="numeric" placeholder="усі" value="${f.limits[s.key]||""}" aria-label="Скільки товарів: ${esc(s.name)}" oninput="updOne('${s.key}',this.value)"></label>`).join("")}</div></details>
+ <div class="ul">Коли</div>
+ <div class="seg useg"><button class="${f.when==="now"?"on":""}" aria-pressed="${f.when==="now"}" onclick="updSet('when','now')">⚡ Зараз</button><button class="${f.when==="at"?"on":""}" aria-pressed="${f.when==="at"}" onclick="updSet('when','at')">📅 Дата й час</button></div>
+ ${f.when==="at"?`<div class="udt"><label>Дата<input type="date" value="${f.date}" min="${UPD.now.slice(0,10)}" onchange="UF.date=this.value;updBtn()"></label><label>Час<input type="time" value="${f.time}" onchange="UF.time=this.value;updBtn()"></label></div>
+ <div class="seg useg">${Object.entries(REP).map(([k,t])=>`<button class="${f.rep===k?"on":""}" aria-pressed="${f.rep===k}" onclick="updSet('rep','${k}')">${t}</button>`).join("")}</div>`:""}
+ <button class="bigb" id="updGo" onclick="updSave()">${updGoT()}</button>
+ ${mac.length?`<p class="mut">${w.online?"🟢":"⚪️"} ${mac.map(s=>esc(s.name)).join(", ")}: ці сайти не пускають сервер, їх оновить програма на Mac. ${w.online?"Вона зараз на зв'язку.":"Зараз вона вимкнена, тож вони оновляться, коли запустиш start.command."}</p>`:""}`}
+const updHint=()=>UF.n===null?"Для магазинів задано різні числа.":UF.n?`У базі буде до ${fmtN(UF.n)} товарів кожного магазину. Решта його товарів із бази зникне.`:"Програма збере всі акційні товари, які є на сайтах.";
+const updGoT=()=>UF.when==="now"?"🔄 Оновити зараз":UF.date&&UF.time?`🕒 Запланувати: ${wall(UF.date+"T"+UF.time)}`:"🕒 Вибери дату й час";
+function updBtn(){const b=$("updGo");if(!b)return;b.textContent=updGoT();b.disabled=!UF.stores.length||UF.when==="now"&&!!(UPD.run&&!UPD.run.finished_at)||UF.when==="at"&&!(UF.date&&UF.time)}
+const updDraw=()=>{$("updForm").innerHTML=updForm();updBtn()};
+function updSet(k,v){UF[k]=v;updDraw()}
+function updFill(v){UF.n=v;ready().forEach(s=>UF.limits[s.key]=v||null)}
+function updN(v){updFill(v);updDraw()}
+function updOwn(v){v=Math.floor(+v);updFill(v>0?v:"");$("updGrid").querySelectorAll(".lnum").forEach(i=>i.value=UF.n);$("updHint").textContent=updHint();
+ $("updForm").querySelectorAll(".uchips button").forEach((b,i)=>{b.classList.toggle("on",NLIM[i][0]===UF.n);b.setAttribute("aria-pressed",NLIM[i][0]===UF.n)})}
+function updOne(k,v){v=Math.floor(+v);UF.limits[k]=v>0?v:null;const s=[...new Set(UF.stores.map(x=>UF.limits[x]||""))];UF.n=s.length===1?s[0]:null;$("updHint").textContent=updHint();
+ $("updN").value=UF.n&&!NLIM.some(x=>x[0]===UF.n)?UF.n:"";$("updForm").querySelectorAll(".uchips button").forEach((b,i)=>{b.classList.toggle("on",NLIM[i][0]===UF.n);b.setAttribute("aria-pressed",NLIM[i][0]===UF.n)})}
+function updStore(c){UF.stores=ready().map(s=>s.key).filter(k=>k===c.value?c.checked:UF.stores.includes(k));$("updCnt").textContent=UF.stores.length===ready().length?"усі "+UF.stores.length:UF.stores.length+" з "+ready().length;updBtn()}
+function updAll(on){UF.stores=on?ready().map(s=>s.key):[];updDraw()}
+const updPlans=()=>UPD.plans.length?UPD.plans.map(p=>`<div class="hs upl"><span class="uic">${p.rep?"🔁":"📅"}</span><span class="grow"><b>${esc(kyiv(p.at))}</b><br><small class="mut">${REP[p.rep]} · ${updWhat(p.settings)}</small></span><button class="gray sm" onclick="updDel('${esc(p.id)}')" aria-label="Скасувати оновлення ${esc(kyiv(p.at))}">🗑</button></div>`).join(""):'<div class="empty">🕒<p>Поки нічого. Вибери дату й час, і база оновиться сама, навіть коли адмінка закрита.</p></div>';
+function updRun(){const r=UPD.run;if(!r||!r.tasks||!r.tasks.length)return"";const T=[];
+ r.tasks.forEach(t=>t.kind==="auto"?T.push(t):(t.stores||[]).forEach(k=>T.push({store:k,status:t.status,mac:true})));
+ const own=T.filter(t=>!t.mac),fin=own.filter(t=>!["queued","taken"].includes(t.status)).length,live=!r.finished_at,sum=own.reduce((s,t)=>s+((t.result||{}).products||0),0),ord=ready().map(s=>s.key);
+ const lab=t=>t.mac?({queued:"чекає Mac",taken:"на Mac",done:"✅ на Mac"})[t.status]||"⚠️ на Mac":t.status==="queued"?((t.result||{}).products?"⏳ продовжить":"в черзі"):t.status==="taken"?"⏳ збирає":t.status==="done"?((t.result||{}).note?"⚠️ не все":"✅ готово"):t.status==="cancelled"?"⏹ зупинено":"⚠️ не вийшло";
+ return `<div style="margin-bottom:16px">${card(live?"⏳ Йде оновлення":"📦 Останнє оновлення",`<div class="limr">${ring(own.length?fin/own.length:0,`<b>${fin}/${own.length}</b><small>магазинів</small>`,live?"#2563eb":"#16a34a",112)}<div><b class="usum">${fmtN(sum)} товарів</b><p class="mut">${live?"Працює на сервері, сторінку можна закрити.":`${esc(kyiv(r.started_at))}, тривало ${fmtDur((new Date(r.finished_at)-new Date(r.started_at))/1000)}`}</p>${live?'<button class="gray sm" onclick="updStop()">⏹ Зупинити</button>':""}</div></div>
+  <details class="adv" ${live||UPD.open?"open":""} ontoggle="UPD.open=this.open"><summary>По магазинах</summary><div class="ust">${T.sort((a,b)=>ord.indexOf(a.store)-ord.indexOf(b.store)).map(t=>{const s=storeBy(t.store)||{name:t.store},x=t.result||{};return `<div title="${esc(x.note||"")}">${shopLogo(s.name)}<span><b>${esc(s.name)}</b><small>${t.mac?"":fmtN(x.products||0)+" · "}${lab(t)}</small>${x.note&&t.status!=="cancelled"?`<small class="mut">${esc(x.note)}</small>`:""}</span></div>`}).join("")}</div></details>`,{full:true})}</div>`}
+async function updSave(){const f=UF,b=$("updGo");if(f.when==="now"&&!confirm("Почати оновлення бази зараз?"))return;b.disabled=true;
+ const settings={stores:f.stores,limits:Object.fromEntries(f.stores.map(k=>[k,f.limits[k]||null]))};
+ const d=await post("/api/admin/upd",f.when==="now"?{action:"now",settings}:{action:"add",at:f.date+"T"+f.time,rep:f.rep,settings},f.when==="now"?"Почнеться протягом хвилини":"Заплановано");
+ if(d)updGot(d);else updBtn()}
+async function updDel(id){if(!confirm("Скасувати це оновлення?"))return;const d=await post("/api/admin/upd",{action:"del",id},"Скасовано");if(d)updGot(d)}
+async function updStop(){if(!confirm("Зупинити оновлення? Магазини, які вже готові, лишаться оновленими."))return;const d=await post("/api/admin/upd",{action:"stop"},"Зупиняю");if(d)updGot(d)}
 // ── база й сервер ──
 PAGE.db=a=>{const s=a.supa||{},g=(a.site||{}).gh_token;
- return `<div class="grid g2">${card("🗄 База в Supabase",`<div class="hero"><span class="big">${s.key?"🟢":"🔴"}</span><b>${s.key?"На зв'язку":s.url?"Немає секретного ключа":"Не налаштовано"}</b><small>${fmtN((a.db||{}).count)} товарів${s.last?" · перенесено "+fmtDate(s.last):""}</small></div>
+ return `${s.key?`<div id="updBox">${UPD?updHtml():'<div class="wait">Завантажую розклад…</div>'}</div>`:""}<div class="grid g2">${card("🗄 База в Supabase",`<div class="hero"><span class="big">${s.key?"🟢":"🔴"}</span><b>${s.key?"На зв'язку":s.url?"Немає секретного ключа":"Не налаштовано"}</b><small>${fmtN((a.db||{}).count)} товарів${s.last?" · перенесено "+fmtDate(s.last):""}</small></div>
    <div class="acts3"><button onclick="supaTest()">🔌 Перевірити</button><button class="gray" onclick="supaPush()">☁️ Перенести базу</button>${s.url?`<a class="btnlink" target="_blank" rel="noopener" href="https://supabase.com/dashboard/project/${esc(s.url.split("//")[1].split(".")[0])}/editor">Відкрити Supabase ↗</a>`:""}</div><div class="mut c" id="supaMsg"></div><div id="supaTest" class="stest"></div>
    ${s.key&&!a.public?"":`<details class="adv" ${s.key?"":"open"}><summary>Секретний ключ</summary>${a.public?'<p class="mut">На Vercel ключ додається в Settings → Environment Variables як SUPABASE_SERVICE_KEY.</p>':""}<div class="srow"><input id="supaKey" class="grow" type="password" autocomplete="off" placeholder="sb_secret_… або eyJ…" aria-label="Секретний ключ Supabase"><button onclick="saveSupa()">💾 Зберегти</button></div><span class="mut" id="supaSaved"></span></details>`}`)}
  ${card("📤 Файл бази на GitHub",`<div class="hero"><span class="big">${g?"🟢":"⚪️"}</span><b>${g?"Токен є":"Немає токена"}</b><small id="pubMsg">${g?"можна викласти базу файлом":"без нього файл не викладеться"}</small></div><div class="acts3"><button class="gray" onclick="publishDb()">📤 Викласти зараз</button></div>

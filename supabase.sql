@@ -180,3 +180,49 @@ create or replace function public.compare_page(p_q text default '', p_cat text d
    where rn > p_off and rn <= p_off + p_lim), '[]'::jsonb)) $$;
 revoke all on function public.compare_page(text,text,text,text,int,int) from public, anon, authenticated;
 grant execute on function public.compare_page(text,text,text,text,int,int) to service_role;
+
+-- ═════════ Оновлення бази за розкладом (autoupd.py): плани, запуски, задачі магазинів у queue з kind = 'auto' ═════════
+create table if not exists public.upd_plans (id text primary key, at timestamptz not null, rep text not null default '', settings jsonb not null, created_at timestamptz not null default now());
+create table if not exists public.upd_runs (id text primary key, plan text, settings jsonb, started_at timestamptz not null default now(), finished_at timestamptz);
+alter table public.upd_plans enable row level security;
+alter table public.upd_runs enable row level security;
+revoke all on public.upd_plans, public.upd_runs from public, anon, authenticated;
+grant all on public.upd_plans, public.upd_runs to service_role;
+create index if not exists queue_auto on public.queue (status) where kind = 'auto';
+-- скільки запитів послати цієї хвилини: до 4 магазинів одночасно; задача без відповіді 6 хвилин вважається обірваною
+create or replace function public.upd_left() returns int language sql stable security definer set search_path = '' as $$
+ with t as (select count(*) filter (where status = 'queued') q, count(*) filter (where status = 'taken' and taken_at > now() - interval '6 minutes') r,
+   count(*) filter (where status = 'taken' and taken_at <= now() - interval '6 minutes') s from public.queue where kind = 'auto' and status in ('queued', 'taken'))
+ select greatest(least(q, 4 - r), case when s > 0 or exists (select 1 from public.upd_plans where at <= now())
+   or (q + r = 0 and exists (select 1 from public.upd_runs where finished_at is null)) then 1 else 0 end)::int from t $$;
+-- узяти одну задачу; двом запитам та сама не дістанеться
+create or replace function public.upd_take() returns jsonb language plpgsql set search_path = '' as $$
+declare t public.queue;
+begin
+ perform pg_advisory_xact_lock(20261226);
+ update public.queue set status = case when coalesce((params->>'lost')::int, 0) < 2 then 'queued' else 'error' end,
+   finished_at = case when coalesce((params->>'lost')::int, 0) < 2 then null else now() end,
+   params = params || jsonb_build_object('lost', coalesce((params->>'lost')::int, 0) + 1),
+   result = case when coalesce((params->>'lost')::int, 0) < 2 then result else '{"note": "Сервер не встиг, у базі лишилось як було"}'::jsonb end
+  where kind = 'auto' and status = 'taken' and taken_at <= now() - interval '6 minutes';
+ if (select count(*) from public.queue where kind = 'auto' and status = 'taken') >= 4 then return null; end if;
+ update public.queue set status = 'taken', taken_at = now() where id = (select id from public.queue where kind = 'auto' and status = 'queued'
+   order by coalesce((params->>'part')::int, 0) desc, created_at, id limit 1) returning * into t;
+ return case when t.id is null then null else to_jsonb(t) end;
+end $$;
+-- прибрати товари магазину, яких немає серед зібраних (крім знайдених пошуком)
+create or replace function public.upd_drop(p_store text, p_keep text[]) returns int language plpgsql set search_path = '' as $$
+declare n int;
+begin
+ if coalesce(cardinality(p_keep), 0) = 0 then return 0; end if;
+ delete from public.products p where p.store = p_store and p.q is null and not exists (select 1 from unnest(p_keep) h where h = left(md5(p.key), 12));
+ get diagnostics n = row_count; return n;
+end $$;
+-- підсумок бази після оновлення: час, кількість, товари по магазинах
+create or replace function public.upd_head(p_time text, p_sec int, p_settings jsonb) returns void language sql set search_path = '' as $$
+ insert into public.meta (k, v) select 'db', jsonb_build_object('updated', p_time, 'duration_s', p_sec, 'settings', p_settings,
+   'count', sum(c), 'stores', jsonb_object_agg(store, c)) from (select store, count(*) c from public.products group by store) s
+ on conflict (k) do update set v = public.meta.v || excluded.v $$;
+revoke all on function public.upd_left(), public.upd_take(), public.upd_drop(text, text[]), public.upd_head(text, int, jsonb) from public, anon, authenticated;
+grant execute on function public.upd_left(), public.upd_take(), public.upd_drop(text, text[]), public.upd_head(text, int, jsonb) to service_role;
+select cron.schedule('update-db', '* * * * *', $$select net.http_post('https://naradari.vercel.app/api/cron/update', timeout_milliseconds := 5000) from generate_series(1, public.upd_left())$$);

@@ -6544,7 +6544,7 @@ def _guard():
         return Response(_LOGIN_HTML, mimetype="text/html; charset=utf-8")
     if p.startswith("/api/admin"):
         return jsonify({"error": "Потрібен пароль адміністратора"}), 401
-    if not PUBLIC or p in ("/api/tg", "/api/watch", "/api/widget", "/api/cron/alerts", "/api/cron/admin", "/api/cron/compare"):   # бот, сповіщення відвідувачів і перевірка за розкладом
+    if not PUBLIC or p in ("/api/tg", "/api/watch", "/api/widget", "/api/cron/alerts", "/api/cron/admin", "/api/cron/compare", "/api/cron/update"):   # бот, сповіщення відвідувачів і перевірка за розкладом
         return None
     if request.method in ("GET", "HEAD") and (p in _PUBLIC_OK or p.startswith(("/logos/", "/static/", "/icons/", "/sounds/"))):
         return None
@@ -7477,6 +7477,8 @@ import radar  # noqa: E402  — сповіщення про знижки, Telegr
 radar.init(globals())
 import notify  # noqa: E402  — миттєві сповіщення адміну й підсумок дня
 notify.init(app)
+import autoupd  # noqa: E402  — оновлення бази за розкладом
+autoupd.init(globals())
 
 
 if __name__ == "__main__":
