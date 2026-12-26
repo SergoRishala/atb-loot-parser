@@ -137,7 +137,7 @@ function showRows(list,{title,stage,log,merge=false,kind="import",src=null}){
  $("stage").textContent=stage;
  if(log)addLog([{t:new Date().toLocaleTimeString("uk-UA"),m:log.replace("{added}",added).replace("{skipped}",list.length-added)}]);
  buildCatFilter();buildStoreFilter();fillCatList();renderStop({status:"done"});updateLive({status:"done"});
- if(rows.length)render();else $("out").innerHTML=`<div class="note">${kind==="db"?"База поки порожня. Натисни «🔄 Оновити всі товари» — програма збере товари з усіх магазинів і збереже їх у базі (Supabase).":"У файлі немає товарів."}</div>`;
+ if(rows.length)render();else $("out").innerHTML=`<div class="note">${kind==="db"?"База поки порожня. Натисни «🔄 Оновити товари» — програма збере товари з усіх магазинів і збереже їх у базі (Supabase).":"У файлі немає товарів."}</div>`;
  return added;
 }
 async function importJson(file){
@@ -160,8 +160,8 @@ async function dbInfo(){
  clearTimeout(dbTimer);
  try{DB=await api("/api/db/info")}catch(e){DB={}}
  const b=$("dbBadge");
- if(DB.update_job)b.innerHTML=`<b>⏳ Оновлення бази…</b> зібрано ${fmtN(DB.update_products)} тов.`;
- else b.innerHTML=`<b>🗂 База:</b> ${fmtN(DB.count)} тов. · ${fmtDate(DB.updated)}`+(DB.next_auto?`<br><span>авто: ${fmtDate(DB.next_auto)}</span>`:"");
+ if(DB.update_job)b.innerHTML=`<b>⏳ Оновлення</b> ${fmtN(DB.update_products)} тов.`;
+ else b.innerHTML=`🗂 <b>${fmtN(DB.count)}</b> <span>· ${fmtDate(DB.updated)}</span>`;
  b.title=`Файл ${DB.file||"tovars.json"}${DB.size?` · ${(DB.size/1048576).toFixed(1)} МБ`:""}\nНатисни, щоб відкрити базу`;
  dbTimer=setTimeout(dbInfo,DB.update_job?5000:60000);
  return DB;
@@ -198,7 +198,7 @@ async function openDb(file){
   log:`Відкрито базу ${name}: {added} товарів`});
 }
 // ── розділи сторінки ──
-function showSec(id){["home","view","admin"].forEach(s=>$(s).classList.toggle("hidden",s!==id));setHH()}
+function showSec(id){["home","view","admin"].forEach(s=>$(s).classList.toggle("hidden",s!==id));if(id!=="admin")navMark(id==="view"?"goods":"parser");setHH()}
 
 // ── форма «які магазини і скільки товарів» (і в оновленні, і в адмінці) ──
 function limitsForm(st,prefix){
@@ -206,7 +206,7 @@ function limitsForm(st,prefix){
  return `<div class="mlabel">Магазини і ліміт товарів для кожного <a href="#" onclick="toggleAllStores(event,'${prefix}')">усі / жодного</a></div>
  <div class="lgrid">${ready().map(s=>`<label class="lrow" style="--c:${s.color}">
    <input type="checkbox" name="${prefix}st" value="${s.key}" ${sel.has(s.key)?"checked":""}>
-   <span class="lname">${s.emoji} ${esc(s.name)}</span>
+   ${shopLogo(s.name)}<span class="lname">${esc(s.name)}</span>
    <input type="number" class="lnum" data-k="${s.key}" min="1" step="100" placeholder="без ліміту" value="${lim[s.key]||""}">
   </label>`).join("")}</div>
  <label class="ltotal"><span>Макс. товарів усього <small>(необов'язково)</small></span>
@@ -262,306 +262,9 @@ function startUpdate(){
  setTimeout(dbInfo,1500);
 }
 
-// ── адмін-панель ──
 const fmtDur=s=>{if(s!=null&&s<10)return String(Math.round(s*10)/10).replace(".",",")+" с";s=Math.round(s||0);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),c=s%60;return h?`${h} год ${m} хв`:m?`${m} хв ${c} с`:`${c} с`};
 const fmtSpeed=v=>v==null?"—":v>=10?fmtN(Math.round(v)):v.toFixed(2).replace(".",",");
 const ST_LABEL={done:"✅ готово",stopped:"⏹ зупинено",error:"⚠ помилка"};
-let ADM=null,admTimer=0;
-async function openAdmin(){
- token++;cancelJob();showSec("admin");scrollTo(0,0);
- $("admin").innerHTML='<div class="wait">Завантаження адмін-панелі…</div>';
- await loadAdmin();
-}
-async function loadAdmin(){
- clearTimeout(admTimer);
- try{ADM=await api("/api/admin")}catch(e){$("admin").innerHTML=`<div class="err">${esc(e.message)}</div>`;return}
- renderAdmin();loadTg();loadCmp();
- if(ADM.running&&!$("admin").classList.contains("hidden"))admTimer=setTimeout(loadAdmin,5000);
-}
-function storeColorByKey(k){return (storeBy(k)||{color:"#666"}).color}
-function renderAdmin(){
- const a=ADM,runs=a.runs||[],last=runs[0],db=a.db||{};
- const okRuns=runs.filter(r=>r.status==="done");
- // середня швидкість кожного магазину за останні 10 повних оновлень
- const avg={};
- okRuns.slice(0,10).forEach(r=>r.stores.forEach(s=>{if(s.per_sec==null)return;(avg[s.key]=avg[s.key]||[]).push(s.per_sec)}));
- const cards=[
-  ["🗂","База (Supabase)",`${fmtN(db.count||0)} тов.`,`оновлено ${fmtDate(db.updated)}${db.size?` · ${(db.size/1048576).toFixed(1)} МБ`:""}`],
-  ["🕛","Наступне автооновлення",a.next_auto?fmtDate(a.next_auto):"—",a.running?"⏳ зараз іде оновлення":"щодня о 00:01"],
-  ["📦","Останнє оновлення",last?`${fmtN(last.products)} тов.`:"ще не було",last?`${fmtDate(last.finished)} · ${ST_LABEL[last.status]||last.status}`:""],
-  ["⏱","Тривалість",last?fmtDur(last.duration_s):"—",last?`${fmtSpeed(last.per_sec)} тов/с у середньому`:""],
- ];
- const maxSpeed=last?Math.max(...last.stores.map(s=>s.per_sec||0),0.0001):1;
- const storesTable=last?`<table class="atable"><thead><tr><th>Магазин</th><th>Товарів</th><th>Ліміт</th><th>Акцій</th><th>Сторінок</th><th>Помилок</th><th>Час</th><th>Товарів/сек</th><th class="wbar">Швидкість</th><th>Сер. за 10 оновлень</th></tr></thead><tbody>
-  ${[...last.stores].sort((x,y)=>(y.per_sec||0)-(x.per_sec||0)).map(s=>{const c=storeColorByKey(s.key),av=avg[s.key];return `<tr>
-   <td><span class="dot" style="background:${c}"></span><b>${esc(s.name)}</b></td>
-   <td class="num"><b>${fmtN(s.products)}</b></td>
-   <td class="num">${s.limit?fmtN(s.limit)+(s.limit_hit?' <span class="hit">ліміт ✓</span>':""):"∞"}</td>
-   <td class="num">${s.promos}/${s.promos_total}</td><td class="num">${fmtN(s.pages)}</td>
-   <td class="num ${s.errors?"bad":""}">${s.errors||"—"}</td>
-   <td class="num">${fmtDur(s.duration_s)}</td>
-   <td class="num"><b>${fmtSpeed(s.per_sec)}</b></td>
-   <td class="wbar"><div class="sbar"><i style="width:${Math.max(2,(s.per_sec||0)/maxSpeed*100)}%;background:${c}"></i></div></td>
-   <td class="num">${av?fmtSpeed(av.reduce((p,v)=>p+v,0)/av.length)+" тов/с":"—"}</td></tr>`}).join("")}
-  </tbody></table>`:'<div class="note">Ще не було жодного оновлення бази. Натисни «🔄 Оновити всі товари» або дочекайся 00:01.</div>';
- const hist=runs.length?`<table class="atable hist"><thead><tr><th>Коли</th><th>Тип</th><th>Файл</th><th>Статус</th><th>Товарів</th><th>Час</th><th>Тов/сек</th><th>По магазинах</th></tr></thead><tbody>
-  ${runs.map((r,i)=>`<tr class="hrow" data-i="${i}">
-   <td>${fmtDate(r.started)}</td><td>${r.auto?"⏰ авто":r.mode==="append"?"➕ доповнення":"🔄 вручну"}</td><td>${esc(r.file)}${r.saved?"":' <small class="info">(не збережено)</small>'}</td>
-   <td>${ST_LABEL[r.status]||r.status}</td><td class="num"><b>${fmtN(r.products)}</b></td><td class="num">${fmtDur(r.duration_s)}</td><td class="num">${fmtSpeed(r.per_sec)}</td>
-   <td class="mini">${r.stores.map(s=>`<span style="--c:${storeColorByKey(s.key)}" title="${esc(s.name)}: ${fmtN(s.products)} тов. за ${fmtDur(s.duration_s)} (${fmtSpeed(s.per_sec)} тов/с)">${esc(s.name)} ${fmtN(s.products)}</span>`).join("")}</td></tr>
-   <tr class="hdet hidden" id="hdet${i}"><td colspan="8">${r.stores.map(s=>`<div class="hd"><span class="dot" style="background:${storeColorByKey(s.key)}"></span><b>${esc(s.name)}</b>
-     ${fmtN(s.products)} тов.${s.limit?` (ліміт ${fmtN(s.limit)}${s.limit_hit?" — досягнуто":""})`:""} · акцій ${s.promos}/${s.promos_total} · сторінок ${fmtN(s.pages)} · ${fmtDur(s.duration_s)} · <b>${fmtSpeed(s.per_sec)} тов/с</b>${s.errors?` · <span class="bad">помилок ${s.errors}</span>`:""}</div>`).join("")}
-     ${r.error?`<div class="bad">Помилка: ${esc(r.error)}</div>`:""}</td></tr>`).join("")}
-  </tbody></table>`:'<div class="note">Історія порожня.</div>';
- $("admin").innerHTML=`
-  <div class="bar"><button class="gray" onclick="goHome()">← Головна</button><h2>⚙️ Адмін-панель</h2>
-   <div class="sp"></div><button class="gray" onclick="loadAdmin()">⟳ Оновити дані</button><button onclick="openUpdateDialog()">🔄 Оновити всі товари</button></div>
-  <div class="acards">${cards.map(([i,t,v,sub])=>`<div class="acard"><span>${i} ${t}</span><b>${v}</b><small>${sub}</small></div>`).join("")}</div>
-  <div class="apanel"><h3>Останнє оновлення по магазинах ${last?`<small class="info">${fmtDate(last.started)} → ${fmtDate(last.finished)}</small>`:""}</h3>${storesTable}</div>
-  <div class="apanel"><h3>🎬 Заставка на головній</h3>
-   <div class="srow"><label class="sw"><input type="checkbox" id="introOn" ${(a.intro||{}).on!==false?"checked":""} onchange="saveIntro()"> <b id="introLbl">${(a.intro||{}).on!==false?"Увімкнена — бачать усі відвідувачі":"Вимкнена — нікому не показується"}</b></label>
-    <a class="btnlink" href="/m?intro=1" target="_blank">▶ Переглянути</a><span class="info" id="introMsg"></span></div>
-   <div class="srow" style="margin-top:10px"><label>Налаштування анімації (встав те, що скопіював кнопкою «Копіювати налаштування»):</label>
-    <input id="introCfg" style="width:420px" value='${esc(JSON.stringify((a.intro||{}).cfg||{}))}'><button onclick="saveIntro(true)">💾 Зберегти</button></div>
-   <div class="info" style="margin-top:6px">Заставка показується один раз за відкриття сайту, тап по ній — пропустити.${a.public&&!a.kv&&!a.gh_env?" ⚠ Щоб перемикач діяв назавжди, додай GITHUB_TOKEN у Vercel (або підключи Vercel KV).":""}</div></div>
-  <div class="apanel"><h3>📡 Telegram-бот і сповіщення</h3><div id="tgBox" class="info">Перевіряю…</div></div>
-  <div class="apanel"><h3>🤖 Вкладка ШІ на сайті <small class="info">бета</small></h3>
-   <div class="srow"><label class="sw"><input type="checkbox" id="aiTabOn" ${a.ai_tab!==false?"checked":""} onchange="saveAiTab()"> <b id="aiTabLbl">${AI_TAB_LBL(a.ai_tab!==false)}</b></label><span class="info" id="aiTabMsg"></span></div></div>
-  <div class="apanel"><h3>⚖️ Вкладка «Порівняння» на сайті <small class="info">бета</small></h3>
-   <div class="srow"><label class="sw"><input type="checkbox" id="cmpOn" ${a.cmp_tab?"checked":""} onchange="saveCmp({on:this.checked})"> <b id="cmpLbl">${CMP_LBL(a.cmp_tab)}</b></label>
-    <button onclick="saveCmp({rebuild:true})">🔄 Знайти однакові товари зараз</button><span class="info" id="cmpMsg"></span></div>
-   <div class="info" style="margin-top:6px">Однакові товари шукаються самі після кожного оновлення бази. <span id="cmpInfo"></span></div></div>
-  <div class="apanel"><h3>🔊 Звуки на сайті</h3><div class="info" style="margin-bottom:8px">Вибери звук, і він одразу збережеться та зіграє. Кнопка ▶ лише програє.</div>
-   ${(a.ui_acts||[]).map(x=>`<div class="srow" style="margin-top:6px"><label for="snd_${x.k}" style="min-width:290px">${esc(x.n)}</label>
-    <select id="snd_${x.k}" data-v="${esc(a.ui.snd[x.k])}" onchange="saveSnd('${x.k}')">${x.opts.map(([f,t])=>`<option value="${f}"${f===a.ui.snd[x.k]?" selected":""}>${esc(t)}</option>`).join("")}</select>
-    <button class="gray sm" onclick="playSnd('${x.k}')" aria-label="Прослухати: ${esc(x.n)}">▶</button><span class="info" id="sndMsg_${x.k}"></span></div>`).join("")}</div>
-  <div class="apanel"><h3>🎨 Колір сторінки магазину</h3>
-   <div class="srow"><label class="sw"><input type="checkbox" id="paintOn" ${(a.ui||{}).paint!==false?"checked":""} onchange="savePaint()"> <b id="paintLbl">${PAINT_LBL((a.ui||{}).paint!==false)}</b></label><span class="info" id="paintMsg"></span></div></div>
-  <div class="apanel"><h3>🛍 Сайт для покупців</h3>
-   <div class="srow"><label>Швидкість руху категорій (рядок «Молоко · Хліб · Напої…»):</label>
-    <input type="range" id="mqSpeed" min="0" max="120" step="1" value="${(a.site||{}).marquee_speed??25}" oninput="$('mqVal').textContent=this.value==0?'стоїть':this.value+' px/с'">
-    <b id="mqVal">${((a.site||{}).marquee_speed??25)==0?"стоїть":((a.site||{}).marquee_speed??25)+" px/с"}</b>
-    <button onclick="saveSite()">💾 Зберегти</button><span class="info" id="mqSaved"></span></div>
-   <div class="srow" style="margin-top:12px"><label>🤖 ШІ для додавання магазинів (Google Gemini, ключ з aistudio.google.com):</label>
-    <input id="aiKey" type="password" placeholder="${(a.site||{}).ai_key?"збережено "+esc(a.site.ai_key)+" — встав новий, щоб замінити":"API-ключ Gemini"}" style="width:280px">
-    <input id="aiModel" value="${esc((a.site||{}).ai_model||"gemini-2.5-flash")}" style="width:160px" title="Модель">
-    <button onclick="saveAi()">💾 Зберегти ключ</button>${(a.site||{}).ai_key?'<button class="gray" onclick="saveAi(true)">Видалити ключ</button>':""}<span class="info" id="aiSaved"></span></div>
-   <div class="info" style="margin-top:6px">Без ключа магазини теж додаються — тоді сторінку акцій і товари шукає автоаналіз (без ШІ).</div>
-   <h4 style="margin:16px 0 6px">Магазини, додані користувачами (${(a.custom||[]).length})</h4>
-   ${(a.custom||[]).length?`<table class="atable"><thead><tr><th>Магазин</th><th>Сторінка акцій</th><th>Група</th><th>Як парситься</th><th>Додано</th><th></th></tr></thead><tbody>
-    ${a.custom.map(c=>`<tr><td><b style="color:${esc(c.color||"#444")}">●</b> ${esc(c.name)}</td><td><a href="${esc(c.promo_url)}" target="_blank">${esc(c.promo_url)}</a></td><td>${esc(c.group||"")}</td>
-     <td>${c.selectors?"🤖 селектори ШІ":"🔎 автоаналіз"}${c.js?" · браузер":""}${c.param?` · ?${esc(c.param)}=`:""}</td><td>${fmtDate(c.added)}</td>
-     <td><button class="gray sm" onclick="delCustom('${esc(c.key)}','${esc(c.name)}')">🗑</button></td></tr>`).join("")}</tbody></table>`:'<div class="info">Ще немає. Додаються на сайті кнопкою «＋ Додати» в кінці рядка магазинів.</div>'}
-  </div>
-  <div class="apanel"><h3>📊 Аналітика</h3><div class="srow"><a class="btn" href="/admin/analytics" target="_blank" style="background:#111;color:#fff;padding:10px 16px;border-radius:12px;text-decoration:none;font-weight:700">Відкрити велику аналітику ↗</a> <a class="btn" href="/admin/analytics#ai" target="_blank" style="background:#7c3aed;color:#fff;padding:10px 16px;border-radius:12px;text-decoration:none;font-weight:700">🤖 ШІ: переписки й промти ↗</a>
-    <span class="info">гості та що вони робили, пошук, магазини, товари, база даних, оновлення, помилки, дії адміна</span></div></div>
-  <div class="apanel"><h3>📊 Відвідувачі сайту (коротко)</h3>
-   <div class="srow"><span class="seg" id="anSeg">${[[1,"Сьогодні"],[7,"7 днів"],[30,"30 днів"],[365,"Рік"]].map(([d,t])=>`<button class="${d===7?"on":""}" onclick="loadAnalytics(${d},this)">${t}</button>`).join("")}</span>
-    <button class="gray" onclick="loadAnalytics()">⟳</button><span class="info" id="anInfo"></span></div>
-   <div id="anBox"><div class="info">Завантажую…</div></div></div>
-  <div class="apanel"><h3>📜 Журнал подій і помилок</h3>
-   <div class="srow"><select id="lgLevel" onchange="loadLogs()"><option value="">Усе</option><option value="warn">Попередження й помилки</option><option value="error">Лише помилки</option></select>
-    <input id="lgQ" placeholder="Пошук у журналі…" style="width:200px" onkeydown="if(event.key==='Enter')loadLogs()">
-    <input id="lgJob" placeholder="ID задачі" style="width:110px" onkeydown="if(event.key==='Enter')loadLogs()">
-    <button onclick="loadLogs()">⟳ Показати</button><label class="sw"><input type="checkbox" id="lgAuto" onchange="logAuto()"> оновлювати кожні 5 с</label>
-    <button class="gray" onclick="clearLogs()">🧹 Очистити журнал</button><span class="info" id="lgInfo"></span></div>
-   <div id="logBox" class="logbox"><div class="info">Натисни «Показати».</div></div></div>
-  <div class="apanel danger"><h3>🗑 Очищення бази</h3>
-   <div class="srow"><select id="clScope" onchange="$('clStore').classList.toggle('hidden',this.value!=='store')">
-     <option value="junk">Тільки сміття (товари без ціни або назви)</option><option value="store">Один магазин</option><option value="all">Уся база повністю</option></select>
-    <select id="clStore" class="hidden">${(a.stores||[]).map(s=>`<option>${esc(s.name)}</option>`).join("")}</select>
-    <button class="red" onclick="clearDb()">🗑 Очистити</button><span class="info" id="clMsg"></span></div>
-   <div class="info" style="margin-top:6px">Перед очищенням робиться резервна копія файлом (tovars_backup_…json у папці проєкту). Зміни одразу йдуть і в Supabase, якщо є секретний ключ.</div></div>
-  <div class="apanel"><h3>☁️ База в Supabase</h3>
-   <div class="srow"><span class="info">${(a.supa||{}).url?`Проєкт: <b>${esc(a.supa.url)}</b> · читання й запис ${a.supa.key?"✅":"⚠ немає секретного ключа"}${a.supa.last?" · останнє перенесення "+fmtDate(a.supa.last):""}`:"⚠ Supabase не налаштовано"}</span></div>
-   <div class="srow" style="margin-top:8px"><button onclick="supaTest()">🔌 Перевірити зв'язок</button><button onclick="supaPush()">☁️ Перенести базу в Supabase зараз</button>
-    ${(a.supa||{}).url?`<a class="btnlink" target="_blank" rel="noopener" href="https://supabase.com/dashboard/project/${esc(a.supa.url.split("//")[1].split(".")[0])}/editor">🗄 Відкрити базу в Supabase</a>`:""}<span class="info" id="supaMsg"></span></div>
-   <div id="supaTest" class="stest"></div>
-   ${(a.supa||{}).key&&!a.public?"":`<div class="srow" style="margin-top:10px"><label>Секретний ключ (Supabase → Project Settings → API Keys → secret / service_role):</label>
-    <input id="supaKey" type="password" placeholder="sb_secret_… або eyJ…" style="width:320px"><button onclick="saveSupa()">💾 Зберегти</button><span class="info" id="supaSaved"></span></div>`}
-   <div class="info" style="margin-top:6px">Сайт бере товари через наш сервер (браузер до бази напряму не звертається): спершу найкращі знижки кожного магазину (миттєво), а всю базу довантажує у фоні. Після кожного оновлення товарів база сама переноситься в Supabase, якщо є секретний ключ.${a.public?" На Vercel ключ додається в Settings → Environment Variables як SUPABASE_SERVICE_KEY.":" Ключ зберігається лише в admin.json на цьому Mac і на GitHub не потрапляє."}</div></div>
-  <div class="apanel"><h3>📤 Публікація бази на сайт (GitHub → Vercel)</h3>
-   <div class="srow"><button onclick="publishDb()">📤 Викласти базу на сайт зараз</button><span class="info" id="pubMsg">${(a.site||{}).gh_token?"Токен є ("+esc(a.site.gh_token)+")"+(a.gh_env?" — з налаштувань Vercel":""):"⚠ Немає GitHub-токена — публікація не працюватиме"}</span></div>
-   ${a.gh_env?"":`<div class="srow" style="margin-top:10px"><label>GitHub-токен (Fine-grained, доступ до репозиторію atb-loot-parser, Contents: Read and write):</label>
-    <input id="ghTok" type="password" placeholder="github_pat_…" style="width:320px"><button onclick="saveGh()">💾 Зберегти</button><span class="info" id="ghSaved"></span></div>`}
-   <div class="info" style="margin-top:6px">${a.public?"На Vercel база після оновлення живе лише до перезапуску сервера, тому після кожного оновлення вона сама викладається на GitHub, якщо в Vercel → Settings → Environment Variables додано GITHUB_TOKEN.":"Після оновлення натисни «Викласти базу на сайт» — і через 1–2 хвилини товари з'являться на atb-loot-parser.vercel.app."}</div></div>
-  <div class="apanel"><h3>💌 Пропозиції магазинів від відвідувачів <span id="sugN" class="info"></span></h3><div id="sugBox" class="info">Завантажую…</div></div>
-  <div class="apanel" id="aBox"><h3>Налаштування щоденного оновлення (00:01) ${a.auto_saved?"":'<small class="info">— ще не збережені, зараз: усі магазини без лімітів</small>'}</h3>
-   ${limitsForm(a.auto_settings||{},"a")}
-   <div class="mbtns"><span class="info" id="aSaved"></span><button onclick="saveAutoSettings()">💾 Зберегти налаштування</button></div></div>
-  <div class="apanel"><h3>Історія пошуку товарів <small class="info">(усе знайдене автоматично додається в базу)</small></h3>${searchHist(a.searches||[])}</div>
-  <div class="apanel"><h3>Історія оновлень <small class="info">(натисни на рядок — деталі по магазинах)</small></h3>${hist}</div>`;
- $("admin").querySelectorAll(".hrow").forEach(tr=>tr.onclick=()=>$("hdet"+tr.dataset.i).classList.toggle("hidden"));
- loadSuggestions();loadLogs();loadAnalytics();
-}
-let AND=7;
-const T_LABEL={visit:"🚪 Зайшов на сайт",page:"↻ Повернувся на вкладку",leave:"👋 Пішов",search:"🔎 Шукав",search_done:"✅ Результати пошуку",store_open:"🏬 Відкрив магазин",
- story_open:"📖 Сторіс магазину",product_open:"🛍 Відкрив товар",cart_add:"➕ У кошик",cart_remove:"➖ З кошика",cart_open:"🛒 Відкрив кошик",tab:"📑 Вкладка",
- category:"🗂 Категорія",promo_open:"🏷 Акція",suggest_open:"💌 Пропозиція магазину",sort_open:"↕️ Сортування",page_next:"📄 Сторінка",store_menu:"☰ Меню магазину",out_click:"↗️ Перейшов на сайт"};
-const anT=(rows,cols)=>rows&&rows.length?`<table class="atable an"><thead><tr>${cols.map(c=>`<th>${c[0]}</th>`).join("")}</tr></thead><tbody>${rows.map(r=>`<tr>${cols.map(c=>`<td>${c[1](r)}</td>`).join("")}</tr>`).join("")}</tbody></table>`:'<div class="info">Поки немає даних</div>';
-const anDt=t=>t?new Date(t).toLocaleString("uk-UA",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"";
-async function loadAnalytics(d,btn){if(d)AND=d;if(btn){btn.parentNode.querySelectorAll("button").forEach(b=>b.classList.toggle("on",b===btn))}
- const box=$("anBox");if(!box)return;$("anInfo").textContent="Завантажую…";
- try{const a=await (await fetch("/api/admin/analytics?days="+AND)).json();if(a.error)throw a.error;$("anInfo").textContent="";
-  const mx=Math.max(1,...(a.by_hour||[]).map(x=>x.n)),hours=Array.from({length:24},(_,h)=>((a.by_hour||[]).find(x=>x.h===h)||{n:0}).n);
-  const mxd=Math.max(1,...(a.by_day||[]).map(x=>x.visitors));
-  box.innerHTML=`<div class="acards">${[["👥","Відвідувачів",a.visitors,`нових: ${a.new_visitors||0}`],["🚪","Візитів",a.sessions,""],["🔎","Пошуків",a.searches,""],["⚡","Дій усього",a.events,""]]
-   .map(([i,t,v,sub])=>`<div class="acard"><span>${i} ${t}</span><b>${(v||0).toLocaleString("uk")}</b><small>${sub}</small></div>`).join("")}</div>
-  <div class="angrid">
-   <div><h4>По днях</h4><div class="bars">${(a.by_day||[]).map(x=>`<div title="${x.d}: ${x.visitors} відвідувачів, ${x.sessions} візитів"><i style="height:${Math.round(x.visitors/mxd*100)}%"></i><small>${x.d.slice(8)}</small></div>`).join("")||'<span class="info">—</span>'}</div></div>
-   <div><h4>Коли заходять (година)</h4><div class="bars">${hours.map((n,h)=>`<div title="${h}:00 — ${n} візитів"><i style="height:${Math.round(n/mx*100)}%"></i><small>${h%3?"":h}</small></div>`).join("")}</div></div>
-   <div><h4>🔎 Що шукали</h4>${anT(a.top_searches,[["Запит",r=>`<a href="#" onclick="anEvents('search','${esc(r.q).replace(/'/g,"")}');return false">${esc(r.q)}</a>`],["Разів",r=>r.n],["Людей",r=>r.people],["У базі",r=>r.db??"—"],["На сайтах",r=>r.live??"—"],["Показано",r=>r.shown??"—"]])}</div>
-   <div><h4>😶 Шукали, але нічого не знайшли</h4>${anT(a.zero_searches,[["Запит",r=>esc(r.q)],["Разів",r=>r.n]])}</div>
-   <div><h4>🏬 Які магазини відкривали</h4>${anT(a.stores,[["Магазин",r=>esc(r.store||"?")],["Разів",r=>r.n],["Людей",r=>r.people]])}</div>
-   <div><h4>🛍 Які товари відкривали</h4>${anT(a.products,[["Товар",r=>esc(r.name||"?")],["Магазин",r=>esc(r.store||"")],["Разів",r=>r.n]])}</div>
-   <div><h4>🛒 Що клали в кошик</h4>${anT(a.cart,[["Товар",r=>esc(r.name||"?")],["Магазин",r=>esc(r.store||"")],["Разів",r=>r.n]])}</div>
-   <div><h4>↗️ Куди переходили</h4>${anT(a.out,[["Сайт",r=>esc(r.host||"?")],["Переходів",r=>r.n]])}</div>
-   <div><h4>🧭 Звідки приходять</h4>${anT(a.sources,[["Джерело",r=>esc(r.src)],["Візитів",r=>r.n]])}</div>
-   <div><h4>📱 Пристрої</h4>${anT(a.devices,[["Пристрій",r=>esc(r.device)],["Система",r=>esc(r.os)],["Браузер",r=>esc(r.browser)],["Людей",r=>r.n]])}</div>
-   <div><h4>📍 Звідки (місто)</h4>${anT(a.places,[["Країна",r=>esc(r.country)],["Місто",r=>esc(r.city)],["Людей",r=>r.n]])}</div>
-   <div><h4>⚡ Усі дії</h4>${anT(a.actions,[["Дія",r=>esc(T_LABEL[r.type]||r.type)],["Разів",r=>r.n]])}</div>
-  </div>
-  <h4>👤 Останні відвідувачі <small class="info">натисни, щоб побачити все, що людина робила</small></h4>
-  ${anT(a.recent,[["Хто",r=>`<a href="#" onclick="anVisitor('${esc(r.vid)}');return false">#${esc(r.vid.slice(0,6))}</a>`],["Перший раз",r=>anDt(r.first)],["Останній раз",r=>anDt(r.last)],
-   ["Заходів",r=>r.visits||r.sessions],["Дій",r=>r.events],["Пошуків",r=>r.searches],["Пристрій",r=>esc(`${r.device||""} · ${r.os||""} · ${r.browser||""}`)],["Місто",r=>esc(r.city||r.country||"")]])}
-  <div class="srow" style="margin-top:12px"><button class="gray" onclick="anEvents('search','')">🔎 Усі пошукові запити</button><button class="gray" onclick="anEvents('out_click','')">↗️ Усі переходи</button><button class="gray" onclick="anEvents('','')">⚡ Усі події</button></div>`}
- catch(e){box.innerHTML=`<div class="bad">Статистика не завантажилась: ${esc(String(e))}</div>`;$("anInfo").textContent=""}}
-function anDetail(it){const d=it.data||{};
- if(it.type==="search"||it.type==="search_done")return `«${esc(d.q||"")}»`+(d.db!=null?` · у базі ${d.db}`:"")+(d.live!=null?` · на сайтах ${d.live}`:"")+(d.shown!=null?` · показано ${d.shown}`:"");
- if(d.name)return esc(d.name)+(d.store?` <small>(${esc(d.store)}${d.price?`, ${d.price} ₴`:""})</small>`:"");
- if(d.store)return esc(d.store);if(d.tab)return esc(d.tab);if(d.cat!=null)return esc(String(d.cat));
- if(d.url)return `<a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.host||d.url)}</a>`;
- if(it.type==="visit")return `${d.returning?"повторний, "+d.n+"-й раз":"вперше"}${d.ref?` · з ${esc(d.ref)}`:""}`;
- if(it.type==="leave")return `пробув ${d.secs} с`;return esc(JSON.stringify(d)).slice(0,160)}
-async function anVisitor(vid){const d=await (await fetch("/api/admin/analytics/visitor?vid="+encodeURIComponent(vid))).json();const L=d.items||[];
- const f=L[L.length-1]||{};
- $("modal").innerHTML=`<div class="mbox wide"><h3>👤 Відвідувач #${esc(vid.slice(0,6))}</h3>
-  <p class="info">${esc([f.device,f.os,f.browser].filter(Boolean).join(" · "))}${f.city?" · "+esc(f.city):""}${f.ref_host?" · прийшов з "+esc(f.ref_host):""} · ${L.length} дій · ${new Set(L.map(x=>x.sid)).size} візитів</p>
-  <div class="logbox">${anT(L,[["Коли",r=>anDt(r.t)],["Дія",r=>esc(T_LABEL[r.type]||r.type)],["Що саме",r=>anDetail(r)]])}</div>
-  <div class="mbtns"><button onclick="closeModal()">Закрити</button></div></div>`;$("modal").classList.remove("hidden")}
-async function anEvents(type,q){const d=await (await fetch(`/api/admin/analytics/events?type=${type}&q=${encodeURIComponent(q||"")}`)).json();const L=d.items||[];
- $("modal").innerHTML=`<div class="mbox wide"><h3>${type?esc(T_LABEL[type]||type):"⚡ Усі події"}${q?` «${esc(q)}»`:""} <small class="info">${L.length} останніх</small></h3>
-  <div class="logbox">${anT(L,[["Коли",r=>anDt(r.t)],["Хто",r=>`<a href="#" onclick="anVisitor('${esc(r.vid)}');return false">#${esc(r.vid.slice(0,6))}</a>`],["Дія",r=>esc(T_LABEL[r.type]||r.type)],["Що саме",r=>anDetail(r)],["Пристрій",r=>esc(`${r.device||""} ${r.os||""}`)],["Місто",r=>esc(r.city||"")]])}</div>
-  <div class="mbtns"><button onclick="closeModal()">Закрити</button></div></div>`;$("modal").classList.remove("hidden")}
-let lgT=0;
-const LGI={info:"ℹ️",warn:"⚠️",error:"❌"};
-async function loadLogs(){const box=$("logBox");if(!box)return;
- const qs=new URLSearchParams({level:$("lgLevel").value,q:$("lgQ").value.trim(),job:$("lgJob").value.trim(),limit:300});
- try{const d=await (await fetch("/api/admin/logs?"+qs)).json();const L=d.items||[];
-  $("lgInfo").textContent=`${L.length} записів · джерело: ${d.from} · цей сервер: ${d.src} ${d.inst}`;
-  box.innerHTML=L.length?`<table class="atable logt"><thead><tr><th>Час</th><th></th><th>Де</th><th>Задача</th><th>Подія</th></tr></thead><tbody>${L.map(r=>{
-   const det=(r.ctx&&Object.keys(r.ctx).length?JSON.stringify(r.ctx,null,1):"")+(r.tb?"\n\n"+r.tb:"");
-   return `<tr class="lv-${esc(r.level)}"><td class="mini">${esc(new Date(r.t).toLocaleString("uk-UA",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit"}))}</td>
-    <td>${LGI[r.level]||""}</td><td class="mini">${esc(r.src||"")}<br><small>${esc(r.inst||"")}</small></td>
-    <td class="mini">${r.job?`<a href="#" onclick="$('lgJob').value='${esc(r.job)}';loadLogs();return false">${esc(r.job)}</a>`:""}</td>
-    <td>${esc(r.msg)}${det?`<details><summary>подробиці</summary><pre>${esc(det)}</pre></details>`:""}</td></tr>`}).join("")}</tbody></table>`:'<div class="info">Порожньо.</div>'}
- catch(e){box.innerHTML=`<div class="bad">Журнал не завантажився: ${esc(String(e))}</div>`}}
-function logAuto(){clearInterval(lgT);if($("lgAuto").checked)lgT=setInterval(()=>{if(!$("logBox"))return clearInterval(lgT);loadLogs()},5000)}
-async function clearLogs(){if(!confirm("Очистити весь журнал?"))return;await fetch("/api/admin/logs/clear",{method:"POST"});loadLogs()}
-async function clearDb(){const sc=$("clScope").value,st=$("clStore").value;
- const what=sc==="all"?"УСЮ базу":sc==="store"?`усі товари магазину «${st}»`:"товари без ціни або назви";
- const ok=prompt(`Буде видалено ${what} (і з Supabase теж). Резервна копія збережеться файлом.\n\nЩоб підтвердити, напиши: ОЧИСТИТИ`);
- if(ok!=="ОЧИСТИТИ"){$("clMsg").textContent="Скасовано";return}
- $("clMsg").textContent="Очищаю…";
- try{const r=await fetch("/api/admin/db/clear",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({scope:sc,store:st,confirm:ok})});
-  const d=await r.json();$("clMsg").textContent=r.ok?"✅ "+d.msg:"⚠ "+d.error}catch(e){$("clMsg").textContent="⚠ "+e}}
-async function supaTest(){const box=$("supaTest");box.innerHTML='<div class="info">Перевіряю…</div>';
- const rows=[];
- try{const t=performance.now(),r=await fetch("/api/db/showcase?v=test"+Date.now()),d=r.ok?await r.json():null;
-  rows.push({name:"Сайт → сервер → база (як бачать покупці)",ok:r.ok,ms:Math.round(performance.now()-t),msg:r.ok?`вітрина відповідає, магазинів: ${new Set(d.rows.map(x=>x.store)).size}`:"помилка "+r.status})}
- catch(e){rows.push({name:"Сайт → сервер → база",ok:false,ms:0,msg:String(e)})}
- try{const d=await (await fetch("/api/admin/supabase/test")).json();rows.push(...d.checks.map(c=>({...c,name:"Сервер: "+c.name})))}
- catch(e){rows.push({name:"Сервер",ok:false,ms:0,msg:String(e)})}
- box.innerHTML=rows.map(c=>`<div class="${c.ok?"ok":"bad"}">${c.ok?"✅":"❌"} <b>${esc(c.name)}</b> — ${esc(c.msg)} <small>${c.ms} мс</small></div>`).join("")}
-async function supaPush(){$("supaMsg").textContent="Переношу… (до хвилини)";
- try{const r=await fetch("/api/admin/supabase/push",{method:"POST"});const d=await r.json();$("supaMsg").textContent=r.ok?"✅ "+d.msg:"⚠ "+d.error}catch(e){$("supaMsg").textContent="⚠ "+e}}
-async function saveSupa(){const k=$("supaKey").value.trim();if(!k){$("supaSaved").textContent="Встав ключ";return}
- try{const r=await fetch("/api/admin/supabase",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:k})});const d=await r.json();
-  $("supaSaved").textContent=r.ok?"✓ "+d.msg:"⚠ "+d.error;$("supaKey").value="";if(r.ok)setTimeout(loadAdmin,1500)}catch(e){$("supaSaved").textContent="⚠ "+e}}
-async function copySql(b){try{await navigator.clipboard.writeText(window.TGSQL||"");b.textContent="✅ Скопійовано"}catch(e){const t=document.createElement("textarea");t.value=window.TGSQL||"";document.body.appendChild(t);t.select();document.execCommand("copy");t.remove();b.textContent="✅ Скопійовано"}}
-async function loadTg(action,extra){const b=$("tgBox");if(!b)return;if(action)b.style.opacity=.5;
- try{const r=await fetch("/api/admin/tg",action?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,...extra})}:{cache:"no-store"});const d=await r.json();b.style.opacity=1;
-  if(!r.ok){alert(d.error||"Не вдалося");return}
-  const li=(ok,t)=>`<div style="margin:6px 0">${ok?"✅":"⬜️"} ${t}</div>`;
-  b.innerHTML=li(d.db,d.db?`Таблиці сповіщень є · людей у боті: <b>${d.users}</b>, сповіщень: <b>${d.watches}</b>`:"<b>Таблиць сповіщень ще немає.</b> 1) Скопіюй SQL, 2) відкрий SQL Editor, встав і натисни <b>Run</b>, 3) онови цю сторінку"+`<div class="srow" style="margin:8px 0"><button onclick="copySql(this)">📋 Скопіювати SQL</button><a class="btnlink" href="${esc(d.sql_url||"")}" target="_blank">Відкрити SQL Editor ↗</a></div>`)
-   +li(d.token,d.token?"Токен бота заданий у Vercel":a_public()?"Додай у Vercel змінну <b>TELEGRAM_BOT_TOKEN</b> і зроби Redeploy":"Токен потрібен лише на Vercel: відкрий адмінку на сайті")
-   +(d.token?li(d.hook_ok&&!d.hook_err,d.hook_ok?`Бот <a href="https://t.me/${esc(d.bot)}" target="_blank">@${esc(d.bot)}</a> підключений${d.hook_err?" · остання помилка: "+esc(d.hook_err):""}`:"Бот ще не підключений до сайту"+(d.hook_err?": "+esc(d.hook_err):"")):"")
-   +li(d.new_ok,d.new_ok?`Новий домен працює: <a href="${esc(d.new_site)}" target="_blank">${esc(d.new_site.replace("https://",""))}</a>. Стара адреса показує радар «ми переїхали»`:`Новий домен ${esc(d.new_site.replace("https://",""))} ще не доданий у Vercel (Settings → Domains)`)
-   +`<div class="srow" style="margin-top:10px">${d.token?`<button onclick="loadTg('setup')">${d.hook_ok?"⟳ Підключити заново":"🔌 Підключити бота"}</button>`:""}${d.adm_link&&d.hook_ok?`<a class="btnlink" href="${esc(d.adm_link)}" target="_blank">🛠 Стати адміном бота (діє 10 хв)</a>`:""}<a class="btnlink" href="/moved" target="_blank">📡 Сторінка переїзду</a></div>`
-   +(d.db&&d.token?`<div class="srow" style="margin-top:12px"><label>Додати адміна за Telegram ID:</label><input id="tgAdm" inputmode="numeric" placeholder="123456789" style="width:150px"><button onclick="loadTg('addadmin',{chat:$('tgAdm').value})">Додати</button></div>
-     <div class="srow" style="margin-top:8px"><textarea id="tgBc" rows="2" placeholder="Текст розсилки всім у боті" style="flex:1;min-width:240px;padding:10px;border-radius:12px;border:1px solid #ddd;font:inherit"></textarea><button onclick="$('tgBc').value.trim()&&confirm('Надіслати це всім у боті ('+${+d.users||0}+')?')&&loadTg('broadcast',{text:$('tgBc').value})">📣 Розіслати</button></div>`:"")
-   +((d.people||[]).length?`<h4 style="margin:16px 0 6px;color:#111">Люди в боті (${d.people.length})</h4><div style="overflow-x:auto"><table class="atable"><thead><tr><th>Хто</th><th>Telegram ID</th><th>За чим стежить</th><th>Магазини</th><th>Знахідок</th><th>Був</th><th></th></tr></thead><tbody>${d.people.map(x=>`<tr><td>${x.is_admin||x.owner?"🛠 ":""}<b>${esc(x.name||"ще не заходив")}</b>${x.blocked?" 🚫":x.paused?" ⏸":""}</td><td>${esc(String(x.chat_id))}</td><td>${x.watches.map(w=>`${esc(w.emoji||"🔎")} ${esc(w.title)} <small class="info">від ${w.min_discount}%</small>`).join("<br>")||"—"}</td><td>${(x.stores||[]).map(esc).join(", ")||"усі"}</td><td class="num">${((x.watch_hits||[])[0]||{}).count||0}</td><td>${fmtDate(x.last_seen)}</td>
-     <td class="acts"><button class="gray sm" title="Надіслати тестове сповіщення" onclick="loadTg('test',{id:'${esc(x.id)}'})">🧪</button>${x.owner?"":`<button class="gray sm" onclick="loadTg('${x.is_admin?"unadmin":"admin"}',{id:'${esc(x.id)}'})">${x.is_admin?"Зняти адміна":"Зробити адміном"}</button><button class="gray sm" onclick="confirm('Видалити людину і всі її сповіщення?')&&loadTg('deluser',{id:'${esc(x.id)}'})">🗑</button>`}</td></tr>`).join("")}</tbody></table></div>`:"");
-  window.TGSQL=d.sql||"";if(d.msg)alert(d.msg)}
- catch(e){b.style.opacity=1;b.textContent="⚠ Не вдалося перевірити бота"}}
-const a_public=()=>/vercel\.app$/.test(location.hostname);
-function CMP_LBL(on){return on?"Увімкнена — кнопка «Порівняння» є в нижній панелі":"Вимкнена — кнопки «Порівняння» на сайті немає"}
-function cmpInfo(i){const e=$("cmpInfo");if(e)e.textContent=i&&i.at?`Зараз знайдено ${i.n} товарів, які є щонайменше у двох магазинах (${new Date(i.at).toLocaleString("uk-UA")}).`:"Ще не рахувалось."}
-async function loadCmp(){try{const r=await fetch("/api/admin/compare");if(r.ok)cmpInfo((await r.json()).info)}catch(e){}}
-async function saveCmp(b){const c=$("cmpOn");c.disabled=true;$("cmpMsg").textContent=b.rebuild?"Шукаю, це займе до хвилини…":"Зберігаю…";
- try{const r=await fetch("/api/admin/compare",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)});const d=await r.json();if(!r.ok)throw d.error||r.status;
-  c.checked=d.on;$("cmpLbl").textContent=CMP_LBL(d.on);cmpInfo(d.info);$("cmpMsg").textContent=b.rebuild?"✅ Готово":"✅ Збережено, на сайті зміниться за хвилину"}
- catch(e){if("on" in b)c.checked=!b.on;$("cmpMsg").textContent="⚠ "+e}c.disabled=false}
-function AI_TAB_LBL(on){return on?"Увімкнена — кнопка ШІ є в нижній панелі":"Вимкнена — кнопки ШІ на сайті немає"}
-async function saveAiTab(){const c=$("aiTabOn"),on=c.checked;c.disabled=true;$("aiTabMsg").textContent="Зберігаю…";
- try{const r=await fetch("/api/admin/ai_tab",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({on})});const d=await r.json();
-  if(!r.ok)throw d.error||r.status;$("aiTabLbl").textContent=AI_TAB_LBL(on);$("aiTabMsg").textContent="✅ Збережено, на сайті зміниться за хвилину"}catch(e){c.checked=!on;$("aiTabMsg").textContent="⚠ "+e}c.disabled=false}
-// звуки кнопок і колір сторінки магазину: зберігається одразу після вибору
-const SND_VOL={"click.wav":.5,"tick.wav":.5,"close.mp3":.5,"hover.wav":1,"ambient.mp3":.3};let sndA=null,sndT=0;
-function playSnd(k){const v=$("snd_"+k).value;clearTimeout(sndT);if(sndA){sndA.pause();if(k==="bg"&&sndA.k===k){sndA=null;return}sndA=null}
- const go=f=>{const s=sndA=new Audio("/sounds/"+f);s.k=k;s.volume=SND_VOL[f]||(/^smiley/.test(f)?.45:.4);s.onended=()=>{if(sndA===s)sndA=null};s.play().catch(e=>{if(e.name!=="AbortError")$("sndMsg_"+k).textContent="⚠ Не вдалося програти"})};
- if(v==="alt"){go("list.mp3");sndT=setTimeout(()=>go("spiral.mp3"),900)}else if(v)go(v)}
-async function saveUi(body,msg){msg.textContent="Зберігаю…";
- try{const r=await fetch("/api/admin/ui",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const d=await r.json();if(!r.ok)throw d.error||r.status;msg.textContent="✅ Збережено, на сайті зміниться за хвилину";return true}
- catch(e){msg.textContent="⚠ "+e;return false}}
-async function saveSnd(k){const s=$("snd_"+k);playSnd(k);s.disabled=true;if(await saveUi({snd:{[k]:s.value}},$("sndMsg_"+k)))s.dataset.v=s.value;else s.value=s.dataset.v;s.disabled=false}
-function PAINT_LBL(on){return on?"Увімкнено: сторінка плавно фарбується в колір магазину":"Вимкнено: кольорова лише нижня частина, верх білий"}
-async function savePaint(){const c=$("paintOn"),on=c.checked;c.disabled=true;if(!await saveUi({paint:on},$("paintMsg")))c.checked=!on;$("paintLbl").textContent=PAINT_LBL(c.checked);c.disabled=false}
-async function saveIntro(withCfg){const on=$("introOn").checked,body={on};
- if(withCfg){try{body.cfg=JSON.parse($("introCfg").value)}catch(e){$("introMsg").textContent="⚠ Налаштування — не JSON";return}}
- $("introLbl").textContent=on?"Увімкнена — бачать усі відвідувачі":"Вимкнена — нікому не показується";$("introMsg").textContent="Зберігаю…";
- try{const r=await fetch("/api/admin/intro",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const d=await r.json();
-  if(!r.ok)throw d.error||r.status;$("introMsg").textContent="✅ "+d.msg;$("introCfg").value=JSON.stringify(d.cfg)}catch(e){$("introMsg").textContent="⚠ "+e}}
-async function publishDb(){$("pubMsg").textContent="Викладаю… (до хвилини)";
- try{const r=await fetch("/api/admin/publish",{method:"POST"});const d=await r.json();$("pubMsg").textContent=r.ok?"✅ "+d.msg:"⚠ "+d.error}catch(e){$("pubMsg").textContent="⚠ "+e}}
-async function saveGh(){const t=$("ghTok").value.trim();if(!t){$("ghSaved").textContent="Встав токен";return}
- await fetch("/api/admin/gh_token",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:t})});$("ghSaved").textContent="✓ Збережено";$("ghTok").value="";loadAdmin()}
-async function loadSuggestions(){
- try{const d=await (await fetch("/api/admin/suggestions")).json();const L=d.items||[];
-  $("sugN").textContent=`(${L.length})`;
-  $("sugBox").innerHTML=(L.length?`<table class="atable"><thead><tr><th>Коли</th><th>Магазин</th><th>Що пишуть</th></tr></thead><tbody>${L.map(x=>`<tr><td style="white-space:nowrap">${fmtDate(x.at)}</td><td><b>${esc(x.name)}</b></td><td style="white-space:pre-wrap">${esc(x.text||"")}</td></tr>`).join("")}</tbody></table>`:"Ще немає. Відвідувачі пропонують магазини кнопкою «＋ Додати» в кінці рядка магазинів.")
-   +(d.persistent?"":'<div class="note" style="margin-top:8px">⚠ На Vercel пропозиції зберігаються лише тимчасово. Щоб вони не губилися, підключи в проєкті Vercel сховище Upstash Redis (Storage → KV) — сайт підхопить його сам.</div>')}
- catch(e){$("sugBox").textContent="Не вдалося завантажити: "+e}
-}
-const KIND={search:"🔎 Пошук 2",url:"🔗 Посилання",catalog:"📁 Категорія"};
-function searchHist(list){
- if(!list.length)return '<div class="note">Ще нічого не шукали. Пошук 2 (на сайтах), Пошук 3 (за посиланням) і категорії АТБ записуються сюди.</div>';
- const stores=new Set(list.flatMap(x=>x.stores)),tot=list.reduce((p,x)=>p+x.products,0),added=list.reduce((p,x)=>p+x.added,0);
- return `<div class="sstat">Пошуків: <b>${fmtN(list.length)}</b> · знайдено товарів: <b>${fmtN(tot)}</b> · нових у базі: <b>${fmtN(added)}</b></div>
- <table class="atable hist"><thead><tr><th>Коли</th><th>Тип</th><th>Запит</th><th>Магазини</th><th>Статус</th><th>Знайдено</th><th>Нових у базі</th><th>Час</th><th>Тов/сек</th><th></th></tr></thead><tbody>
- ${list.map((x,i)=>`<tr class="srow2" data-i="${i}">
-  <td>${fmtDate(x.t)}</td><td>${KIND[x.kind]||x.kind}</td>
-  <td class="q" title="${esc(x.query)}"><b>${esc(x.kind==="url"?x.query.replace(/^https?:\/\/(www\.)?/,""):x.kind==="catalog"?x.title:x.query)}</b></td>
-  <td class="mini">${(x.per.length?x.per:x.stores.map(n=>({name:n}))).map(p=>`<span style="--c:${storeColor(p.name)}" title="${esc(p.name)}${p.products!=null?`: ${fmtN(p.products)} тов. за ${fmtDur(p.duration_s)}`:""}">${esc(p.name)}${p.products!=null?" "+fmtN(p.products):""}</span>`).join("")}</td>
-  <td>${ST_LABEL[x.status]||x.status}</td><td class="num"><b>${fmtN(x.products)}</b></td>
-  <td class="num">${x.added?"+"+fmtN(x.added):"—"}${x.updated?` <small class="info">онов. ${fmtN(x.updated)}</small>`:""}</td>
-  <td class="num">${fmtDur(x.duration_s)}</td><td class="num">${fmtSpeed(x.per_sec)}</td>
-  <td class="acts">${x.products?`<button class="gray sm" onclick="openSearchFromDb(${i})" title="Показати знайдені товари з бази — без парсингу">📂 Показати</button>`:""}<button class="gray sm" onclick="repeatSearch(${i})" title="Шукати знову на сайтах">🔄</button></td></tr>`).join("")}
- </tbody></table>`;
-}
-async function saveAi(clear){
- const k=clear?"":$("aiKey").value.trim();if(!clear&&!k){$("aiSaved").textContent="Встав ключ";return}
- try{await api("/api/admin/site",{ai_key:k,ai_model:$("aiModel").value.trim()});$("aiSaved").textContent=clear?"Ключ видалено":"✅ Збережено";loadAdmin()}catch(e){$("aiSaved").textContent="⚠ "+e.message}
-}
-async function delCustom(k,n){if(!confirm(`Видалити магазин «${n}»? Товари в базі лишаться.`))return;await fetch("/api/stores/custom/"+encodeURIComponent(k),{method:"DELETE"});loadAdmin();loadStores()}
-async function saveSite(){
- try{await api("/api/admin/site",{marquee_speed:+$("mqSpeed").value});$("mqSaved").textContent="✅ Збережено — онови сайт, щоб побачити"}catch(e){$("mqSaved").textContent="⚠ "+e.message}
-}
-async function saveAutoSettings(){
- const st=readLimits("a");
- if(!st.stores.length){alert("Обери хоча б один магазин");return}
- try{await api("/api/admin/settings",st);$("aSaved").textContent="✅ Збережено — так оновлюватиметься кожної ночі"}catch(e){$("aSaved").textContent="⚠ "+e.message}
-}
 async function loadCategories(){try{siteCats=await api("/api/categories")}catch(e){siteCats=[]}fillCatList()}
 function fillCatList(){
  const m=new Map();
@@ -571,7 +274,9 @@ function fillCatList(){
  window._catMap=m;
 }
 function cancelJob(){if(curJob){fetch(`/api/job/${curJob}/cancel`,{method:"POST"});curJob=null}$("stopBox").classList.add("hidden");$("stopBox").innerHTML=""}
-function goHome(){token++;cancelJob();showSec("home");renderTabs();renderHome()}
+// перехід в інший розділ: пошук зупиняємо, а оновлення бази працює далі — до нього можна повернутись з огляду
+function leaveJob(){token++;if(current&&["update","queue"].includes(current.params.type))curJob=null;else cancelJob()}
+function goHome(){leaveJob();showSec("home");renderTabs();renderHome()}
 
 // ── що відкрити ──
 const hasPromo=(r,t)=>r.promo===t||(r.promo||"").split(", ").includes(t);
@@ -646,7 +351,7 @@ async function runListing(params,title){
     }else{rows.push(ev);byKey.set(ev.key,ev);dirty=true}
    }
    addLog(d.log);showStats(d,t0);renderStop(d);updateLive(d);
-   if(d.is_update&&d.status==="running")$("dbBadge").innerHTML=`<b>⏳ Оновлення бази…</b> зібрано ${fmtN(d.stats.products)} тов.`;
+   if(d.is_update&&d.status==="running")$("dbBadge").innerHTML=`<b>⏳ Оновлення</b> ${fmtN(d.stats.products)} тов.`;
    if(d.title)$("ptitle").textContent=d.title;
    const fin=d.status!=="running";
    if(dirty&&(fin||!lastRender||Date.now()-lastRender>1500)){
@@ -888,8 +593,8 @@ function cartCsv(){
 function cartTable(){closeModal();showRows(cartLines().map(x=>({...x.r})),{kind:"cart",title:"🛒 Кошик",stage:`🛒 Товари з кошика: ${cartLines().length} поз.`,log:"Відкрито кошик: {added} товарів"})}
 
 // ── відображення: таблиця / картки / великі фото ──
-let MODE="table";try{MODE=localStorage.getItem("mode")||"table"}catch(e){}
-const MODES={cards:{w:205,h:430,ih:185},photos:{w:300,h:610,ih:340}},GAP=14;
+let MODE=innerWidth<700?"cards":"table";try{MODE=localStorage.getItem("mode")||MODE}catch(e){}
+const MODES={cards:{w:innerWidth<700?150:205,h:430,ih:185},photos:{w:300,h:610,ih:340}},GAP=14;
 function setMode(m){MODE=m;try{localStorage.setItem("mode",m)}catch(e){}
  document.querySelectorAll("#modeSeg button").forEach(b=>b.classList.toggle("on",b.dataset.m===m));$("out").innerHTML="";render()}
 const ROWH=84,BUF=8;let VIEW=[],vtRange=[-1,-1],vgRange=[-1,-1,-1],rafP=0;
@@ -1044,11 +749,5 @@ async function refresh(){await fetch("/api/refresh",{method:"POST"});promosBy={}
  selectStore(storeSel);loadCategories()}
 
 buildFilterPanel();cartBadge();setModeButtons();
-loadStores().catch(e=>$("promos").innerHTML=`<div class="err">${esc(e.message)}</div>`);loadCategories();
-// при відкритті сайту одразу показуємо товари з бази (або прогрес, якщо база саме оновлюється)
-dbInfo().then(d=>{
- if(d.update_job)runListing({type:"update"},"Оновлення всіх товарів");
- else if(d.count)openDb();
-});
-
+loadCategories();      // магазини й перший екран відкриває admin.js
 function setModeButtons(){document.querySelectorAll("#modeSeg button").forEach(b=>b.classList.toggle("on",b.dataset.m===MODE));$("sortSel").value=SORT}

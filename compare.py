@@ -437,6 +437,12 @@ def enabled():
     return _cfg["on"]
 
 
+def set_enabled(on):
+    """Показує чи прибирає вкладку (перемикач в адмінці й налаштування нижнього дока)."""
+    _meta_set("compare", {**_meta("compare"), "enabled": on})
+    _cfg.update(t=time.time(), on=on)
+
+
 def _base_version():
     v = _meta("db")
     return ALG + ":" + str(_meta("compare_seek").get("n") or 0) + ":" + hashlib.md5(json.dumps([v.get("updated"), v.get("merged"), v.get("count")]).encode()).hexdigest()[:10]
@@ -672,8 +678,7 @@ def api_admin_compare():
     b = b if isinstance(b, dict) else {}
     try:
         if "on" in b:
-            _meta_set("compare", {**_meta("compare"), "enabled": bool(b["on"])})
-            _cfg.update(t=time.time(), on=bool(b["on"]))
+            set_enabled(bool(b["on"]))
         info = rebuild(force=True) if b.get("rebuild") else _meta("compare_info")
         return jsonify({"ok": True, "on": _meta("compare").get("enabled") is not False, "info": info})
     except Exception as e:

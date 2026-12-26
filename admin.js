@@ -1,0 +1,318 @@
+// Адмін-панель: розділи, меню, налаштування сайту. Пошук і таблиця товарів — в app.js, аналітика — в analytics.html.
+
+// ── дрібниці ──
+function toast(m,bad){const t=$("toast");t.textContent=m;t.classList.toggle("bad",!!bad);t.classList.add("show");clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove("show"),bad?6000:2600)}
+// зберегти на сервері: повертає відповідь або null, помилку показує сам
+async function post(url,body,ok="Збережено, на сайті зміниться за хвилину"){
+ try{const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}),d=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(d.error||"помилка "+r.status);if(ok)toast("✅ "+ok);return d}
+ catch(e){toast("⚠️ Не збережено: "+e.message,true);return null}}
+const getJ=async url=>{const r=await fetch(url,{cache:"no-store"}),d=await r.json();if(!r.ok||d.error)throw new Error(d.error||"помилка "+r.status);return d};
+const LOGO={"АТБ":"atb.png","Сільпо":"silpo.png","Сімі":"simi.png","Аврора":"avrora.png","Копійочка":"kopiyochka.png","Ева":"eva.png","Брокард":"brocard.png","Мейкап":"makeup.png","JYSK":"jysk.png","Sinsay":"sinsay.png","Ашан":"auchan.png","Аптека 3і":"apteka3i.png","Подорожник":"podorozhnyk.png",
+ "Епіцентр":"https://epicentrk.ua/favicon.ico","Rozetka":"https://rozetka.com.ua/favicon.ico","Varus":"https://varus.ua/favicon.ico","Фора":"https://fora.ua/favicon.ico","АНЦ":"https://anc.net.ua/favicon.ico","Аптека 9-1-1":"https://apteka911.ua/favicon.ico","Бажаємо здоров'я":"https://apteka.net.ua/sites/default/files/favicon_2.ico","Близенько":"https://blyzenko.ua/wp-content/uploads/2024/09/fav_icon_b.svg","Рукавичка":"https://market.rukavychka.ua/image/catalog/logo/favicon.png"};
+const shopLogo=n=>`<span class="lg" style="--c:${storeColor(n)}"><b>${esc(n[0]||"?")}</b>${LOGO[n]?`<img src="${/^http/.test(LOGO[n])?LOGO[n]:"/icons/stores/"+LOGO[n]}" alt="" loading="lazy" onload="this.previousElementSibling.remove()" onerror="this.remove()">`:""}</span>`;
+const sw=(on,js,label,id="")=>`<label class="sw"><input type="checkbox" role="switch" ${id?`id="${id}"`:""} ${on?"checked":""} onchange="${js}" aria-label="${esc(label)}"><i></i></label>`;
+// кільце з часткою: p — 0..1
+const ring=(p,inner,c="#2563eb",s=92)=>{const L=2*Math.PI*42;return `<span class="ring" style="width:${s}px;height:${s}px"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="none" stroke="#e9ebef" stroke-width="9"/>${p>0?`<circle cx="50" cy="50" r="42" fill="none" stroke="${c}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${Math.min(1,p)*L} ${L}" transform="rotate(-90 50 50)"/>`:""}</svg><span>${inner}</span></span>`};
+const spark=v=>{const m=Math.max(1,...v),n=v.length;return `<svg class="spark" viewBox="0 0 ${n*10} 34" preserveAspectRatio="none" aria-hidden="true">${v.map((x,i)=>`<rect x="${i*10+1.5}" width="7" rx="2" y="${33-Math.max(x?3:1,x/m*31)}" height="${Math.max(x?3:1,x/m*31)}" fill="${x?"#2563eb":"#dfe3e9"}"/>`).join("")}</svg>`};
+const card=(h,body,{r="",full=false,cls=""}={})=>`<div class="card ${cls}" ${full?"data-full":""}>${h?`<h3>${h}${r?`<span class="r">${r}</span>`:""}</h3>`:""}${body}</div>`;
+const note=t=>`<div class="note">${t}</div>`;
+// на телефоні таблиця складається з карток: підписи колонок беремо із заголовка
+function labelTables(){$("admin").querySelectorAll(".atable").forEach(t=>{const h=[...t.querySelectorAll("thead th")].map(x=>x.textContent);t.querySelectorAll("tbody tr").forEach(tr=>[...tr.children].forEach((td,i)=>{if(!td.colSpan||td.colSpan<2)td.dataset.l=h[i]||""}))})}
+
+// ── розділи ──
+const NAV=[["Головне",[["main","🏠","Огляд"],["upd","🔄","Оновлення"],["hist","🕘","Історія"]]],
+ ["Сайт",[["dock","🧭","Нижній док"],["ai","🤖","ШІ-помічник"],["cmp","⚖️","Порівняння"],["snd","🔊","Звуки"],["look","🎨","Вигляд"]]],
+ ["Товари",[["parser","🔎","Пошук на сайтах"],["goods","🛍","Товари в базі"],["shops","🏪","Магазини"]]],
+ ["Люди",[["/admin/analytics","📊","Аналітика"],["/admin/heatmap","🔥","Теплова карта"],["tg","✈️","Telegram-бот"]]],
+ ["Система",[["db","🗄","База й сервер"],["log","📜","Журнал"],["clear","🧹","Очищення"]]]];
+const PAGE={},NAME={};NAV.forEach(([,L])=>L.forEach(([k,i,n])=>NAME[k]=[i,n]));
+const BOT=["main","upd","dock","/admin/analytics"];
+let CUR="";
+function navMark(k){CUR=k;const[i,n]=NAME[k]||["",""];$("title").textContent=n;document.title=n+" · Адмін-панель";
+ if(location.hash.slice(1)!==k)history.pushState(null,"","#"+k);
+ $("nav").innerHTML=NAV.map(([t,L])=>`<div class="sep">${t}</div>`+L.map(([p,i,n])=>`<button class="${p===k?"on":""}" onclick="go('${p}')"><span>${i}</span>${n}</button>`).join("")).join("");
+ const more=!BOT.includes(k);
+ $("bot").innerHTML=BOT.map(p=>`<button class="${p===k?"on":""}" onclick="go('${p}')"><span>${NAME[p][0]}</span>${p==="dock"?"Док":NAME[p][1]}</button>`).join("")+
+  `<button class="${more?"on":""}" onclick="menu(true)" aria-haspopup="true"><span>${more?i:"☰"}</span>${more?esc(n.split(/[ -]/)[0]):"Ще"}</button>`}
+function menu(on){if(on&&!$("side").classList.contains("open"))history.pushState({menu:1},"");else if(!on&&history.state&&history.state.menu)return history.back();
+ $("side").classList.toggle("open",on);$("shade").classList.toggle("on",on)}
+function go(k,push=true){
+ if(k[0]==="/"){location.href=k;return}
+ if(DOCKDIRTY&&k!=="dock"&&!confirm("Зміни в доку не збережено. Вийти без збереження?"))return;
+ DOCKDIRTY=false;$("side").classList.remove("open");$("shade").classList.remove("on");
+ if(history.state&&history.state.menu)history.replaceState(null,"","#"+(push?k:location.hash.slice(1)));
+ clearTimeout(admTimer);clearInterval(lgT);if(sndA){sndA.pause();sndA=null}
+ if(k==="goods"){leaveJob();openDb();return}
+ if(k==="parser"){goHome();scrollTo(0,0);return}
+ if(!PAGE[k])k="main";
+ leaveJob();showSec("admin");navMark(k);scrollTo(0,0);loadAdmin(true)}
+addEventListener("popstate",()=>{const s=$("side");if(s.classList.contains("open")&&!(history.state&&history.state.menu)){s.classList.remove("open");$("shade").classList.remove("on");if((location.hash.slice(1)||"main")===CUR)return}
+ const k=location.hash.slice(1)||"main";if(k!==CUR)go(k,false)});
+addEventListener("beforeunload",e=>{if(DOCKDIRTY)e.preventDefault()});
+
+let ADM=null,admTimer=0,lgT=0;
+// force=false — тихе оновлення цифр під час оновлення бази: сторінки з полями вводу не перемальовуємо
+async function loadAdmin(force=true){
+ clearTimeout(admTimer);const k=CUR;if(!PAGE[k])return;
+ if(force&&!ADM)$("admin").innerHTML='<div class="wait">Завантажую…</div>';
+ let a;try{a=await getJ("/api/admin")}catch(e){if(CUR===k)$("admin").innerHTML=`<div class="err">Не вдалося відкрити: ${esc(e.message)}</div><button onclick="loadAdmin()">Спробувати ще раз</button>`;return}
+ ADM=a;if(CUR!==k)return;
+ if(force||k==="main"){$("admin").innerHTML=PAGE[k](a);labelTables();if(AFTER[k])AFTER[k](a)}
+ if(a.running)admTimer=setTimeout(()=>loadAdmin(false),5000)}
+const AFTER={};
+const jobCard=a=>a.running?`<button class="card run" data-full onclick="runListing({type:'update'},'Оновлення товарів')"><span class="spin"></span><span><b>Йде оновлення бази</b><br><small>${DB.update_products?fmtN(DB.update_products)+" товарів зібрано · ":""}натисни, щоб дивитися хід</small></span></button>`:"";
+
+// ── огляд ──
+PAGE.main=a=>{const db=a.db||{},st=Object.entries(db.stores||{}).sort((x,y)=>y[1]-x[1]),mx=st.length?st[0][1]:1;
+ const lamp=(on,ico,n,sub,k)=>`<button class="lamp ${on==null?"":on?"on":"off"}" ${on==null?`id="lm_${k}"`:""} onclick="go('${k}')"><span class="li">${ico}</span><b>${n}</b><small>${sub}</small></button>`;
+ const act=(ico,n,js,c)=>`<button class="act" style="--c:${c}" onclick="${js}"><span>${ico}</span>${n}</button>`;
+ return `<div class="grid g4" id="kpi">${jobCard(a)}${["👥","🛒","🔎"].map(i=>`<div class="card kpi"><span class="ki">${i}</span><div class="l">&nbsp;</div><div class="v">…</div></div>`).join("")}
+  <button class="card kpi" onclick="go('goods')"><span class="ki">🗂</span><div class="l">Товарів у базі</div><div class="v">${fmtN(db.count)}</div><div class="h">оновлено ${fmtDate(db.updated)}</div></button></div>
+ <div class="grid g2">${card("⚡ Швидкі дії",`<div class="acts">${act("🔄","Оновити товари","openUpdateDialog()","#2563eb")}${act("🧭","Нижній док","go('dock')","#7c3aed")}${act("🔥","Теплова карта","go('/admin/heatmap')","#ea580c")}${act("📊","Аналітика","go('/admin/analytics')","#0891b2")}${act("🛍","Відкрити сайт","window.open('/')","#16a34a")}${act("📜","Журнал","go('log')","#475569")}</div>`)}
+ ${card("💡 Що працює на сайті",`<div class="lamps">${lamp(a.ai_tab,"🤖","ШІ",a.ai_tab?"у доку":"сховано","ai")}${lamp(a.cmp_tab,"⚖️","Порівняння",a.cmp_tab?"у доку":"сховано","cmp")}${lamp((a.intro||{}).on,"🎬","Заставка",(a.intro||{}).on?"увімкнена":"вимкнена","look")}${lamp((a.supa||{}).key,"🗄","База",(a.supa||{}).key?"на зв'язку":"немає ключа","db")}${lamp(null,"✈️","Telegram","…","tg")}${a.public?lamp(null,"🖥","Mac","…","upd"):""}</div>`)}
+ ${st.length?card("🏪 Магазини в базі",`<div class="shops">${st.map(([n,v])=>`<button class="shop" onclick="openStoreRows('${esc(n).replace(/&#39;/g,"\\'")}')" title="Показати товари">${ring(Math.sqrt(v/mx),shopLogo(n),storeColor(n),84)}<b>${fmtN(v)}</b><small>${esc(n)}</small></button>`).join("")}</div>`,{full:true,r:"натисни, щоб побачити товари"}):""}</div>`};
+AFTER.main=async a=>{
+ getJ("/api/admin/an/report?days=1").then(d=>{const k=d.kpi||{},p=d.kpi_prev||{},b=$("kpi");if(!b||CUR!=="main")return;
+  const h=Array.from({length:24},(_,i)=>(d.heat||[]).filter(x=>x.h===i).reduce((s,x)=>s+x.n,0));
+  const df=(x,y)=>x==null||y==null||x===y?'<span class="flat">як учора</span>':x>y?`<span class="up">▲ ${fmtN(x-y)}</span>`:`<span class="down">▼ ${fmtN(y-x)}</span>`;
+  const kp=[["👥","Гостей за добу",k.visitors,p.visitors,"overview",spark(h)],["🛒","Додали в кошик",k.cart_adds,p.cart_adds,"overview",""],["🔎","Пошуків",k.searches,p.searches,"search",""]];
+  b.querySelectorAll("div.kpi").forEach((e,i)=>{const[ic,l,v,o,to,sp]=kp[i];e.outerHTML=`<a class="card kpi ${sp?"sp":""}" href="/admin/analytics#${to}"><span class="ki">${ic}</span><div class="l">${l}</div><div class="v">${fmtN(v)}</div><div class="d">${df(v,o)}</div>${sp}</a>`})
+ }).catch(()=>{const b=$("kpi");if(b)b.querySelectorAll("div.kpi").forEach((e,i)=>{e.querySelector(".v").textContent="—";e.querySelector(".l").textContent=["Гостей за добу","Додали в кошик","Пошуків"][i]})});
+ const set=(id,on,t)=>{const e=$("lm_"+id);if(e){e.classList.add(on?"on":"off");e.querySelector("small").textContent=t}};
+ fetch("/api/admin/tg",{cache:"no-store"}).then(r=>r.json()).then(d=>set("tg",d.hook_ok&&!d.hook_err,d.hook_ok?`${fmtN(d.users||0)} ${plural(d.users||0,"людина","людини","людей")}`:"не підключений")).catch(()=>set("tg",false,"немає відповіді"));
+ if(a.public)getJ("/api/worker").then(w=>set("upd",w.online,w.online?"онлайн":w.age!=null?fmtAgo(w.age):"офлайн")).catch(()=>set("upd",false,"немає відповіді"))};
+function openStoreRows(n){fromDbOr(r=>r.store===n,{type:"stores",stores:STORES.filter(s=>s.name===n).map(s=>s.key)},`Усі товари: ${n}`)}
+
+// ── оновлення бази ──
+PAGE.upd=a=>{const last=(a.runs||[])[0],mx=last?Math.max(...last.stores.map(s=>s.products),1):1;
+ return `<div class="grid g2">${jobCard(a)}
+ ${card("🔄 Оновити зараз",`<p class="mut">Програма збере свіжі товари й ціни та замінить їх у базі. Магазини й ліміти вибереш у наступному вікні.</p><button class="bigb" onclick="openUpdateDialog()">🔄 Оновити товари</button>`)}
+ ${a.public?card("🖥 Програма на Mac",'<div id="wk" class="wait sm">Перевіряю…</div>'):card("🕛 Наступне автооновлення",`<div class="hero"><b>${a.next_auto?fmtDate(a.next_auto):"—"}</b><small>щодня о 00:01</small></div>`)}
+ ${last?card("📦 Останнє оновлення",`<div class="shops">${[...last.stores].sort((x,y)=>y.products-x.products).map(s=>`<div class="shop" title="${esc(s.name)}: ${fmtDur(s.duration_s)}, ${fmtSpeed(s.per_sec)} тов/с">${ring(s.products/mx,shopLogo(s.name),s.errors?"#E30713":storeColor(s.name),84)}<b>${fmtN(s.products)}</b><small>${esc(s.name)}</small><small class="${s.errors?"bad":""}">${s.errors?`⚠️ помилок ${s.errors}`:"⏱ "+fmtDur(s.duration_s)}</small></div>`).join("")}</div>`,{full:true,r:`${fmtDate(last.finished)} · ${fmtN(last.products)} тов. · ${fmtDur(last.duration_s)}`}):""}
+ ${card("🌙 Щоденне оновлення о 00:01",`<div id="aBox">${limitsForm(a.auto_settings||{},"a")}</div><div class="mbtns"><button onclick="saveAutoSettings()">💾 Зберегти</button></div>`,{full:true,r:a.auto_saved?"":"зараз: усі магазини, без лімітів"})}</div>`};
+AFTER.upd=a=>{if(a.public)getJ("/api/worker").then(w=>{if($("wk"))$("wk").outerHTML=`<div class="hero"><span class="big">${w.online?"🟢":"⚪️"}</span><b>${w.online?"Онлайн":"Офлайн"}</b><small>${w.online?(w.busy?"зараз оновлює базу":"чекає на задачу"):w.age!=null?"була на зв'язку "+fmtAgo(w.age):"ще не підключалась"}</small></div>${w.online?"":'<p class="mut">Ева, Аврора й JYSK оновлюються лише через неї. Щоб увімкнути, запусти start.command на Mac.</p>'}`}).catch(()=>{if($("wk"))$("wk").textContent="Не вдалося перевірити"})};
+async function saveAutoSettings(){const st=readLimits("a");if(!st.stores.length){toast("Обери хоча б один магазин",true);return}
+ await post("/api/admin/settings",st,"Збережено, так оновлюватиметься кожної ночі")}
+
+// ── історія ──
+const KIND={search:"🔎 Пошук",url:"🔗 Посилання",catalog:"📁 Категорія"};
+const chipsOf=L=>`<div class="mini">${L.map(s=>`<span style="--c:${storeColor(s.name)}">${esc(s.name)}${s.products!=null?" "+fmtN(s.products):""}</span>`).join("")}</div>`;
+PAGE.hist=a=>{const runs=a.runs||[],S=a.searches||[];
+ return `<div class="grid">${card("🔄 Оновлення бази",runs.length?runs.map(r=>`<details class="hrun"><summary><span class="hi">${r.status==="done"?"✅":r.status==="stopped"?"⏹":"⚠️"}</span><span><b>${fmtN(r.products)} товарів</b><small>${fmtDate(r.started)} · ${r.auto?"саме вночі":r.mode==="append"?"доповнення":"вручну"}</small></span><span class="r">⏱ ${fmtDur(r.duration_s)}</span></summary>
+   ${r.error?`<div class="err">${esc(r.error)}</div>`:""}${r.stores.map(s=>`<div class="hs">${shopLogo(s.name)}<b>${esc(s.name)}</b><span>${fmtN(s.products)} тов.${s.limit_hit?" · ліміт":""}</span><span class="mut">${fmtDur(s.duration_s)}</span>${s.errors?`<span class="bad">⚠️ ${s.errors}</span>`:""}</div>`).join("")}</details>`).join("")
+   :`<div class="empty">🕘<p>Тут порожньо. ${a.public?'Повна історія оновлень є в <a href="/admin/analytics#jobs">аналітиці</a>.':"Історія з'явиться після першого оновлення."}</p></div>`,{full:true})}
+ ${card("🔎 Пошук товарів на сайтах магазинів",S.length?`<table class="atable"><thead><tr><th>Запит</th><th>Коли</th><th>Знайдено</th><th>Нових у базі</th><th>Магазини</th><th></th></tr></thead><tbody>${S.map((x,i)=>`<tr><td><b>${esc(x.kind==="catalog"?x.title:x.query.replace(/^https?:\/\/(www\.)?/,""))}</b><br><small class="mut">${KIND[x.kind]||esc(x.kind)}</small></td><td>${fmtDate(x.t)}</td><td class="num">${fmtN(x.products)}</td><td class="num">${x.added?"+"+fmtN(x.added):"—"}</td><td>${chipsOf(x.per.length?x.per:x.stores.map(n=>({name:n})))}</td>
+   <td class="acts2">${x.products?`<button class="gray sm" onclick="openSearchFromDb(${i})">📂 Показати</button>`:""}<button class="gray sm" onclick="repeatSearch(${i})" aria-label="Шукати знову">🔄</button></td></tr>`).join("")}</tbody></table>`:'<div class="empty">🔎<p>Ще нічого не шукали. Усе, що знайдеш у «Пошук на сайтах», додається в базу й записується тут.</p></div>',{full:true})}</div>`};
+
+// ── нижній док: копія справжнього, кнопки можна тягати ──
+let DOCKDIRTY=false,D=null,DB0=null;       // D — те, що зараз у редакторі; DB0 — відповідь сервера (кнопки, ліміт)
+const BCOL={violet:"#7c3aed",red:"#E30713",orange:"#c2410c",green:"#15803d",blue:"#2563eb",black:"#111"};
+const dv=()=>D.order.filter(k=>D.on.includes(k));
+PAGE.dock=()=>'<div class="wait">Завантажую док…</div>';
+AFTER.dock=async()=>{try{DB0=await getJ("/api/admin/dock")}catch(e){$("admin").innerHTML=`<div class="err">${esc(e.message)}</div>`;return}
+ if(CUR!=="dock")return;D=DB0.dock;DOCKDIRTY=false;
+ $("admin").innerHTML=`<div class="dockp"><div class="card phc"><div class="phone" id="phone"><iframe id="phf" src="/?preview=1&notrack=1" title="Сайт" tabindex="-1" aria-hidden="true"></iframe>
+   <div class="dk" id="dk" aria-label="Копія нижнього дока"></div></div><p class="mut c">Потягни кнопку, щоб переставити. Щоб прибрати, витягни її з дока вниз.</p>
+   <div class="tray" id="tray"></div></div>
+  <div class="dcol">${card("🔘 Кнопки",'<div id="dkl"></div>',{r:'<span id="dkn"></span>'})}
+   ${card('🏷 Вигляд слова «Бета»',`<div class="bpos" id="bpos"></div><div class="cols" id="bcol"></div>`)}
+   <div class="savebar" id="sbar"><span id="sbt"></span><button class="gray" onclick="dkReset()">Як було спочатку</button><button id="dksave" onclick="dkSave()">💾 Зберегти на сайт</button></div></div></div>`;
+ const f=$("phf");f.onload=()=>{try{const s=f.contentDocument.createElement("style");s.textContent=".tabs{visibility:hidden!important}html{scrollbar-width:none}::-webkit-scrollbar{display:none}";f.contentDocument.head.appendChild(s)}catch(e){}};
+ dkFit();dkDraw()};
+function dkFit(){const p=$("phone");if(!p)return;const w=Math.min(340,p.parentNode.clientWidth-36);p.style.setProperty("--k",w/390);p.style.width=w+"px"}
+addEventListener("resize",dkFit);
+const dkBtn=k=>{const b=DB0.buttons[k];return `${k==="ai"?`<span class="aic">${b.svg}</span>`:b.svg}${esc(b.n)}<span class="beta">Бета</span>`};
+function dkDraw(all=true){const L=dv(),dk=$("dk"),n=L.length;
+ // кнопки не створюємо заново, а переставляємо — тоді видно, як вони їдуть на нове місце
+ const was={};dk.querySelectorAll("button").forEach(b=>was[b.dataset.k]=b.getBoundingClientRect().left);
+ dk.querySelectorAll("button").forEach(b=>{if(!L.includes(b.dataset.k))b.remove()});
+ L.forEach(k=>{let b=dk.querySelector(`[data-k="${k}"]`);if(!b){b=document.createElement("button");b.dataset.k=k;b.className=k==="ai"?"aib":"";b.innerHTML=dkBtn(k);b.type="button";b.setAttribute("aria-label",DB0.buttons[k].n)}
+  b.classList.toggle("bt",D.beta.includes(k));b.classList.toggle("on",k==="home");b.classList.toggle("held",DRAG&&DRAG.k===k);dk.appendChild(b)});
+ dk.dataset.n=n;dk.className=`dk ${D.pos==="tl"?"b-tl":D.pos==="b"?"b-b":""}`;$("phone").style.setProperty("--beta",BCOL[D.color]);
+ const K=dk.getBoundingClientRect().width/dk.offsetWidth||1;
+ dk.querySelectorAll("button").forEach(b=>{const o=was[b.dataset.k],x=b.getBoundingClientRect().left;if(o!=null&&Math.abs(o-x)>1)b.animate([{transform:`translateX(${(o-x)/K}px)`},{transform:"none"}],{duration:180,easing:"ease-out"})});
+ const off=D.order.filter(k=>!D.on.includes(k));
+ $("tray").innerHTML=off.length?off.map(k=>`<button type="button" class="tr ${DRAG&&DRAG.k===k?"held":""}" data-k="${k}">${DB0.buttons[k].svg}${esc(DB0.buttons[k].n)}</button>`).join(""):'<span class="mut">Усі кнопки в доку</span>';
+ if(!all)return;
+ $("dkn").textContent=`${n} з ${DB0.max}`;
+ $("dkl").innerHTML=[...L,...off].map((k,i)=>{const on=D.on.includes(k),b=DB0.buttons[k];return `<div class="dr ${on?"":"off"}"><span class="di">${b.svg}</span><b>${esc(b.n)}</b>
+   <button class="bb ${D.beta.includes(k)?"on":""}" style="--beta:${BCOL[D.color]}" aria-pressed="${D.beta.includes(k)}" onclick="dkBeta('${k}')" title="Слово «Бета» на кнопці">Бета</button>
+   <span class="mv"><button class="gray" ${on&&i>0?"":"disabled"} onclick="dkMove('${k}',-1)" aria-label="${esc(b.n)}: ліворуч">←</button><button class="gray" ${on&&i<n-1?"":"disabled"} onclick="dkMove('${k}',1)" aria-label="${esc(b.n)}: праворуч">→</button></span>
+   ${k==="home"?'<span class="lock" title="Без «Головної» нікуди повертатись, тому вона завжди в доку">🔒</span>':sw(on,`dkOn('${k}',this.checked)`,b.n+" у доку")}</div>`}).join("");
+ $("bpos").innerHTML=[["tl","Ліворуч"],["tr","Праворуч"],["b","Під назвою"]].map(([k,t])=>`<button class="${D.pos===k?"on":""}" aria-pressed="${D.pos===k}" onclick="dkSet('pos','${k}')"><span class="dk demo ${k==="tl"?"b-tl":k==="b"?"b-b":""}" style="--beta:${BCOL[D.color]}"><span class="b bt on">${DB0.buttons.cmp.svg}Кнопка<span class="beta">Бета</span></span></span>${t}</button>`).join("");
+ $("bcol").innerHTML=Object.entries(BCOL).map(([k,c])=>`<button class="${D.color===k?"on":""}" aria-pressed="${D.color===k}" style="background:${c}" aria-label="Колір: ${({violet:"фіолетовий",red:"червоний",orange:"помаранчевий",green:"зелений",blue:"синій",black:"чорний"})[k]}" onclick="dkSet('color','${k}')"></button>`).join("");
+ $("sbar").classList.toggle("dirty",DOCKDIRTY);$("sbt").textContent=DOCKDIRTY?"Є незбережені зміни":"На сайті зараз саме так";$("dksave").disabled=!DOCKDIRTY}
+const dkCh=()=>{DOCKDIRTY=true;dkDraw()};
+function dkSet(k,v){D[k]=v;dkCh()}
+function dkBeta(k){D.beta=D.beta.includes(k)?D.beta.filter(x=>x!==k):[...D.beta,k];dkCh()}
+function dkPut(L){D.on=L;D.order=[...L,...D.order.filter(k=>!L.includes(k))]}
+function dkMove(k,d){const L=dv(),i=L.indexOf(k);L.splice(i,1);L.splice(i+d,0,k);dkPut(L);dkCh()}
+const dkFull=()=>{toast(`У доку вміщається ${DB0.max} кнопок. Спершу прибери якусь іншу`,true)};
+function dkOn(k,on){const L=dv();if(on&&L.length>=DB0.max){dkFull();dkDraw();return}
+ if(!on&&L.length<3){toast("Залиш у доку хоча б дві кнопки",true);dkDraw();return}dkPut(on?[...L,k]:L.filter(x=>x!==k));dkCh()}
+function dkReset(){D=JSON.parse(JSON.stringify(DB0.def));dkCh()}
+async function dkSave(){const b=$("dksave");b.disabled=true;const d=await post("/api/admin/dock",D,"Док збережено, на сайті зміниться за хвилину");if(d){DB0=d;D=d.dock;DOCKDIRTY=false}if(CUR==="dock")dkDraw()}
+// перетягування пальцем або мишкою: у доку — переставити, витягти вниз — прибрати, з полички в док — додати
+let DRAG=null;
+document.addEventListener("pointerdown",e=>{const b=e.target.closest("#dk button,#tray button");if(!b||e.button||DRAG)return;e.preventDefault();
+ const r=b.getBoundingClientRect();DRAG={k:b.dataset.k,id:e.pointerId,x:e.clientX,y:e.clientY,was:[...dv()],moved:false,src:b,r}});
+document.addEventListener("pointermove",e=>{if(!DRAG||e.pointerId!==DRAG.id)return;
+ if(!DRAG.moved){if(Math.hypot(e.clientX-DRAG.x,e.clientY-DRAG.y)<6)return;DRAG.moved=true;
+  const g=DRAG.g=document.createElement("div"),b=DB0.buttons[DRAG.k];g.className="ghost";g.innerHTML=`${b.svg}${esc(b.n)}`;document.body.appendChild(g);dkDraw(false)}
+ DRAG.g.style.transform=`translate(${e.clientX}px,${e.clientY}px) translate(-50%,-70%)`;
+ const dk=$("dk"),R=dk.getBoundingClientRect(),near=e.clientY>R.top-90&&e.clientY<R.bottom+22;
+ let L=dv().filter(k=>k!==DRAG.k);
+ if(near){if(L.length>=DB0.max){DRAG.full=true}else{let i=0;const bs=[...dk.querySelectorAll("button")].filter(b=>b.dataset.k!==DRAG.k),w=R.width/(L.length+1);i=Math.max(0,Math.min(L.length,Math.floor((e.clientX-R.left)/w)));L.splice(i,0,DRAG.k)}}
+ else if(DRAG.k==="home"||L.length<2)L=DRAG.was;
+ if(L.join()!==dv().join()){dkPut(L);dkDraw(false)}});
+function dkDrop(e){if(!DRAG||e.pointerId!==DRAG.id)return;const d=DRAG;DRAG=null;if(d.g)d.g.remove();
+ if(e.type==="pointercancel"){dkPut(d.was);dkDraw();return}
+ if(!d.moved){if(d.src.closest("#tray"))dkOn(d.k,true);return}
+ if(d.full&&!D.on.includes(d.k))dkFull();
+ if(d.was.join()!==dv().join())DOCKDIRTY=true;dkDraw()}
+document.addEventListener("pointerup",dkDrop);document.addEventListener("pointercancel",dkDrop);
+
+// ── ШІ ──
+let AIC=null;
+PAGE.ai=()=>'<div class="wait">Завантажую…</div>';
+AFTER.ai=async()=>{try{AIC=await getJ("/api/admin/ai_cfg?used=1")}catch(e){$("admin").innerHTML=`<div class="err">${esc(e.message)}</div>`;return}if(CUR==="ai")aiDraw()};
+function aiDraw(){const a=ADM,c=AIC.cfg,site=c.key==="site",u=AIC.used||{},days=[...Array(14)].map((_,i)=>{const d=new Date(Date.now()-(13-i)*864e5);return d.toLocaleDateString("sv-SE",{timeZone:"Europe/Kyiv"})}),today=u[days[13]]||0;
+ const opt=(k,ico,t,s)=>`<button class="ko ${c.key===k?"on":""}" role="radio" aria-checked="${c.key===k}" onclick="aiKey('${k}')"><span class="kp">${ico}</span><b>${t}</b><small>${s}</small></button>`;
+ const step=(k,ico,t)=>`<div class="stp"><span class="si">${ico}</span><span><b>${t}</b></span><input type="number" min="1" max="${k==="day_all"?5000:500}" inputmode="numeric" id="ai_${k}" value="${c[k]}" onchange="aiLim('${k}')" aria-label="${t}"></div>`;
+ $("admin").innerHTML=`<div class="grid g2">
+ ${card("🤖 Кнопка ШІ на сайті",`<div class="hero">${sw(a.ai_tab,"aiTab(this)","Кнопка ШІ на сайті","aiOn")}<b>${a.ai_tab?"Є в нижньому доку":"Схована"}</b><small>${a.ai_tab?"гості можуть спитати ШІ, де вигідніше":"гості не бачать помічника"}</small></div><div class="acts3"><button class="gray" onclick="go('dock')">🧭 Місце й «Бета»</button><a class="btnlink" href="/admin/analytics#ai">💬 Переписки й промти</a></div>`)}
+ ${card("🔑 На чиєму ключі працює ШІ",`<div class="kos" role="radiogroup" aria-label="На чиєму ключі працює ШІ">${opt("own","🙋<i>🔑</i>","Ключ гостя","кожен вставляє свій безкоштовний ключ Gemini")}${opt("site","😎<i>🔑</i>","Мій ключ","усі питають одразу, витрачається мій ліміт")}</div>
+  <div class="kst ${AIC.site_key?"ok":"no"}">${AIC.site_key?"✅ Мій ключ є на сервері. Гості його не бачать":`⚠️ Мого ключа на сервері немає. ${a.public?"Додай GEMINI_API_KEY у Vercel → Settings → Environment Variables і зроби Redeploy":"Встав його нижче"}`}</div>`)}
+ ${site?card("🛡 Ліміт на моєму ключі",`<div class="limr">${ring(today/c.day_all,`<b>${fmtN(today)}</b><small>з ${fmtN(c.day_all)}</small>`,today>=c.day_all?"#E30713":"#7c3aed",132)}<div>${step("day_all","👥","Запитань на день, усі разом")}${step("day_one","🙋","Запитань на день, одна людина")}<p class="mut">Коли ліміт закінчиться, гість зможе підключити свій ключ або прийти завтра.</p></div></div>`):""}
+ ${site?card("📈 Запитання по днях",`<div class="bars">${days.map((d,i)=>{const n=u[d]||0,m=Math.max(1,...days.map(x=>u[x]||0));return `<div title="${d}: ${n}"><b>${n||""}</b><i style="height:${n?Math.max(4,n/m*100):2}%"></i><small>${i%2?d.slice(8):""}</small></div>`}).join("")}</div>`,{r:"на моєму ключі, 14 днів"}):""}
+ ${a.public?"":card("🔐 Мій ключ Gemini на цьому Mac",`<div class="srow"><input id="aiKey" class="grow" type="password" autocomplete="off" placeholder="${a.site.ai_key?"збережено "+esc(a.site.ai_key):"ключ з aistudio.google.com"}" aria-label="Ключ Gemini"><input id="aiModel" value="${esc(a.site.ai_model||"gemini-2.5-flash")}" aria-label="Модель" style="width:170px"><button onclick="saveAi()">💾 Зберегти</button>${a.site.ai_key?'<button class="gray" onclick="saveAi(true)">Видалити</button>':""}</div>`)}</div>`}
+async function aiTab(c){c.disabled=true;const d=await post("/api/admin/ai_tab",{on:c.checked});if(d)ADM.ai_tab=d.on;if(CUR==="ai")aiDraw()}
+async function aiSaveCfg(b){const d=await post("/api/admin/ai_cfg",b);if(d)AIC={...AIC,cfg:d.cfg,site_key:d.site_key};if(CUR==="ai")aiDraw()}
+function aiKey(k){if(k===AIC.cfg.key)return;aiSaveCfg({key:k})}
+function aiLim(k){const v=Math.round(+$("ai_"+k).value);if(!(v>=1)){toast("Введи число від 1",true);aiDraw();return}aiSaveCfg({[k]:v})}
+async function saveAi(clear){const k=clear?"":$("aiKey").value.trim();if(!clear&&!k){toast("Встав ключ",true);return}
+ if(await post("/api/admin/site",{ai_key:k,ai_model:$("aiModel").value.trim()},clear?"Ключ видалено":"Ключ збережено"))loadAdmin()}
+
+// ── порівняння ──
+PAGE.cmp=a=>`<div class="grid g2">${card("⚖️ Вкладка на сайті",`<div class="hero">${sw(a.cmp_tab,"saveCmp({on:this.checked})","Вкладка «Порівняння»")}<b>${a.cmp_tab?"Є в нижньому доку":"Схована"}</b><small>той самий товар у різних магазинах</small></div><div class="acts3"><button class="gray" onclick="go('dock')">🧭 Місце й «Бета»</button></div>`)}
+ ${card("🔗 Знайдені пари",`<div class="hero" id="cmpI"><b>…</b></div><div class="acts3"><button id="cmpGo" onclick="saveCmp({rebuild:true})">🔄 Знайти зараз</button></div><p class="mut c">Після оновлення бази це робиться саме.</p>`)}</div>`;
+const cmpInfo=i=>{const e=$("cmpI");if(e)e.innerHTML=i&&i.at?`${ring(1,`<b>${fmtN(i.n)}</b><small>${plural(i.n,"товар","товари","товарів")}</small>`,"#16a34a",132)}<small>${fmtDate(i.at)}</small>`:"<b>—</b><small>ще не рахувалось</small>"};
+AFTER.cmp=()=>getJ("/api/admin/compare").then(d=>cmpInfo(d.info)).catch(e=>{if($("cmpI"))$("cmpI").innerHTML=`<small>${esc(e.message)}</small>`});
+async function saveCmp(b){const g=$("cmpGo");if(b.rebuild&&g){g.disabled=true;g.textContent="⏳ Шукаю, до хвилини…"}
+ const d=await post("/api/admin/compare",b,b.rebuild?"Готово, пари оновлено":undefined);if(d)ADM.cmp_tab=d.on;if(CUR!=="cmp")return;$("admin").innerHTML=PAGE.cmp(ADM);d?cmpInfo(d.info):AFTER.cmp()}
+
+// ── звуки ──
+const SICO={add:"🛒",dec:"➖",fav:"❤️",open:"🛍",close:"✖️",home:"🏠",tab:"🧭",view:"🔲",radar:"📡",click:"👆",hover:"🖱",bg:"🎵"};
+PAGE.snd=a=>`<div class="snds">${(a.ui_acts||[]).map(x=>`<div class="card snd ${a.ui.snd[x.k]?"":"off"}" id="sc_${x.k}"><button class="pl" onclick="playSnd('${x.k}')" aria-label="Прослухати: ${esc(x.n)}"><span>${SICO[x.k]||"🔊"}</span><i>▶</i></button><label for="snd_${x.k}">${esc(x.n)}</label>
+ <select id="snd_${x.k}" data-v="${esc(a.ui.snd[x.k])}" onchange="saveSnd('${x.k}')">${x.opts.map(([f,t])=>`<option value="${f}"${f===a.ui.snd[x.k]?" selected":""}>${esc(t)}</option>`).join("")}</select></div>`).join("")}</div>`;
+const SND_VOL={"click.wav":.5,"tick.wav":.5,"close.mp3":.5,"hover.wav":1,"ambient.mp3":.3};let sndA=null,sndT=0;
+function playSnd(k){const v=$("snd_"+k).value;clearTimeout(sndT);if(sndA){sndA.pause();if(k==="bg"&&sndA.k===k){sndA=null;return}sndA=null}
+ const go=f=>{const s=sndA=new Audio("/sounds/"+f);s.k=k;s.volume=SND_VOL[f]||(/^smiley/.test(f)?.45:.4);s.onended=()=>{if(sndA===s)sndA=null};s.play().catch(e=>{if(e.name!=="AbortError")toast("⚠️ Не вдалося програти",true)})};
+ if(v==="alt"){go("list.mp3");sndT=setTimeout(()=>go("spiral.mp3"),900)}else if(v)go(v)}
+async function saveSnd(k){const s=$("snd_"+k);playSnd(k);s.disabled=true;if(await post("/api/admin/ui",{snd:{[k]:s.value}})){s.dataset.v=s.value;ADM.ui.snd[k]=s.value}else s.value=s.dataset.v;s.disabled=false;$("sc_"+k).classList.toggle("off",!s.value)}
+
+// ── вигляд ──
+const mini=(top,low)=>`<svg viewBox="0 0 60 104" class="mini-ph"><rect x="2" y="2" width="56" height="100" rx="10" fill="#fff" stroke="#22262e" stroke-width="4"/><path d="M4 12a8 8 0 0 1 8-8h36a8 8 0 0 1 8 8v40H4z" fill="${top}"/><path d="M4 52h52v40a8 8 0 0 1-8 8H12a8 8 0 0 1-8-8z" fill="${low}"/><circle cx="30" cy="26" r="9" fill="#fff" stroke="#E30713" stroke-width="2"/>${[10,32].map(x=>`<rect x="${x}" y="58" width="18" height="24" rx="4" fill="#fff"/>`).join("")}</svg>`;
+PAGE.look=a=>{const p=a.ui.paint,it=a.intro||{},m=a.ui.mq??(a.site||{}).marquee_speed??25;
+ return `<div class="grid g2">${card("🎨 Сторінка магазину",`<div class="kos" role="radiogroup" aria-label="Колір сторінки магазину"><button class="ko ${p?"on":""}" role="radio" aria-checked="${p}" onclick="savePaint(true)">${mini("#f47","#E30713")}<b>Уся в кольорі</b><small>плавно фарбується</small></button><button class="ko ${p?"":"on"}" role="radio" aria-checked="${!p}" onclick="savePaint(false)">${mini("#fff","#E30713")}<b>Білий верх</b><small>колір лише знизу</small></button></div>`)}
+ ${card("🎬 Заставка при вході",`<div class="hero">${sw(it.on!==false,"saveIntro()","Заставка","introOn")}<b>${it.on!==false?"Показується":"Вимкнена"}</b><small>один раз за відкриття сайту</small></div><div class="acts3"><a class="btnlink" href="/m?intro=1" target="_blank">▶ Подивитись</a></div>
+  <details class="adv"><summary>Налаштування анімації</summary><div class="srow"><input id="introCfg" class="grow" aria-label="Налаштування анімації" value='${esc(JSON.stringify(it.cfg||{}))}'><button onclick="saveIntro(true)">💾 Зберегти</button></div></details>${a.public&&!a.kv&&!a.gh_env?note("Щоб перемикач діяв назавжди, додай GITHUB_TOKEN у Vercel."):""}`)}
+ ${card("🏃 Рядок категорій на головній",`<div class="mq"><div id="mqL">${Array(4).fill("<span>🥛 Молоко</span><span>🍞 Хліб</span><span>🥤 Напої</span><span>🍫 Солодощі</span><span>🧴 Краса</span><span>🧺 Для дому</span>").join("")}</div></div>
+  <div class="rng"><span>🧍</span><input type="range" id="mqSpeed" min="0" max="120" value="${m}" oninput="mqDemo()" onchange="saveMq()" aria-label="Швидкість рядка категорій"><span>🏃</span></div><p class="mut c" id="mqVal"></p>`,{full:true})}</div>`};
+AFTER.look=()=>mqDemo();
+function mqDemo(){const v=+$("mqSpeed").value,e=$("mqL");$("mqVal").textContent=v?v+" пікселів за секунду":"стоїть на місці";if(mqDemo.a)mqDemo.a.cancel();const w=e.scrollWidth/2;if(v)mqDemo.a=e.animate([{transform:"none"},{transform:`translateX(-${w}px)`}],{duration:w/v*1000,iterations:Infinity})}
+async function saveMq(){const v=+$("mqSpeed").value;if(await post("/api/admin/ui",{mq:v}))ADM.ui.mq=v}
+async function savePaint(on){if(on===ADM.ui.paint)return;if(await post("/api/admin/ui",{paint:on})){ADM.ui.paint=on;if(CUR==="look"){$("admin").innerHTML=PAGE.look(ADM);mqDemo()}}}
+async function saveIntro(cfg){const b={on:$("introOn").checked};if(cfg){try{b.cfg=JSON.parse($("introCfg").value)}catch(e){toast("⚠️ Налаштування мають бути у форматі JSON",true);return}}
+ const d=await post("/api/admin/intro",b,"");if(d){toast("✅ "+d.msg);ADM.intro={...ADM.intro,on:b.on,cfg:d.cfg}}if(CUR==="look"){$("admin").innerHTML=PAGE.look(ADM);mqDemo()}}
+
+// ── магазини ──
+PAGE.shops=a=>`<div class="grid g2">${card("🏪 Магазини на сайті",`<div class="shops">${(a.stores||[]).map(s=>{const n=((a.db||{}).stores||{})[s.name]||0;return `<button class="shop ${n?"":"dim"}" onclick="openStoreRows('${esc(s.name).replace(/&#39;/g,"\\'")}')">${shopLogo(s.name)}<b>${fmtN(n)}</b><small>${esc(s.name)}</small></button>`}).join("")}</div><p class="mut c">Порядок, кольори й категорії змінюються на самому сайті: <a href="/" target="_blank">Магазини → Змінити</a>.</p>`,{full:true,r:"товарів у базі"})}
+ ${card("💌 Що просять гості",'<div id="sugBox" class="mut">Завантажую…</div>',{r:'<span id="sugN"></span>'})}
+ ${card("➕ Додані вручну",(a.custom||[]).length?a.custom.map(c=>`<div class="hs"><span class="lg" style="--c:${esc(c.color||"#444")}"><b>${esc(c.name[0])}</b></span><span class="grow"><b>${esc(c.name)}</b><br><a class="sm" href="${/^https?:/.test(c.promo_url)?esc(c.promo_url):"#"}" target="_blank" rel="noopener">сторінка акцій ↗</a></span><button class="gray sm" onclick="delCustom('${esc(c.key)}','${esc(c.name).replace(/&#39;/g,"\\'")}')" aria-label="Видалити ${esc(c.name)}">🗑</button></div>`).join(""):'<div class="empty">🏪<p>Ще немає. Додаються на сайті кнопкою «＋ Додати» в кінці рядка магазинів.</p></div>')}</div>`;
+AFTER.shops=async()=>{try{const d=await getJ("/api/admin/suggestions"),L=d.items||[];if(!$("sugBox"))return;$("sugN").textContent=L.length||"";$("sugBox").className="";
+ $("sugBox").innerHTML=L.length?L.map(x=>`<div class="sug"><b>${esc(x.name)}</b><small>${fmtDate(x.at)}</small>${x.text?`<p>${esc(x.text)}</p>`:""}</div>`).join(""):'<div class="empty">💌<p>Поки нічого не пропонували.</p></div>'}catch(e){if($("sugBox"))$("sugBox").textContent="Не вдалося завантажити: "+e.message}};
+
+// ── Telegram ──
+PAGE.tg=()=>'<div id="tgBox"><div class="wait">Перевіряю бота…</div></div>';
+AFTER.tg=()=>loadTg();
+async function loadTg(action,extra){const b=$("tgBox");if(!b)return;if(action)b.style.opacity=.5;
+ try{const r=await fetch("/api/admin/tg",action?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,...extra})}:{cache:"no-store"}),d=await r.json();b.style.opacity=1;
+  if(!r.ok){toast("⚠️ "+(d.error||"Не вдалося"),true);if(!action)b.innerHTML=`<div class="err">${esc(d.error||"Не вдалося")}</div>`;return}
+  window.TGSQL=d.sql||"";const P=d.people||[];
+  const l=(ok,i,n,s)=>`<div class="lamp ${ok?"on":"off"}"><span class="li">${i}</span><b>${n}</b><small>${s}</small></div>`;
+  b.innerHTML=`<div class="grid g2">${card("✈️ Стан бота",`<div class="lamps">${l(d.hook_ok&&!d.hook_err,"🤖",d.bot?"@"+esc(d.bot):"Бот",d.hook_ok?"підключений":"не підключений")}${l(d.token,"🔑","Токен",d.token?"є":"немає")}${l(d.db,"🔔","Сповіщення",d.db?fmtN(d.watches):"немає таблиць")}${l(d.new_ok,"🌐","Домен",d.new_ok?"працює":"не додано")}</div>
+    ${d.hook_err?note("Остання помилка: "+esc(d.hook_err)):""}${d.token?"":note(ADM.public?"Додай у Vercel змінну TELEGRAM_BOT_TOKEN і зроби Redeploy.":"Токен потрібен лише на Vercel: відкрий адмінку на сайті.")}
+    ${d.db?"":`${note("Таблиць сповіщень ще немає: скопіюй SQL, встав його в SQL Editor, натисни Run і онови сторінку.")}<div class="acts3"><button onclick="copySql(this)">📋 Скопіювати SQL</button><a class="btnlink" href="${esc(d.sql_url||"")}" target="_blank">Відкрити SQL Editor ↗</a></div>`}
+    <div class="acts3">${d.token?`<button class="${d.hook_ok?"gray":""}" onclick="loadTg('setup')">🔌 ${d.hook_ok?"Підключити заново":"Підключити бота"}</button>`:""}${d.adm_link&&d.hook_ok?`<a class="btnlink" href="${esc(d.adm_link)}" target="_blank">🛠 Стати адміном</a>`:""}<a class="btnlink" href="/moved" target="_blank">📡 Сторінка переїзду</a></div>`)}
+   ${d.db&&d.token?card("📣 Написати всім у боті",`<textarea id="tgBc" rows="4" placeholder="Текст повідомлення" aria-label="Текст розсилки"></textarea><button class="bigb" onclick="$('tgBc').value.trim()&&confirm('Надіслати це всім у боті (${+d.users||0})?')&&loadTg('broadcast',{text:$('tgBc').value})">📣 Надіслати · ${fmtN(+d.users||0)} ${plural(+d.users||0,"людина","людини","людей")}</button>
+    <details class="adv"><summary>Додати адміна за Telegram ID</summary><div class="srow"><input id="tgAdm" class="grow" inputmode="numeric" placeholder="123456789" aria-label="Telegram ID"><button onclick="loadTg('addadmin',{chat:$('tgAdm').value})">Додати</button></div></details>`):""}
+   ${P.length?card("👥 Люди в боті",`<div class="ppl">${P.map(x=>{const nm=x.name||"ще не заходив";return `<div class="pp"><span class="av" style="background:hsl(${[...nm].reduce((h,c)=>h*31+c.charCodeAt(0)>>>0,7)%360} 55% 42%)">${esc(nm[0].toUpperCase())}</span><div><b>${x.is_admin||x.owner?"🛠 ":""}${esc(nm)}${x.blocked?" 🚫":x.paused?" ⏸":""}</b><small>${fmtDate(x.last_seen)} · 🎯 ${((x.watch_hits||[])[0]||{}).count||0} · ID ${esc(String(x.chat_id))}</small>
+     <div class="wts">${x.watches.map(w=>`<span>${esc(w.emoji||"🔎")} ${esc(w.title)} −${+w.min_discount||0}%</span>`).join("")}${(x.stores||[]).map(s=>`<span>🏪 ${esc(s)}</span>`).join("")}</div>
+     <div class="pa"><button class="gray sm" onclick="loadTg('test',{id:'${esc(x.id)}'})">🧪 Тест</button>${x.owner?"":`<button class="gray sm" onclick="loadTg('${x.is_admin?"unadmin":"admin"}',{id:'${esc(x.id)}'})">${x.is_admin?"Зняти адміна":"🛠 Адмін"}</button><button class="gray sm" onclick="confirm('Видалити людину і всі її сповіщення?')&&loadTg('deluser',{id:'${esc(x.id)}'})" aria-label="Видалити">🗑</button>`}</div></div></div>`}).join("")}</div>`,{full:true,r:fmtN(P.length)}):""}</div>`;
+  if(d.msg)toast(d.msg)}
+ catch(e){b.style.opacity=1;if(!action)b.innerHTML='<div class="err">Не вдалося перевірити бота</div>';else toast("⚠️ Немає зв'язку",true)}}
+
+// ── база й сервер ──
+PAGE.db=a=>{const s=a.supa||{},g=(a.site||{}).gh_token;
+ return `<div class="grid g2">${card("🗄 База в Supabase",`<div class="hero"><span class="big">${s.key?"🟢":"🔴"}</span><b>${s.key?"На зв'язку":s.url?"Немає секретного ключа":"Не налаштовано"}</b><small>${fmtN((a.db||{}).count)} товарів${s.last?" · перенесено "+fmtDate(s.last):""}</small></div>
+   <div class="acts3"><button onclick="supaTest()">🔌 Перевірити</button><button class="gray" onclick="supaPush()">☁️ Перенести базу</button>${s.url?`<a class="btnlink" target="_blank" rel="noopener" href="https://supabase.com/dashboard/project/${esc(s.url.split("//")[1].split(".")[0])}/editor">Відкрити Supabase ↗</a>`:""}</div><div class="mut c" id="supaMsg"></div><div id="supaTest" class="stest"></div>
+   ${s.key&&!a.public?"":`<details class="adv" ${s.key?"":"open"}><summary>Секретний ключ</summary>${a.public?'<p class="mut">На Vercel ключ додається в Settings → Environment Variables як SUPABASE_SERVICE_KEY.</p>':""}<div class="srow"><input id="supaKey" class="grow" type="password" autocomplete="off" placeholder="sb_secret_… або eyJ…" aria-label="Секретний ключ Supabase"><button onclick="saveSupa()">💾 Зберегти</button></div><span class="mut" id="supaSaved"></span></details>`}`)}
+ ${card("📤 Файл бази на GitHub",`<div class="hero"><span class="big">${g?"🟢":"⚪️"}</span><b>${g?"Токен є":"Немає токена"}</b><small id="pubMsg">${g?"можна викласти базу файлом":"без нього файл не викладеться"}</small></div><div class="acts3"><button class="gray" onclick="publishDb()">📤 Викласти зараз</button></div>
+   ${a.gh_env?"":`<details class="adv"><summary>GitHub-токен</summary><p class="mut">Fine-grained, репозиторій atb-loot-parser, Contents: Read and write.</p><div class="srow"><input id="ghTok" class="grow" type="password" autocomplete="off" placeholder="github_pat_…" aria-label="GitHub-токен"><button onclick="saveGh()">💾 Зберегти</button></div><span class="mut" id="ghSaved"></span></details>`}`)}</div>`};
+async function clearDb(){const sc=$("clScope").value,st=$("clStore").value;
+ const what=sc==="all"?"УСЮ базу":sc==="store"?`усі товари магазину «${st}»`:"товари без ціни або назви";
+ const ok=prompt(`Буде видалено ${what} (і з Supabase теж). Резервна копія збережеться файлом.\n\nЩоб підтвердити, напиши: ОЧИСТИТИ`);
+ if(ok!=="ОЧИСТИТИ"){$("clMsg").textContent="Скасовано";return}
+ $("clMsg").textContent="Очищаю…";
+ try{const r=await fetch("/api/admin/db/clear",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({scope:sc,store:st,confirm:ok})});
+  const d=await r.json();$("clMsg").textContent=r.ok?"✅ "+d.msg:"⚠ "+d.error}catch(e){$("clMsg").textContent="⚠ "+e}}
+async function supaTest(){const box=$("supaTest");box.innerHTML='<div class="info">Перевіряю…</div>';
+ const rows=[];
+ try{const t=performance.now(),r=await fetch("/api/db/showcase?v=test"+Date.now()),d=r.ok?await r.json():null;
+  rows.push({name:"Сайт → сервер → база (як бачать покупці)",ok:r.ok,ms:Math.round(performance.now()-t),msg:r.ok?`вітрина відповідає, магазинів: ${new Set(d.rows.map(x=>x.store)).size}`:"помилка "+r.status})}
+ catch(e){rows.push({name:"Сайт → сервер → база",ok:false,ms:0,msg:String(e)})}
+ try{const d=await (await fetch("/api/admin/supabase/test")).json();rows.push(...d.checks.map(c=>({...c,name:"Сервер: "+c.name})))}
+ catch(e){rows.push({name:"Сервер",ok:false,ms:0,msg:String(e)})}
+ box.innerHTML=rows.map(c=>`<div class="${c.ok?"ok":"bad"}">${c.ok?"✅":"❌"} <b>${esc(c.name)}</b> — ${esc(c.msg)} <small>${c.ms} мс</small></div>`).join("")}
+async function supaPush(){$("supaMsg").textContent="Переношу… (до хвилини)";
+ try{const r=await fetch("/api/admin/supabase/push",{method:"POST"});const d=await r.json();$("supaMsg").textContent=r.ok?"✅ "+d.msg:"⚠ "+d.error}catch(e){$("supaMsg").textContent="⚠ "+e}}
+async function saveSupa(){const k=$("supaKey").value.trim();if(!k){$("supaSaved").textContent="Встав ключ";return}
+ try{const r=await fetch("/api/admin/supabase",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:k})});const d=await r.json();
+  $("supaSaved").textContent=r.ok?"✓ "+d.msg:"⚠ "+d.error;$("supaKey").value="";if(r.ok)setTimeout(loadAdmin,1500)}catch(e){$("supaSaved").textContent="⚠ "+e}}
+async function copySql(b){try{await navigator.clipboard.writeText(window.TGSQL||"");b.textContent="✅ Скопійовано"}catch(e){const t=document.createElement("textarea");t.value=window.TGSQL||"";document.body.appendChild(t);t.select();document.execCommand("copy");t.remove();b.textContent="✅ Скопійовано"}}
+async function publishDb(){$("pubMsg").textContent="Викладаю… (до хвилини)";
+ try{const r=await fetch("/api/admin/publish",{method:"POST"});const d=await r.json();$("pubMsg").textContent=r.ok?"✅ "+d.msg:"⚠ "+d.error}catch(e){$("pubMsg").textContent="⚠ "+e}}
+async function saveGh(){const t=$("ghTok").value.trim();if(!t){$("ghSaved").textContent="Встав токен";return}
+ await fetch("/api/admin/gh_token",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:t})});$("ghSaved").textContent="✓ Збережено";$("ghTok").value="";loadAdmin()}
+async function delCustom(k,n){if(!confirm(`Видалити магазин «${n}»? Товари в базі лишаться.`))return;await fetch("/api/stores/custom/"+encodeURIComponent(k),{method:"DELETE"});loadAdmin();loadStores()}
+
+// ── журнал ──
+const LGI={info:"ℹ️",warn:"⚠️",error:"❌"};
+PAGE.log=()=>card("",`<div class="lgb"><span class="seg" id="lgS">${[["","Усе"],["warn","⚠️ Попередження"],["error","❌ Помилки"]].map(([k,n])=>`<button class="${k===LGL?"on":""}" onclick="LGL='${k}';loadLogs()">${n}</button>`).join("")}</span>
+  <input id="lgQ" type="search" placeholder="🔎 Пошук" aria-label="Пошук у журналі" onkeydown="if(event.key==='Enter')loadLogs()"><input id="lgJob" placeholder="ID задачі" aria-label="ID задачі" onkeydown="if(event.key==='Enter')loadLogs()" style="width:110px">
+  <label class="chk"><input type="checkbox" id="lgAuto" onchange="logAuto()"> Наживо</label><button class="gray" onclick="clearLogs()" aria-label="Очистити журнал">🧹</button></div><div class="mut" id="lgInfo"></div><div id="logBox"><div class="wait">Завантажую…</div></div>`);
+let LGL="";
+AFTER.log=()=>loadLogs();
+async function loadLogs(){const box=$("logBox");if(!box)return;$("lgS").querySelectorAll("button").forEach((b,i)=>b.classList.toggle("on",["","warn","error"][i]===LGL));
+ try{const d=await getJ("/api/admin/logs?"+new URLSearchParams({level:LGL,q:$("lgQ").value.trim(),job:$("lgJob").value.trim(),limit:300})),L=d.items||[];if(!$("logBox"))return;
+  $("lgInfo").textContent=`${L.length} ${plural(L.length,"запис","записи","записів")}`;
+  box.innerHTML=L.length?L.map(r=>{const det=(r.ctx&&Object.keys(r.ctx).length?JSON.stringify(r.ctx,null,1):"")+(r.tb?"\n\n"+r.tb:"");
+   return `<div class="lr lv-${esc(r.level)}"><span>${LGI[r.level]||"•"}</span><div>${esc(r.msg)}${det?`<details><summary>подробиці</summary><pre>${esc(det)}</pre></details>`:""}<small>${esc(new Date(r.t).toLocaleString("uk-UA",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit"}))} · ${esc(r.src||"")}${r.job?` · <a href="#" onclick="$('lgJob').value='${esc(r.job)}';loadLogs();return false">задача ${esc(r.job)}</a>`:""}</small></div></div>`}).join(""):'<div class="empty">✨<p>Порожньо</p></div>'}
+ catch(e){box.innerHTML=`<div class="err">Журнал не завантажився: ${esc(e.message)}</div>`}}
+function logAuto(){clearInterval(lgT);if($("lgAuto").checked)lgT=setInterval(()=>{if(!$("logBox"))return clearInterval(lgT);loadLogs()},5000)}
+async function clearLogs(){if(!confirm("Очистити весь журнал?"))return;if(await post("/api/admin/logs/clear",{},"Журнал очищено"))loadLogs()}
+
+// ── очищення ──
+let CLS="junk";
+PAGE.clear=a=>{const o=(k,i,t,s)=>`<button class="ko ${CLS===k?"on":""}" role="radio" aria-checked="${CLS===k}" onclick="CLS='${k}';$('admin').innerHTML=PAGE.clear(ADM)"><span class="kp">${i}</span><b>${t}</b><small>${s}</small></button>`;
+ return `<div class="grid">${card("🧹 Що очистити",`<div class="kos" role="radiogroup" aria-label="Що очистити">${o("junk","🧹","Сміття","товари без ціни або назви")}${o("store","🏪","Один магазин","усі його товари")}${o("all","💣","Уся база","сайт стане порожнім")}</div>
+ <input type="hidden" id="clScope" value="${CLS}"><div class="${CLS==="store"?"":"hidden"}" style="margin-top:14px"><select id="clStore" aria-label="Магазин">${(a.stores||[]).map(s=>`<option>${esc(s.name)}</option>`).join("")}</select></div>
+ <button class="bigb red" onclick="clearDb()">🗑 Очистити</button><div class="mut c" id="clMsg"></div><p class="mut c">Перед очищенням спитаю ще раз. ${a.public?"На сайті повернути товари можна лише новим оновленням.":"Копія бази збережеться файлом у папці проєкту."}</p>`,{full:true})}</div>`};
+
+// ── старт ──
+if(history.state&&history.state.menu)history.replaceState(null,"");
+history.replaceState(null,"","#"+(location.hash.slice(1)||"main"));
+dbInfo();
+loadStores().catch(()=>{}).finally(()=>go(location.hash.slice(1),false));

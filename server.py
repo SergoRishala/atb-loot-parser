@@ -27,6 +27,7 @@ import webbrowser
 from datetime import datetime, timedelta, timezone
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
+from zoneinfo import ZoneInfo
 from urllib.parse import urljoin, urlparse, urlunparse, parse_qsl, urlencode, quote, quote_plus
 
 for _s in (sys.stdout, sys.stderr):           # консоль Windows: щоб кирилиця й значки не ламали програму
@@ -2957,8 +2958,29 @@ def ai_key():
 
 
 def ai_chat_key_ok():
-    """ШІ-помічник: відвідувач — лише зі своїм ключем; адмін може й з ключем сайту."""
-    return bool(user_ai_key() or (is_admin() and ai_key()))
+    """ШІ-помічник: відвідувач — зі своїм ключем або, якщо так увімкнено в адмінці, на ключі сайту; адмін може завжди."""
+    return bool(user_ai_key() or ((is_admin() or ai_cfg().get("key") == "site") and ai_key()))
+
+
+AI_CALLS = 4                             # приблизно стільки звернень до ШІ коштує одне запитання
+
+
+def ai_quota():
+    """Денний ліміт на ключі сайту. Повертає текст відмови або None. Свій ключ і адмін — без ліміту."""
+    if user_ai_key() or is_admin():
+        return None
+    cfg = ai_cfg()
+    ip = (request.headers.get("X-Forwarded-For") or request.remote_addr or "").split(",")[0].strip()
+    who = hashlib.sha256((_TRK_SALT + ip).encode()).hexdigest()[:16]
+    try:
+        r = _rpc("ai_take", p_who=who, p_one=int(cfg["day_one"]) * AI_CALLS, p_all=int(cfg["day_all"]) * AI_CALLS)
+    except Exception:
+        log_exc("Ліміт ШІ")
+        r = "all"                        # лічильник не відповів — ключ сайту не витрачаємо
+    if r == "ok":
+        return None
+    return ("Твої безкоштовні запитання на сьогодні закінчилися" if r == "one" else "Безкоштовні запитання на сьогодні закінчилися") + \
+        ". Приходь завтра або підключи свій безкоштовний ключ нижче."
 
 
 _AI_MODELS = {}
@@ -4244,7 +4266,8 @@ AI_ASK = """Ти — ШІ-помічник покупця в Україні. Л�
 ЗАВЖДИ пропонуй варіанти (напр. «каша» → «🌾 Гречка», «🍚 Рис», «🥣 Вівсянка», «🌽 Кукурудзяна», «🍯 Пшоно», «👶 Дитяча», «⚡ Швидкого приготування»…). Пропонуй варіанти для БУДЬ-ЯКОГО товару, навіть конкретного бренду: «Coca-Cola» → «🥤 Classic», «🚫 Zero», «🍒 Cherry», «🧴 0,5 л», «🧴 2 л», «🥫 Банка», «🍾 Скло»; «стрепсілс» → «🍯 Мед-лимон», «🍊 Апельсин з вітаміном C», «🌿 Ментол-евкаліпт», «💪 Інтенсив», «➕ Плюс», «👶 Для дітей», «🚫 Без цукру», «🧴 Спрей»; «молоко Галичина» → жирність і об'єм. Не повертай {"specific": true} — завжди {"specific": false, ...} з 8–12 варіантами.""" 
 
 
-AI_CFG_DEF = {"enabled": True, "min_found": 20, "min_show": 10, "max_queries": 8, "ask_prompt": "", "plan_prompt": "", "pick_prompt": ""}
+AI_CFG_DEF = {"enabled": True, "min_found": 20, "min_show": 10, "max_queries": 8, "ask_prompt": "", "plan_prompt": "", "pick_prompt": "",
+              "key": "own", "day_all": 200, "day_one": 10}      # key: own — кожен зі своїм ключем, site — усі на ключі сайту
 _ai_cfg_c = {"t": 0, "v": None}
 
 
@@ -4269,14 +4292,19 @@ def ai_enabled():
     return load_admin()["site"].get("ai_tab") is not False
 
 
+def ai_save(**ch):
+    """Змінює частину налаштувань ШІ поверх свіжих із бази (кеш іншого екземпляра міг застаріти)."""
+    row = (supa_req("GET", "meta?k=eq.ai&select=v").json() or [{}])[0].get("v") or {}
+    v = {**AI_CFG_DEF, **row, **ch}
+    supa_req("POST", "meta?on_conflict=k", data=json.dumps([{"k": "ai", "v": v}], ensure_ascii=False).encode(),
+             headers={"Prefer": "resolution=merge-duplicates,return=minimal"})
+    _ai_cfg_c.update(t=time.time(), v=v)
+
+
 def ai_set(on):
     """Вмикає/вимикає вкладку ШІ (з адмінки сайту або з Telegram)."""
     if supa_on():
-        row = (supa_req("GET", "meta?k=eq.ai&select=v").json() or [{}])[0].get("v") or {}
-        v = {**AI_CFG_DEF, **row, "enabled": on}
-        supa_req("POST", "meta?on_conflict=k", data=json.dumps([{"k": "ai", "v": v}], ensure_ascii=False).encode(),
-                 headers={"Prefer": "resolution=merge-duplicates,return=minimal"})
-        _ai_cfg_c.update(t=time.time(), v=v)
+        ai_save(enabled=on)
     else:
         with _admin_lock:
             ad = load_admin()
@@ -4305,7 +4333,9 @@ def ui_opts(act):
 def clean_ui(v):
     v = v if isinstance(v, dict) else {}
     snd = v.get("snd") if isinstance(v.get("snd"), dict) else {}
+    mq = v.get("mq")
     return {"paint": v.get("paint") is not False,
+            "mq": max(0, min(200, mq)) if isinstance(mq, (int, float)) and not isinstance(mq, bool) else None,    # швидкість рядка категорій
             "snd": {a: snd[a] if isinstance(snd.get(a), str) and snd[a] in ui_opts(a) else d for a, (_, d) in UI_ACTS.items()}}
 
 
@@ -4339,6 +4369,8 @@ def api_admin_ui():
         v["snd"].update(snd)
         if "paint" in b:
             v["paint"] = bool(b["paint"])
+        if "mq" in b:
+            v["mq"] = clean_ui(b)["mq"]
         if supa_on():
             supa_req("POST", "meta?on_conflict=k", data=json.dumps([{"k": "ui", "v": v}], ensure_ascii=False).encode(),
                      headers={"Prefer": "resolution=merge-duplicates,return=minimal"})
@@ -4351,6 +4383,81 @@ def api_admin_ui():
     except Exception as e:
         return jsonify({"error": "База не відповіла, не збережено: " + str(e)[:150]}), 502
     return jsonify({"ok": True, "ui": v})
+
+
+# ── нижній док сайту (адмінка → Supabase meta k=dock; без бази — admin.json) ──
+# Самі кнопки (іконка, назва, дія) лежать у mobile.html, <nav class="tabs">: id = "t" + ключ. Тут — порядок, видимість і «Бета».
+DOCK = ("home", "promo", "ai", "cmp", "cats", "cart", "radar", "fav", "shops")
+DOCK_ON = ("home", "promo", "ai", "cmp", "cats", "cart")
+DOCK_MAX = 6                             # більше кнопок на вузькому телефоні не вміщається
+DOCK_POS, DOCK_COL = ("tr", "tl", "b"), ("violet", "red", "orange", "green", "blue", "black")
+_dock_c = {"t": 0, "v": None}
+
+
+def clean_dock(v):
+    v = v if isinstance(v, dict) else {}
+    order = [k for k in dict.fromkeys(x for x in (v.get("order") if isinstance(v.get("order"), list) else []) if isinstance(x, str)) if k in DOCK]
+    pick = lambda name, d: [k for k in DOCK if k in (v[name] if isinstance(v.get(name), list) else d)]
+    return {"order": order + [k for k in DOCK if k not in order], "on": list(dict.fromkeys(["home"] + pick("on", DOCK_ON))),
+            "beta": pick("beta", ("ai", "cmp")), "pos": v.get("pos") if v.get("pos") in DOCK_POS else "tr",
+            "color": v.get("color") if v.get("color") in DOCK_COL else "violet"}
+
+
+def _dock_read():
+    if supa_on():
+        return clean_dock((supa_req("GET", "meta?k=eq.dock&select=v").json() or [{}])[0].get("v"))
+    return clean_dock(load_admin()["site"].get("dock"))
+
+
+def dock_cfg():
+    """Док із налаштувань. ШІ й «Порівняння» мають власні вимикачі (їх чіпає й Telegram-бот), тому видимість цих двох беремо звідти."""
+    if _dock_c["v"] is None or time.time() - _dock_c["t"] > 60:
+        try:
+            _dock_c["v"] = _dock_read()
+        except Exception:
+            _dock_c["v"] = _dock_c["v"] or clean_dock(None)
+        _dock_c["t"] = time.time()
+    v = _dock_c["v"]
+    real = {"ai": ai_enabled(), "cmp": compare.enabled()}
+    return {**v, "on": [k for k in v["order"] if real.get(k, k in v["on"])]}
+
+
+def dock_buttons():
+    """Іконки й назви кнопок прямо з mobile.html, щоб копія дока в адмінці завжди збігалася із сайтом."""
+    nav = re.search(r'<nav class="tabs".*?</nav>', (_ROOT / "mobile.html").read_text(encoding="utf-8"), re.S).group(0)
+    out = {}
+    for i, body in re.findall(r'<button[^>]*\bid="t(\w+)"[^>]*>(.*?)</button>', nav, re.S):
+        out[i.lower()] = {"svg": re.search(r"<svg.*?</svg>", body, re.S).group(0),
+                          "n": re.sub(r'<span class="(?:beta|badge)".*?</span>|<svg.*?</svg>|<[^>]+>', "", body, flags=re.S).strip()}
+    return out
+
+
+def api_admin_dock():
+    if request.method == "POST":
+        b = request.get_json(silent=True)
+        b = b if isinstance(b, dict) else {}
+        v = clean_dock(b)
+        if not 2 <= len(v["on"]) <= DOCK_MAX:
+            return jsonify({"error": f"У доці може бути від 2 до {DOCK_MAX} кнопок"}), 400
+        if PUBLIC and not supa_on():
+            return jsonify({"error": "Немає SUPABASE_SERVICE_KEY — зберегти ніде"}), 503
+        try:
+            if ("ai" in v["on"]) != ai_enabled():
+                ai_set("ai" in v["on"])
+            if supa_on():
+                if ("cmp" in v["on"]) != compare.enabled():
+                    compare.set_enabled("cmp" in v["on"])
+                supa_req("POST", "meta?on_conflict=k", data=json.dumps([{"k": "dock", "v": v}], ensure_ascii=False).encode(),
+                         headers={"Prefer": "resolution=merge-duplicates,return=minimal"})
+            else:
+                with _admin_lock:
+                    ad = load_admin()
+                    ad["site"]["dock"] = v
+                    save_admin(ad)
+            _dock_c.update(t=time.time(), v=v)
+        except Exception as e:
+            return jsonify({"error": "База не відповіла, не збережено: " + str(e)[:150]}), 502
+    return jsonify({"ok": True, "dock": dock_cfg(), "buttons": dock_buttons(), "max": DOCK_MAX, "def": clean_dock(None)})
 
 
 def api_admin_ai_tab():
@@ -4372,7 +4479,7 @@ def api_ai_ask():
         return jsonify({"specific": True})
     b = request.get_json(silent=True) or {}
     t = " ".join(str(b.get("text") or "").split())[:300]
-    if not t:
+    if not t or ai_quota():
         return jsonify({"specific": True})
     try:
         out = _ai_call_json(ai_cfg().get("ask_prompt") or AI_ASK, t, temp=0.4, schema=ASK_SCHEMA)
@@ -4453,6 +4560,9 @@ def api_ai_plan():
         return jsonify({"error": "Потрібен твій ключ Gemini — встав його в налаштуваннях ШІ (🔑)", "need_key": True}), 401
     if _ai_ratelimit():
         return jsonify({"error": "Забагато запитів до ШІ — спробуй за кілька хвилин"}), 429
+    no = ai_quota()
+    if no:
+        return jsonify({"error": no, "need_key": True}), 429
     b = request.get_json(silent=True) or {}
     msgs = [m for m in (b.get("messages") or []) if isinstance(m, dict) and m.get("text")][-10:]
     if not msgs:
@@ -4476,6 +4586,9 @@ def api_ai_pick():
         return jsonify({"error": "Потрібен твій ключ Gemini — встав його в налаштуваннях ШІ (🔑)", "need_key": True}), 401
     if _ai_ratelimit():
         return jsonify({"error": "Забагато запитів до ШІ — спробуй за кілька хвилин"}), 429
+    no = ai_quota()
+    if no:
+        return jsonify({"error": no, "need_key": True}), 429
     b = request.get_json(silent=True) or {}
     items = [x for x in (b.get("items") or []) if isinstance(x, dict)][:450]
     if not items:
@@ -4510,8 +4623,11 @@ def api_ai_chat():
     if len(hits) >= 30 and not is_admin():
         return jsonify({"error": "Забагато запитів до ШІ — спробуй за кілька хвилин"}), 429
     _ai_rate[ip] = hits + [now]
-    if not ai_key():
-        return jsonify({"error": "ШІ ще не налаштований: додай ключ у адмін-панелі (або GEMINI_API_KEY на Vercel)"}), 503
+    if not ai_chat_key_ok():
+        return jsonify({"error": "Потрібен твій ключ Gemini — встав його в налаштуваннях ШІ (🔑)", "need_key": True}), 401
+    no = ai_quota()
+    if no:
+        return jsonify({"error": no, "need_key": True}), 429
     d = request.get_json(silent=True) or {}
     msgs = [m for m in (d.get("messages") or []) if isinstance(m, dict) and str(m.get("text") or "").strip()][-14:]
     if not msgs:
@@ -4865,24 +4981,37 @@ def api_admin_ai_chats():
 def api_admin_ai_cfg():
     if request.method == "POST":
         b = request.get_json(silent=True) or {}
-        v = dict(ai_cfg())
-        for k in ("min_found", "min_show", "max_queries"):
+        v = {}
+        for k in ("min_found", "min_show", "max_queries", "day_all", "day_one"):
             if k in b:
-                v[k] = max(1, min(500, int(b[k] or AI_CFG_DEF[k])))
+                v[k] = max(1, min(5000 if k == "day_all" else 500, int(b[k] or AI_CFG_DEF[k])))
+        if b.get("key") in ("own", "site"):
+            if b["key"] == "site" and not ai_key():
+                return jsonify({"error": "На сервері немає ключа Gemini. Додай GEMINI_API_KEY у Vercel → Settings → Environment Variables і зроби Redeploy"}), 400
+            v["key"] = b["key"]
         for k in ("ask_prompt", "plan_prompt", "pick_prompt"):
             if k in b:
                 v[k] = str(b[k] or "").strip()[:20000]
-        supa_req("POST", "meta?on_conflict=k", data=json.dumps([{"k": "ai", "v": v}], ensure_ascii=False).encode(),
-                 headers={"Prefer": "resolution=merge-duplicates,return=minimal"})
-        _ai_cfg_c.update(t=time.time(), v=v)
-    v = ai_cfg()
-    return jsonify({"cfg": v, "defaults": {"ask_prompt": AI_ASK, "plan_prompt": AI_PLAN, "pick_prompt": AI_PICK}})
+        try:
+            ai_save(**v)
+        except Exception as e:
+            return jsonify({"error": "База не відповіла, не збережено: " + str(e)[:150]}), 502
+    v, used = ai_cfg(), {}
+    if supa_on() and request.args.get("used"):                    # скільки запитань сьогодні на ключі сайту
+        try:
+            day = datetime.now(ZoneInfo("Europe/Kyiv")).date()
+            L = supa_req("GET", f"ai_quota?day=gte.{day - timedelta(days=13)}&who=eq.*&select=day,n&order=day").json()
+            used = {x["day"]: -(-x["n"] // AI_CALLS) for x in L}
+        except Exception:
+            used = None
+    return jsonify({"cfg": v, "site_key": bool(ai_key()), "used": used, "defaults": {"ask_prompt": AI_ASK, "plan_prompt": AI_PLAN, "pick_prompt": AI_PICK}})
 
 
 app.add_url_rule("/api/ai/log", view_func=api_ai_log, methods=["POST"])
 app.add_url_rule("/api/ai/history", view_func=api_ai_history, methods=["GET"])
 app.add_url_rule("/api/admin/ai_chats", view_func=api_admin_ai_chats, methods=["GET"])
 app.add_url_rule("/api/admin/ai_tab", view_func=api_admin_ai_tab, methods=["POST"])
+app.add_url_rule("/api/admin/dock", view_func=api_admin_dock, methods=["GET", "POST"])
 app.add_url_rule("/api/admin/ui", view_func=api_admin_ui, methods=["POST"])
 app.add_url_rule("/api/admin/ai_cfg", view_func=api_admin_ai_cfg, methods=["GET", "POST"])
 app.add_url_rule("/api/ai/pick", view_func=api_ai_pick, methods=["POST"])
@@ -5796,7 +5925,7 @@ def api_an_admin():
 _ADMIN_ACTIONS = [("/api/admin/login", "Вхід в адмінку"), ("/admin/logout", "Вихід з адмінки"), ("/api/admin/db/clear", "Очищення бази"),
                   ("/api/admin/shops", "Зміна магазинів і категорій"), ("/api/admin/supabase/push", "Вивантаження бази в Supabase"),
                   ("/api/admin/supabase/test", "Перевірка звʼязку з Supabase"), ("/api/admin/supabase", "Ключі Supabase"),
-                  ("/api/admin/intro", "Налаштування заставки"), ("/api/admin/ui", "Звуки й кольори сайту"), ("/api/admin/compare", "Вкладка «Порівняння»"), ("/api/admin/an/label", "Мітка відвідувача"), ("/api/admin/logs", "Журнал"),
+                  ("/api/admin/intro", "Налаштування заставки"), ("/api/admin/ui", "Звуки й кольори сайту"), ("/api/admin/dock", "Нижній док"), ("/api/admin/ai_", "Налаштування ШІ"), ("/api/admin/compare", "Вкладка «Порівняння»"), ("/api/admin/an/label", "Мітка відвідувача"), ("/api/admin/logs", "Журнал"),
                   ("/api/admin", "Дія в адмінці"), ("/api/job", "Запуск задачі"), ("/api/update", "Оновлення бази"),
                   ("/api/custom", "Магазин користувача"), ("/api/site", "Налаштування сайту"), ("/api/github", "Публікація на GitHub")]
 _SECRET_KEYS = re.compile(r"pass|key|token|secret|pw", re.I)
@@ -6128,7 +6257,7 @@ def api_refresh():
 
 
 HERE = Path(__file__).resolve().parent
-STATIC = {"index.html": "text/html", "style.css": "text/css", "app.js": "application/javascript", "mobile.html": "text/html",
+STATIC = {"admin.js": "application/javascript; charset=utf-8", "index.html": "text/html", "style.css": "text/css", "app.js": "application/javascript", "mobile.html": "text/html",
           "analytics.html": "text/html"}
 
 
@@ -6170,6 +6299,11 @@ def style_css():
 @app.route("/app.js")
 def app_js():
     return _static("app.js")
+
+
+@app.route("/admin.js")
+def admin_js():
+    return _static("admin.js")
 
 
 @app.route("/m")
@@ -6916,7 +7050,9 @@ def api_site():
     """Налаштування сайту для покупців (з адмін-панелі). Ключ ШІ сюди не віддаємо."""
     st = load_admin()["site"]
     it = get_intro()
-    return jsonify({"marquee_speed": st.get("marquee_speed", 25), "ai_chat": bool(ai_key()), "ai_tab": ai_enabled(), "cmp_tab": compare.enabled(), "ai": bool((st.get("ai_key") or "").strip()) and not PUBLIC,
+    mq = ui_cfg()["mq"]
+    return jsonify({"marquee_speed": st.get("marquee_speed", 25) if mq is None else mq, "ai_chat": bool(ai_key()), "ai_tab": ai_enabled(), "cmp_tab": compare.enabled(), "dock": dock_cfg(),
+                    "ai_free": ai_cfg().get("key") == "site" and bool(ai_key()), "ai": bool((st.get("ai_key") or "").strip()) and not PUBLIC,
                     "public": PUBLIC, "admin": is_admin(), "intro": it["on"], "intro_cfg": it["cfg"], "ui": ui_cfg(),
                     "db": db_version()})
 
