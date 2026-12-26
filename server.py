@@ -5592,8 +5592,13 @@ def api_track():
             "ip_hash": hashlib.sha256((_TRK_SALT + ip).encode()).hexdigest()[:16] if ip else None,
             "visits": int(d.get("visits") or 0) or None, "standalone": bool(meta.get("standalone")),
             "fp": re.sub(r"[^a-z0-9]", "", str(meta.get("fp") or ""))[:24] or None, "is_admin": is_admin()}
-    rows = []
+    rows, taps = [], []
     for ev in (d.get("events") or [])[:50]:
+        if isinstance(ev, dict) and ev.get("type") == "tap":
+            row = _tap_row(ev, base)
+            if row:
+                taps.append(row)
+            continue
         if not isinstance(ev, dict) or ev.get("type") not in TRK_TYPES:
             continue
         data = ev.get("data") if isinstance(ev.get("data"), dict) else {}
@@ -5612,7 +5617,33 @@ def api_track():
             except Exception:
                 log_exc("Запис статистики відвідувачів")
         send()
+    if taps:
+        try:
+            supa_req("POST", "taps", data=json.dumps(taps, ensure_ascii=False).encode(), headers={"Prefer": "return=minimal"})
+        except Exception:
+            log_exc("Запис натискань для теплової карти")
     return "", 204
+
+
+def _tap_row(ev, base):
+    """Одне натискання для теплової карти: кнопка, місце на сторінці, підпис і точка всередині кнопки."""
+    d = ev.get("data")
+    if not isinstance(d, dict) or not isinstance(d.get("k"), str) or not d["k"]:
+        return None
+
+    def num(v, lo, hi):
+        return max(lo, min(hi, v)) if isinstance(v, (int, float)) and not isinstance(v, bool) and v == v else None
+    now = datetime.now(timezone.utc)
+    try:
+        t = datetime.fromisoformat(str(ev.get("ts")).replace("Z", "+00:00"))
+        if abs((now - t).total_seconds()) > 86400:
+            t = now
+    except Exception:
+        t = now
+    w = num(d.get("w"), 0, 20000)
+    return {"t": t.isoformat(), "k": d["k"].replace("\x00", "")[:300], "z": str(d.get("z") or "").replace("\x00", "")[:60] or None,
+            "l": str(d.get("l") or "").replace("\x00", "")[:80] or None, "x": num(d.get("x"), 0, 1), "y": num(d.get("y"), 0, 1), "w": int(w) if w is not None else None,
+            **{f: base[f] for f in ("vid", "sid", "device", "os", "browser", "city", "country", "is_admin")}}
 
 
 @app.route("/api/admin/analytics")
@@ -5699,6 +5730,30 @@ def api_an_who():
     days = max(1, min(3650, int(request.args.get("days", 7) or 7)))
     try:
         return jsonify(_rpc("an_who", p_days=days, p_excl=request.args.get("excl", "1") != "0", p_f=_who_filter(request.args.get("f"))) or {})
+    except Exception as e:
+        return jsonify({"error": str(e)[:300]}), 502
+
+
+def _heat_args():
+    a = request.args
+    return {"p_days": max(1, min(3650, a.get("days", 30, type=int) or 30)), "p_excl": a.get("excl", "1") != "0",
+            "p_dev": a.get("dev") if a.get("dev") in ("pc", "ph") else ""}
+
+
+@app.route("/api/admin/an/heat")
+def api_an_heat():
+    """Теплова карта: скільки разів натиснули кожну кнопку і кожну частину сторінки."""
+    try:
+        return jsonify(_rpc("heat_sum", **_heat_args()) or {})
+    except Exception as e:
+        return jsonify({"error": str(e)[:300]}), 502
+
+
+@app.route("/api/admin/an/heat/who")
+def api_an_heat_who():
+    """Хто натискав цю кнопку (k) або цю частину сторінки (z)."""
+    try:
+        return jsonify(_rpc("heat_who", p_k=(request.args.get("k") or "")[:300], p_z=(request.args.get("z") or "")[:60], **_heat_args()) or {})
     except Exception as e:
         return jsonify({"error": str(e)[:300]}), 502
 
@@ -6129,7 +6184,7 @@ def api_refresh():
 
 HERE = Path(__file__).resolve().parent
 STATIC = {"index.html": "text/html", "style.css": "text/css", "app.js": "application/javascript", "mobile.html": "text/html",
-          "analytics.html": "text/html"}
+          "analytics.html": "text/html", "heat.js": "application/javascript"}
 
 
 def _static(name):
@@ -6160,6 +6215,17 @@ def parser_page():
 def analytics_page():
     """Велика сторінка аналітики (відвідувачі, пошук, магазини, база, дії адміна) — лише для адміна."""
     return _static("analytics.html")
+
+
+@app.route("/admin/heatmap")
+def heatmap_page():
+    """Теплова карта натискань: справжня головна сторінка, поверх якої heat.js малює цифри й зони."""
+    return redirect("/?heat=1&notrack=1")
+
+
+@app.route("/admin/heat.js")
+def heat_js():
+    return _static("heat.js")
 
 
 @app.route("/style.css")
@@ -6271,7 +6337,7 @@ def _guard():
         return jsonify({"error": "ШІ-помічник вимкнено"}), 403
     if p in ("/api/admin/login", "/admin/logout") or is_admin():
         return None
-    if p in ("/parser", "/admin", "/admin/analytics"):  # парсер, адмінка й аналітика — лише після пароля
+    if p in ("/parser", "/admin", "/admin/analytics", "/admin/heatmap"):  # парсер, адмінка й аналітика — лише після пароля
         return Response(_LOGIN_HTML, mimetype="text/html; charset=utf-8")
     if p.startswith("/api/admin"):
         return jsonify({"error": "Потрібен пароль адміністратора"}), 401
