@@ -5673,6 +5673,8 @@ def _who_filter(raw):
     for k, v in (d.items() if isinstance(d, dict) else ()):
         if k == "types" and isinstance(v, list):
             out[k] = [t for t in v if t in TRK_TYPES]
+        elif k == "cities" and isinstance(v, list):      # «місто|країна», кілька міст одразу з карти
+            out[k] = [str(c)[:120] for c in v[:300]]
         elif k in _WHO_INT:
             try:
                 out[k] = max(_WHO_INT[k][0], min(_WHO_INT[k][1], int(v)))
@@ -6938,6 +6940,13 @@ def icons_sub(d, fn):
     if not re.fullmatch(r"[a-z0-9_]+\.(png|webp)", fn) or not f.is_file():
         return "", 404
     return Response(f.read_bytes(), mimetype="image/" + fn.rsplit(".", 1)[1], headers={"Cache-Control": "public, max-age=604800"})
+
+
+@app.route("/icons/leaflet.<any(js, css):ext>")
+def icons_leaflet(ext):
+    """Бібліотека карти для аналітики (Leaflet)."""
+    return Response((_ROOT / "icons" / f"leaflet.{ext}").read_bytes(), mimetype="text/css" if ext == "css" else "text/javascript",
+                    headers={"Cache-Control": "public, max-age=604800"})
 
 
 @app.route("/icons/stats.json")

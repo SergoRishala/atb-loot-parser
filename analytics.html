@@ -48,7 +48,14 @@ main{padding:22px 28px 60px;min-width:0}
 .fs{display:grid;grid-template-columns:minmax(104px,150px) 1fr 60px;gap:12px;align-items:stretch}.fs[onclick]{cursor:pointer}.fs[onclick]:hover svg{opacity:.85}.fs{position:relative}.fs svg{position:absolute;left:0;top:0;width:100%;height:calc(100% - 2px)}.fm{position:relative}.ft{display:flex;flex-direction:column;justify-content:center;line-height:1.25}.fn{display:flex;align-items:center;font-size:17px}
 .clock{display:flex;gap:20px;align-items:center;flex-wrap:wrap}.clock>svg{flex:1 1 250px;max-width:320px;margin:auto}.ct{flex:1 1 190px}.ct p{margin:0 0 8px}
 .tile{position:absolute;border:0;border-radius:6px;color:#0c2a50;padding:5px;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12px;line-height:1.15}.tile span{max-width:100%}.tile:hover{outline:2px solid #0f4a96;outline-offset:-2px}
-.map{position:relative}.map svg{width:100%;height:auto;display:block;user-select:none;-webkit-user-select:none;touch-action:pan-x pan-y}.mz{position:absolute;right:0;top:0;display:flex;flex-direction:column;gap:5px}.mz button{width:36px;height:36px;border:1px solid var(--line);border-radius:10px;background:#fff;color:#14161a;font-size:20px;line-height:1;padding:0}.mz button:hover{background:#f4f6f9}.mz button:disabled{opacity:.4;cursor:default}.mz [hidden]{display:none}.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:12px}.chip{border:0;background:#f0f1f4;border-radius:99px;padding:5px 11px;font-size:12.5px;color:inherit;text-align:left}.chip:hover{background:#e3e6ec}
+.map{position:relative}.lm{width:100%;aspect-ratio:946/650;border-radius:12px;background:#fff;font:inherit;z-index:0}.lm .leaflet-bar a{color:#14161a}.lm .leaflet-control-attribution{font-size:11px}.lm .leaflet-interactive:focus{outline:none}
+.mb{cursor:pointer}.mb b{position:absolute;display:flex;align-items:center;justify-content:center;border-radius:50%;background:#1757ac;color:#fff;border:2px solid #fff;font-weight:800;box-sizing:border-box}.mb span{position:absolute;height:16px;line-height:16px;font-size:13px;font-weight:600;text-align:center;white-space:nowrap;text-shadow:0 0 2px #fff,0 0 2px #fff,0 0 3px #fff,0 0 4px #fff;color:#14161a}
+.ar{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;border:0;background:#1757ac;color:#fff;border-radius:99px;padding:5px 12px;font-weight:700;font-size:13px}.ar small{font-weight:500;opacity:.85}
+.lm .leaflet-control[hidden]{display:none}.full .seen{position:absolute;left:10px;bottom:24px;margin:0}.seen{margin-top:10px;max-width:calc(100% - 20px);border:0;border-radius:12px;background:rgba(20,22,26,.88);color:#fff;padding:8px 13px;font-size:13px;text-align:left}.seen:disabled{opacity:.75;cursor:default}
+.fsb,.ftool button{border:0;background:#f0f1f4;color:#14161a;border-radius:9px;width:30px;height:30px;flex:none;padding:0;display:inline-flex;align-items:center;justify-content:center;font-size:17px}.fsb:hover,.ftool button:hover{background:#e0e3e9}h3 .fsb:first-of-type{margin-left:auto}h3 .r+.fsb{margin-left:0!important}
+.lock,.lock body{overflow:hidden!important}.card.full{position:fixed;inset:0;z-index:45;border-radius:0;display:flex!important;flex-direction:column;padding:14px 18px}.full .fsb{display:none}.ftool{display:flex;gap:6px;margin-left:auto}.full h3 .r+.ftool,.full h3 .r~.ftool{margin-left:0}.full .ftool button{width:40px;height:40px}
+.full .map{flex:1;min-height:0}.full .lm{height:100%;aspect-ratio:auto}.full .chips{flex:none;max-height:76px;overflow:auto}.full .mnote{flex:none}.fbox{flex:1;min-height:0;overflow:auto;cursor:grab;display:flex}.finn{margin:auto;flex:none;padding:0 8px;box-sizing:border-box}
+.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:12px}.chip{border:0;background:#f0f1f4;border-radius:99px;padding:5px 11px;font-size:12.5px;color:inherit;text-align:left}.chip:hover{background:#e3e6ec}
 .osr+.osr{margin-top:18px}.osl{display:flex;justify-content:space-evenly;gap:10px;flex-wrap:wrap;margin-top:8px}.os{border:0;background:none;color:inherit;display:flex;flex-direction:column;align-items:center;padding:8px 10px;border-radius:14px}.os:disabled{opacity:.4;cursor:default}.os:not(:disabled):hover{background:#f4f6f9}
 .dv{position:relative;display:flex;align-items:center;justify-content:center;border:5px solid #22262e;background:#fff;overflow:hidden;margin-bottom:8px}.dv.pc{width:132px;height:88px;border-radius:9px;border-bottom-width:11px}.dv.ph{width:66px;height:116px;border-radius:15px}.dv i{position:absolute;left:0;right:0;bottom:0;background:#cce3fd}.dv img{position:relative;height:50px}.dv.ph img{height:40px}
 .scrs{display:flex;flex-wrap:wrap;gap:20px 18px;justify-content:space-evenly;align-items:flex-end;margin-bottom:12px}.sc{text-align:center;line-height:1.5}.scb{border:0;background:none;padding:0;display:block;margin:0 auto 6px}
@@ -270,7 +277,7 @@ $("excl").checked=S.excl;$("excl").onchange=e=>{S.excl=e.target.checked;LS.set("
 addEventListener("hashchange",()=>{const h=location.hash.slice(1);if(h&&h!==S.sec){S.sec=h;render()}});
 
 let RN=0;
-async function render(){nav();const my=++RN,sec=SECTIONS.find(s=>s[0]===S.sec)||SECTIONS[1];$("title").textContent=sec[2];
+async function render(){closeFull();nav();const my=++RN,sec=SECTIONS.find(s=>s[0]===S.sec)||SECTIONS[1];$("title").textContent=sec[2];
  const v=$("view");v.classList.add("loading");if(!v.innerHTML)v.innerHTML='<div class="empty">Завантажую…</div>';let h;
  try{h=await (VIEWS[S.sec]||VIEWS.overview)()}catch(e){h=`<div class="err">⚠ ${esc(e.message||e)}</div>`}
  if(my!==RN)return;v.innerHTML=h;layout();
@@ -280,14 +287,15 @@ function fit(){document.querySelectorAll(".grid").forEach(g=>{const W=g.clientWi
  const cols=Math.min(parseInt(getComputedStyle(g).getPropertyValue("--c"))||99,Math.max(1,Math.floor((W+gap)/(m+gap))));let seg=[];
  const put=()=>{const n=seg.length,rows=Math.ceil(n/cols);let i=0;for(let r=0;r<rows;r++){const c=Math.floor(n/rows)+(r<n%rows?1:0);for(let k=0;k<c;k++)seg[i++].style.flexBasis=Math.floor((W-gap*(c-1))/c)-1+"px"}seg=[]};
  [...g.children].forEach(c=>{if(c.hasAttribute("data-full"))put();else seg.push(c)});put()})}
-function layout(){fit();drawCharts()}
+function layout(){fit();drawCharts();addFull()}
 const RW=new Map(),RO=new ResizeObserver(L=>{let ch=false;L.forEach(e=>{const w=Math.round(e.contentRect.width);if(RW.get(e.target)!==w){RW.set(e.target,w);ch=true}});if(ch)requestAnimationFrame(layout)});
 RO.observe($("view"));RO.observe($("pane"));
 
 // ══════════ інфографіка ══════════
 const PAL=["#257de0","#f47230","#00b894","#f2a600","#ee7fac","#008a17","#6a4ce2","#ec4647"];
 // значки сервісів, контури областей і координати міст — один файл, береться раз
-async function loadGeo(){if(S.GEO)return S.GEO;const r=await fetch("/icons/stats.json?v=1");if(!r.ok)throw new Error("Не завантажилась карта");return S.GEO=await r.json()}
+async function loadGeo(){if(S.GEO)return S.GEO;const js=window.L?0:new Promise((ok,no)=>{const l=document.createElement("link");l.rel="stylesheet";l.href="/icons/leaflet.css";document.head.prepend(l);const e=document.createElement("script");e.src="/icons/leaflet.js";e.onload=ok;e.onerror=()=>no(new Error("Не завантажилась карта"));document.head.append(e)});
+ const [r]=await Promise.all([fetch("/icons/stats.json?v=2"),js]);if(!r.ok)throw new Error("Не завантажилась карта");return S.GEO=await r.json()}
 const SHOP={"АТБ":["atb.png","#E30713"],"Сільпо":["silpo.png","#FF7908"],"Сімі":["simi.png","#6C4594"],"Сім 23":["simi.png","#6C4594"],"Аврора":["avrora.png","#FDD501"],"Копійочка":["kopiyochka.png","#B73C1A"],"Ева":["eva.png","#73BF43"],"Брокард":["brocard.png","#448E99"],"Мейкап":["makeup.png","#111"],"JYSK":["jysk.png","#143c8a"],"Sinsay":["sinsay.png","#111"],"Ашан":["auchan.png","#E2001A"],"Аптека 3і":["apteka3i.png","#2B2E83"],"Подорожник":["podorozhnyk.png","#009F76"],
  "Епіцентр":["https://epicentrk.ua/favicon.ico","#0050A0"],"Rozetka":["https://rozetka.com.ua/favicon.ico","#00A046"],"Varus":["https://varus.ua/favicon.ico","#FF6100"],"Фора":["https://fora.ua/favicon.ico","#E2001A"],"АНЦ":["https://anc.net.ua/favicon.ico","#00A651"],"Аптека 9-1-1":["https://apteka911.ua/favicon.ico","#E31E24"],"Бажаємо здоров'я":["https://apteka.net.ua/sites/default/files/favicon_2.ico","#0A5DB5"],"Близенько":["https://blyzenko.ua/wp-content/uploads/2024/09/fav_icon_b.svg","#8FC95C"],"Рукавичка":["https://market.rukavychka.ua/image/catalog/logo/favicon.png","#F37021"]};
 const imgOr=(src,alt)=>`<b>${esc(alt)}</b>${src?`<img src="${esc(src)}" alt="" loading="lazy" onload="this.previousElementSibling.remove()" onerror="this.remove()">`:""}`;
@@ -356,46 +364,70 @@ const inRing=(x,y,R)=>{let c=false;for(let i=0,j=R.length-1;i<R.length;j=i++){co
 const cityUk=n=>{const c=S.GEO&&S.GEO.ct[n];return c&&c[3]||n||"невідомо"};
 const land=c=>{try{return new Intl.DisplayNames("uk",{type:"region"}).of(c)}catch(e){return c||"?"}},flag=c=>/^[A-Z]{2}$/.test(c||"")?String.fromCodePoint(...[...c].map(x=>127397+x.charCodeAt(0))):"🌐";
 const plW=x=>who([cityUk(x.city),land(x.country)].filter(Boolean).join(", "),{city:x.city,country:x.country});
-// Наближення не додає точності самим даним: місце відоме лише за IP, тобто приблизно до міста.
-const OBC=new Set("Kyiv,Lviv,Kharkiv,Odesa,Dnipro,Donetsk,Zaporizhzhia,Vinnytsya,Zhytomyr,Uzhhorod,Ivano-Frankivsk,Kropyvnytskyi,Luhansk,Lutsk,Mykolaiv,Poltava,Rivne,Sumy,Ternopil,Kherson,Khmelnytskyi,Cherkasy,Chernivtsi,Chernihiv,Simferopol,Sevastopol".split(","));
-const MAXZ=8;
-function uaMap(P){const G=S.GEO,rings=OBL(),K=innerWidth<700?1.55:1,B=[],lost=[],by=G.ob.map(()=>0);
- P.filter(x=>x.country==="UA").forEach(x=>{const c=G.ct[x.city];if(!c){lost.push(x);return}const i=rings.findIndex(R=>R.some(r=>inRing(c[0],c[1],r)));if(i>=0)by[i]+=x.n;B.push({x,ox:c[0],oy:c[1],amb:c[2]})});
- const m=Math.max(1,...B.map(b=>b.x.n)),mo=Math.max(1,...by),here=new Set(B.map(b=>b.x.city));B.sort((a,b)=>b.x.n-a.x.n).forEach(b=>b.r=(12+26*Math.sqrt(b.x.n/m))*K);
- const towns=Object.entries(G.ct).filter(([n,c])=>!c[2]&&c[3]&&!here.has(n)).map(([n,c])=>({x:c[0],y:c[1],t:c[3],big:OBC.has(n)})).sort((a,b)=>b.big-a.big);
- const col=n=>{const q=n/mo;return !n?"#eceff3":q>.6?"#84b9f3":q>.25?"#9dc8f7":q>.08?"#b6d5f8":"#d9e9fc"},out=P.filter(x=>x.country!=="UA").sort((a,b)=>b.n-a.n),chip=x=>!x.city&&!x.country?`<span class="chip">🌐 місто невідоме <b>${fmt(x.n)}</b></span>`:`<button class="chip" onclick="${plW(x)}">${flag(x.country)} ${esc([cityUk(x.city),x.country==="UA"?"":land(x.country)].filter(Boolean).join(", "))} <b>${fmt(x.n)}</b></button>`;
- // v — що видно: наближення k і зсув лівого верхнього кута; кружечки й підписи лишаються однакового розміру
- const over=v=>{const k=v.k,bare=[];B.forEach(b=>{b.cx=b.ox*k;b.cy=b.oy*k});
-  for(let t=0;t<60;t++)B.forEach((b,i)=>{for(let j=0;j<i;j++){const a=B[j],dx=b.cx-a.cx||.1,dy=b.cy-a.cy||.1,d=Math.hypot(dx,dy),q=a.r+b.r+2-d;if(q>0){b.cx+=dx/d*q;b.cy+=dy/d*q}}b.cx=Math.max(b.r,Math.min(G.w*k-b.r,b.cx));b.cy=Math.max(b.r,Math.min(G.h*k-b.r,b.cy))});
-  const L=B.map(b=>({b,cx:b.cx-v.x,cy:b.cy-v.y,ox:b.ox*k-v.x,oy:b.oy*k-v.y,r:b.r})).filter(o=>o.cx>-o.r&&o.cx<G.w+o.r&&o.cy>-o.r&&o.cy<G.h+o.r),box=L.map(o=>[o.cx-o.r,o.cy-o.r,o.cx+o.r,o.cy+o.r]);
-  const put=(x,y,r,t,f,st)=>{const w=t.length*f*.59,h=f*1.06;for(const [a,b] of [[x+r+4,y-h/2],[x-r-4-w,y-h/2],[x-w/2,y+r+2],[x-w/2,y-r-h-2]]){if(a<0||a+w>G.w||b<0||b+h>G.h||box.some(o=>a<o[2]&&a+w>o[0]&&b<o[3]&&b+h>o[1]))continue;box.push([a,b,a+w,b+h]);return `<text x="${a.toFixed(1)}" y="${(b+f*.84).toFixed(1)}" font-size="${f}" ${st} stroke="#fff" stroke-width="3.5" paint-order="stroke" pointer-events="none">${esc(t)}</text>`}return""};
-  const lab=L.map(o=>{const t=put(o.cx,o.cy,o.r,cityUk(o.b.x.city),16*K,'font-weight="600" fill="#14161a"');if(!t)bare.push(o.b.x);return t}).join("");
-  let near="",n=0;if(k>1.4)for(const c of towns){if(n>=Math.round(34/K))break;if(!c.big&&k<2.5)break;const x=c.x*k-v.x,y=c.y*k-v.y;if(x<0||x>G.w||y<0||y>G.h)continue;const t=put(x,y,3,c.t,(c.big?14:12.5)*K,'fill="#626873"');if(t){n++;near+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${2.6*K}" fill="#8a909b"/>`+t}}
-  return{bare,html:near+L.map(o=>Math.hypot(o.cx-o.ox,o.cy-o.oy)>o.r?`<path d="M${o.ox} ${o.oy}L${o.cx} ${o.cy}" stroke="#0f4a96" stroke-width="1.5"/><circle cx="${o.ox}" cy="${o.oy}" r="3" fill="#0f4a96"/>`:"").join("")+lab+
-   L.map(({b,cx,cy,r})=>`<g data-c style="cursor:pointer" onclick="${b.js||(b.js=plW(b.x))}"><title>${esc(cityUk(b.x.city))}: ${ppl(b.x.n)}${b.amb?" (є кілька місць з такою назвою, точка приблизна)":""}</title><circle cx="${cx}" cy="${cy}" r="${r}" fill="#1757ac" stroke="#fff" stroke-width="2"/><text x="${cx}" y="${cy+r*.33}" text-anchor="middle" font-size="${Math.max(14*K,r*.9)}" font-weight="800" fill="#fff">${fmt(b.x.n)}</text></g>`).join("")}};
- const id="m"+(++chN),first=over({k:1,x:0,y:0});CH[id]=el=>{if(!el._map){el._map=1;mapZoom(el,G,over)}};
- return `<div class="map" data-ch="${id}"><svg viewBox="0 0 ${G.w} ${G.h}" role="img" aria-label="Гості на карті України"><g class="mo">${G.ob.map((o,i)=>`<path d="${o.d}" fill="${col(by[i])}" stroke="#fff" stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke"><title>${esc(o.n)}: ${fmt(by[i])}</title></path>`).join("")}</g><g class="mc">${first.html}</g></svg>
- <div class="mz"><button data-z="2" aria-label="Наблизити">+</button><button data-z=".5" aria-label="Віддалити">−</button><button data-z="0" aria-label="Уся карта" hidden>⤢</button></div></div>
- ${first.bare.length?`<div class="chips"><span class="mut sm">Ще на карті:</span>${first.bare.map(chip).join("")}</div>`:""}
+// Справжня карта (OpenStreetMap через Leaflet). Де саме гість, невідомо: IP дає приблизно місто.
+// Тому здалеку місто — кружечок із числом, а зблизька — коло навколо міста без жодної точки на вулиці.
+const GK=78,GC=Math.cos(48.4*Math.PI/180),toLL=(x,y)=>[52.45-y/GK,22+x/(GC*GK)];
+const BIGC=new Set("Kyiv,Lviv,Kharkiv,Odesa,Dnipro,Donetsk,Zaporizhzhia,Vinnytsya,Zhytomyr,Mykolaiv,Poltava,Rivne,Sumy,Ternopil,Kherson,Khmelnytskyi,Cherkasy,Chernivtsi,Chernihiv,Simferopol,Sevastopol,Luhansk,Kryvyi Rih,Mariupol".split(","));
+const areaR=n=>n==="Kyiv"?15000:BIGC.has(n)?8000:4000,NEAR=11;
+const plKey=x=>x.city+"|"+x.country,MAPS=[];
+function uaMap(P){const G=S.GEO,rings=OBL(),B=[],lost=[],by=G.ob.map(()=>[]);
+ P.filter(x=>x.country==="UA").forEach(x=>{const c=G.ct[x.city];if(!c){lost.push(x);return}const i=rings.findIndex(R=>R.some(r=>inRing(c[0],c[1],r)));if(i>=0)by[i].push(x);B.push({x,ll:toLL(c[0],c[1]),rad:areaR(x.city),amb:c[2]})});B.sort((a,b)=>b.x.n-a.x.n);
+ const out=P.filter(x=>x.country!=="UA").sort((a,b)=>b.n-a.n),chip=x=>!x.city&&!x.country?`<span class="chip">🌐 місто невідоме <b>${fmt(x.n)}</b></span>`:`<button class="chip" onclick="${plW(x)}">${flag(x.country)} ${esc([cityUk(x.city),x.country==="UA"?"":land(x.country)].filter(Boolean).join(", "))} <b>${fmt(x.n)}</b></button>`;
+ const id="m"+(++chN);CH[id]=el=>{if(el._lm)el._lm.invalidateSize();else liveMap(el,G,rings,B,by)};
+ return `<div class="map"><div class="lm" data-ch="${id}" role="application" aria-label="Гості на карті України"></div><button class="seen"></button></div>
  ${out.length||lost.length?`<div class="chips"><span class="mut sm">Поза картою:</span>${out.concat(lost).slice(0,14).map(chip).join("")}</div>`:""}
- <div class="sm mut" style="margin-top:10px">Наближай кнопками, подвійним натисканням або двома пальцями. Місце визначене за IP, тому точність приблизно до міста, а не до вулиці.</div>`}
-// кнопки, подвійне натискання, щипок (на тачпаді теж), перетягування; звичайна прокрутка сторінки не перехоплюється
-function mapZoom(el,G,over){const svg=el.querySelector("svg"),mo=svg.querySelector(".mo"),mc=svg.querySelector(".mc"),v={k:1,x:0,y:0};let raf=0,moved=false,drag=null,pin=null;
- const pt=(cx,cy)=>{const r=svg.getBoundingClientRect();return[(cx-r.left)*G.w/r.width,(cy-r.top)*G.h/r.height]};
- const paint=()=>{raf=0;mo.setAttribute("transform",`translate(${-v.x} ${-v.y}) scale(${v.k})`);mc.innerHTML=over(v).html;svg.style.cursor=v.k>1?"grab":"";el.querySelector('[data-z="0"]').hidden=v.k===1;el.querySelector('[data-z=".5"]').disabled=v.k===1;el.querySelector('[data-z="2"]').disabled=v.k===MAXZ};
- const set=(k,x,y)=>{v.k=Math.max(1,Math.min(MAXZ,k));v.x=Math.max(0,Math.min(G.w*(v.k-1),x));v.y=Math.max(0,Math.min(G.h*(v.k-1),y));if(!raf)raf=requestAnimationFrame(paint)};
- const zoom=(f,px,py)=>{const k=Math.max(1,Math.min(MAXZ,v.k*f)),q=k/v.k;set(k,(v.x+px)*q-px,(v.y+py)*q-py)};
- el.querySelectorAll("[data-z]").forEach(b=>b.addEventListener("click",()=>+b.dataset.z?zoom(+b.dataset.z,G.w/2,G.h/2):set(1,0,0)));
- svg.addEventListener("dblclick",e=>{if(!e.target.closest("[data-c]"))zoom(2,...pt(e.clientX,e.clientY))});
- svg.addEventListener("wheel",e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();zoom(Math.exp(-Math.max(-50,Math.min(50,e.deltaY))*.012),...pt(e.clientX,e.clientY))},{passive:false});
- svg.addEventListener("click",e=>{if(moved){e.stopPropagation();e.preventDefault();moved=false}},true);
- const start=(cx,cy)=>{drag={p:pt(cx,cy),x:v.x,y:v.y}},move=(cx,cy)=>{const p=pt(cx,cy),dx=p[0]-drag.p[0],dy=p[1]-drag.p[1];if(!moved&&Math.hypot(dx,dy)<6)return;moved=true;set(v.k,drag.x-dx,drag.y-dy)};
- svg.addEventListener("mousedown",e=>{moved=false;if(v.k===1||e.button)return;e.preventDefault();start(e.clientX,e.clientY);const mm=e=>move(e.clientX,e.clientY),up=()=>{drag=null;removeEventListener("mousemove",mm);removeEventListener("mouseup",up)};addEventListener("mousemove",mm);addEventListener("mouseup",up)});
- const two=t=>({d:Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY)||1,c:pt((t[0].clientX+t[1].clientX)/2,(t[0].clientY+t[1].clientY)/2)});
- // торкання слухаємо на всій карті: кружечок під пальцем перемальовується, і подія з нього могла б загубитись
- const hold=e=>{if(e.touches.length===2){const o=two(e.touches);pin={d:o.d,k:v.k,mx:(v.x+o.c[0])/v.k,my:(v.y+o.c[1])/v.k};drag=null;moved=true}else if(e.touches.length===1){if(!pin)moved=false;pin=null;if(v.k>1)start(e.touches[0].clientX,e.touches[0].clientY)}else{pin=drag=null}};
- const tm=e=>{if(pin&&e.touches.length===2){e.preventDefault();const o=two(e.touches),k=Math.max(1,Math.min(MAXZ,pin.k*o.d/pin.d));set(k,pin.mx*k-o.c[0],pin.my*k-o.c[1])}else if(drag&&e.touches.length===1){e.preventDefault();move(e.touches[0].clientX,e.touches[0].clientY)}};
- svg.addEventListener("touchstart",e=>{hold(e);const t=e.target;if(t._tm)return;t._tm=1;const end=e=>{hold(e);if(!e.touches.length){t._tm=0;t.removeEventListener("touchmove",tm);t.removeEventListener("touchend",end);t.removeEventListener("touchcancel",end)}};t.addEventListener("touchmove",tm,{passive:false});t.addEventListener("touchend",end);t.addEventListener("touchcancel",end)},{passive:true})}
+ <div class="sm mut mnote">Наближай аж до вулиць і будинків: кнопками, подвійним натисканням або двома пальцями. Місце гостя відоме за IP, приблизно до міста.</div>`}
+function liveMap(el,G,rings,B,by){
+ for(let i=MAPS.length;i--;)if(!MAPS[i].getContainer().isConnected)MAPS.splice(i,1)[0].remove();
+ const touch=matchMedia("(pointer:coarse)").matches,isFull=()=>!!el.closest(".full"),m=L.map(el,{zoomControl:false,minZoom:4,maxZoom:19,zoomSnap:.05,wheelPxPerZoomLevel:90,maxBounds:[[40,14],[57,49]],maxBoundsViscosity:.8});el._lm=m;MAPS.push(m);
+ m.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
+ L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{minZoom:7,maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'}).addTo(m);
+ L.control.zoom({position:"bottomright",zoomInTitle:"Наблизити",zoomOutTitle:"Віддалити"}).addTo(m);
+ const all=L.latLngBounds(toLL(0,G.h),toLL(G.w,0)),H=L.control({position:"bottomright"});
+ H.onAdd=()=>{const d=L.DomUtil.create("div","leaflet-bar");d.innerHTML='<a href="#" role="button" title="Уся Україна" aria-label="Уся Україна">⌂</a>';L.DomEvent.disableClickPropagation(d);return d};H.addTo(m);
+ // звичайна прокрутка над карткою гортає сторінку, а не карту; на весь екран коліщатко масштабує
+ el.addEventListener("wheel",e=>{if(!isFull()&&!e.ctrlKey&&!e.metaKey)e.stopImmediatePropagation()},{capture:true});
+ // натискання чекає трохи, щоб подвійне лише наближало
+ let tap=0;m.on("dblclick",()=>clearTimeout(tap));const later=f=>e=>{L.DomEvent.stopPropagation(e);clearTimeout(tap);tap=setTimeout(f,260)};
+ const list=(t,L)=>openWho(t,{cities:L.map(plKey)}),mo=Math.max(1,...by.map(L=>L.reduce((a,x)=>a+x.n,0)));
+ const shapes=rings.map((R,i)=>{const n=by[i].reduce((a,x)=>a+x.n,0),q=n/mo,nm=G.ob[i].n,p=L.polygon(R.map(r=>[r.map(c=>toLL(c[0],c[1]))]),{color:"#fff",weight:1.6,fillColor:!n?"#eceff3":q>.6?"#84b9f3":q>.25?"#9dc8f7":q>.08?"#b6d5f8":"#d9e9fc",fillOpacity:1,smoothFactor:0}).addTo(m);
+  p.bindTooltip(`${esc(nm)}: ${fmt(n)}`,{sticky:true}).on("tooltipopen",()=>{if(m.getZoom()>=NEAR)p.closeTooltip()});if(n)p.on("click",later(()=>{if(m.getZoom()<NEAR)list(nm,by[i])}));return p});
+ const G2=L.layerGroup().addTo(m),seen=el.parentNode.querySelector(".seen");
+ const gone=()=>!m.getPane("mapPane"),inView=()=>{const b=m.getBounds();return B.filter(o=>{const c=L.latLng(o.ll),near=L.latLng(Math.max(b.getSouth(),Math.min(b.getNorth(),c.lat)),Math.max(b.getWest(),Math.min(b.getEast(),c.lng)));return b.contains(c)||m.getZoom()>=NEAR&&m.distance(c,near)<=o.rad})};
+ const bar=()=>{if(gone())return;const V=inView();seen.disabled=!V.length;seen.innerHTML=V.length?`👥 <b>Гості звідси:</b> ${V.slice(0,innerWidth<700?2:4).map(o=>`${esc(cityUk(o.x.city))} ${fmt(o.x.n)}`).join(" · ")}${V.length>(innerWidth<700?2:4)?" · ще "+(V.length-(innerWidth<700?2:4)):""} →`:"Звідси гостей ще не було";seen.onclick=()=>list(V.length===1?cityUk(V[0].x.city)+" і околиці":"Гості з видимої частини карти",V.map(o=>o.x))};
+ const paint=()=>{if(gone())return;const z=m.getZoom(),top=Math.max(1,...B.map(o=>o.x.n));G2.clearLayers();
+  shapes.forEach(p=>p.setStyle(z<7?{color:"#fff",weight:1.6,fillOpacity:1}:{color:"#1757ac",weight:1.4,fillOpacity:z<9?.3:0}));if(z>=NEAR)shapes.forEach(p=>p.closeTooltip());
+  if(z>=NEAR){B.forEach(o=>{const c=L.circle(o.ll,{radius:o.rad,color:"#1757ac",weight:2,dashArray:"7 7",fillColor:"#257de0",fillOpacity:.07}).addTo(G2).on("click",later(()=>list(cityUk(o.x.city)+" і околиці",[o.x])));
+    L.marker([o.ll[0]+o.rad/111320,o.ll[1]],{icon:L.divIcon({className:"mb",iconSize:[0,0],html:`<button class="ar">${esc(cityUk(o.x.city))}: ${ppl(o.x.n)} <small>десь у цій околиці</small></button>`})}).addTo(G2).on("click",()=>list(cityUk(o.x.city)+" і околиці",[o.x]))});return}
+  const s=el.clientWidth<500?.66:.85,D=B.map(o=>{const p=m.project(o.ll,z);return{o,ox:p.x,oy:p.y,cx:p.x,cy:p.y,r:(12+26*Math.sqrt(o.x.n/top))*s}});
+  const pb=h&&m.getPixelBounds();
+  for(let t=0;t<60;t++)D.forEach((b,i)=>{for(let j=0;j<i;j++){const a=D[j],dx=b.cx-a.cx||.1,dy=b.cy-a.cy||.1,d=Math.hypot(dx,dy),q=a.r+b.r+2-d;if(q>0){b.cx+=dx/d*q;b.cy+=dy/d*q}}if(pb)b.cx=Math.max(pb.min.x+b.r+2,b.cx)});
+  const box=D.map(b=>[b.cx-b.r,b.cy-b.r,b.cx+b.r,b.cy+b.r]);
+  D.forEach(b=>{const t=cityUk(b.o.x.city),w=t.length*7.4,h=16;let lab="";for(const [x,y] of [[b.r+3,-h/2],[-b.r-3-w,-h/2],[-w/2,b.r+1],[-w/2,-b.r-h-1]]){const q=[b.cx+x,b.cy+y,b.cx+x+w,b.cy+y+h];if(pb&&(q[0]<pb.min.x||q[2]>pb.max.x||q[1]<pb.min.y||q[3]>pb.max.y)||box.some(o=>q[0]<o[2]&&q[2]>o[0]&&q[1]<o[3]&&q[3]>o[1]))continue;box.push(q);lab=`<span style="left:${x}px;top:${y}px;width:${w}px">${esc(t)}</span>`;break}
+   if(Math.hypot(b.cx-b.ox,b.cy-b.oy)>b.r){L.polyline([b.o.ll,m.unproject([b.cx,b.cy],z)],{color:"#0f4a96",weight:1.5,interactive:false}).addTo(G2);L.circleMarker(b.o.ll,{radius:3,weight:0,fillColor:"#0f4a96",fillOpacity:1,interactive:false}).addTo(G2)}
+   L.marker(m.unproject([b.cx,b.cy],z),{zIndexOffset:Math.round(b.r*10),icon:L.divIcon({className:"mb",iconSize:[0,0],html:`<b style="width:${2*b.r}px;height:${2*b.r}px;left:${-b.r}px;top:${-b.r}px;font-size:${Math.max(11,b.r*.9)}px">${fmt(b.o.x.n)}</b>${lab}`}),alt:t,title:`${t}: ${ppl(b.o.x.n)}${b.o.amb?" (є кілька місць з такою назвою, точка приблизна)":""}`}).addTo(G2).on("click",later(()=>list(cityUk(b.o.x.city),[b.o.x]))).on("dblclick",()=>{clearTimeout(tap);m.setZoomAround(b.o.ll,m.getZoom()+1)})})};
+ // h — уся Україна на екрані; поки так, один палець на телефоні гортає сторінку, а не карту
+ let h=true,busy=false;const state=()=>{if(gone())return;H.getContainer().hidden=h;if(touch)m.dragging[isFull()||!h?"enable":"disable"]()};
+ const go=()=>{busy=true;m.options.zoomSnap=.05;m.fitBounds(all,{animate:false,padding:[2,2]});m.options.zoomSnap=1;busy=false;h=true;paint();state()};
+ m.on("zoomend",()=>{if(!busy)paint()}).on("moveend",bar).on("resize",()=>h?go():state()).on("zoomstart dragstart",()=>{if(!busy){h=false;state()}});
+ H.getContainer().firstChild.onclick=e=>{e.preventDefault();go()};go();bar()}
+
+// ── картка на весь екран: карта стає великою, решту графіків можна збільшувати й рухати ──
+let FULL=null;
+function addFull(){document.querySelectorAll("#view .grid>.card:not(.kpi)>h3").forEach(h=>{if(h.querySelector(".fsb"))return;const b=document.createElement("button");b.className="fsb";b.title="На весь екран";b.setAttribute("aria-label","На весь екран");b.innerHTML='<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg>';b.onclick=()=>openFull(h.parentNode);h.append(b)})}
+function openFull(c){if(FULL)return;const map=c.querySelector(".lm"),gap=document.createElement("div");gap.style.cssText=`flex:0 0 ${c.offsetWidth}px;height:${c.offsetHeight}px`;const w0=c.clientWidth-36;FULL={c,gap,map};c.before(gap);c.classList.add("full");document.documentElement.classList.add("lock");
+ const t=document.createElement("div");t.className="ftool";t.innerHTML=(map?"":'<button data-f="-" aria-label="Зменшити">−</button><button data-f="+" aria-label="Збільшити">+</button>')+'<button data-f="x" aria-label="Закрити">✕</button>';c.querySelector("h3").append(t);
+ if(!map){const box=document.createElement("div"),inn=document.createElement("div");box.className="fbox";inn.className="finn";[...c.children].slice(1).forEach(e=>inn.append(e));box.append(inn);c.append(box);inn.style.width=Math.min(w0+16,box.clientWidth)+"px";
+  const set=z=>{const cx=(box.scrollLeft+box.clientWidth/2)/(box.scrollWidth||1),cy=(box.scrollTop+box.clientHeight/2)/(box.scrollHeight||1);FULL.z=Math.max(1,Math.min(8,z));inn.style.zoom=FULL.z;box.scrollLeft=cx*box.scrollWidth-box.clientWidth/2;box.scrollTop=cy*box.scrollHeight-box.clientHeight/2};FULL.set=set;FULL.inn=inn;FULL.box=box;drawCharts();set(Math.min(box.clientWidth/inn.offsetWidth,Math.max(box.clientHeight/inn.offsetHeight,Math.min(1.6,box.clientWidth/inn.offsetWidth))));box.scrollTop=0;
+  box.addEventListener("wheel",e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();set(FULL.z*Math.exp(-Math.max(-50,Math.min(50,e.deltaY))*.012))},{passive:false});
+  let d=null,mv=false;box.addEventListener("mousedown",e=>{mv=false;if(e.button||e.target.closest("input,select,textarea"))return;d={x:e.clientX,y:e.clientY,l:box.scrollLeft,t:box.scrollTop}});box.addEventListener("mousemove",e=>{if(!d||!e.buttons){d=null;return}const a=e.clientX-d.x,b=e.clientY-d.y;if(!mv&&Math.hypot(a,b)<6)return;mv=true;box.scrollLeft=d.l-a;box.scrollTop=d.t-b});box.addEventListener("mouseup",()=>{d=null});box.addEventListener("click",e=>{if(mv){e.stopPropagation();e.preventDefault();mv=false}},true)}
+ else drawCharts();
+ t.onclick=e=>{const f=e.target.dataset.f;if(f==="x")closeFull();else if(f)FULL.set(FULL.z*(f==="+"?1.3:1/1.3))};
+ const r=document.documentElement;if(r.requestFullscreen)r.requestFullscreen().catch(()=>{})}
+function closeFull(){if(!FULL)return;const {c,gap,inn,box}=FULL;FULL=null;if(inn){[...inn.childNodes].forEach(e=>c.append(e));box.remove()}c.querySelector(".ftool").remove();c.classList.remove("full");gap.remove();document.documentElement.classList.remove("lock");if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});layout()}
+document.addEventListener("fullscreenchange",()=>{if(!document.fullscreenElement&&FULL)closeFull()});
+addEventListener("resize",()=>{if(FULL&&FULL.map)drawCharts()});
+addEventListener("wheel",()=>{},{passive:true});   // без цього Chrome інколи не віддає коліщатко карті після переходу на весь екран
 
 // ── системи: логотип усередині пристрою ──
 function osHtml(D){const G=[["💻 Комп'ютери","pc",["Windows","macOS","Linux"],x=>x.device==="комп'ютер"],["📱 Телефони й планшети","ph",["iOS","Android"],x=>/телефон|планшет/.test(x.device||"")]],lg={Windows:"windows",macOS:"apple",Linux:"linux",iOS:"apple",Android:"android"};
@@ -513,7 +545,7 @@ async devices(){const [R,,Z]=await Promise.all([loadReport(),loadGeo(),S.Z?{item
   <div class="card"><h3>Тип пристрою</h3>${fills(group(R.devices||[],"device").map(x=>({t:x.k==="?"?"невідомо":x.k,n:x.n,s:{"телефон":"phone","комп'ютер":"pc","планшет":"tablet","бот":"bot"}[x.k],c:{"телефон":"#257de0","комп'ютер":"#f47230","планшет":"#00b894"}[x.k]||"#7b808a",js:who(x.k,{device:x.k})})))}</div>
   <div class="card"><h3>Браузер або застосунок<span class="r">без ботів</span></h3>${rings(group(D,"browser").map(x=>({t:bname(x.k),n:x.n,ico:brandIco(x.k),js:who(bname(x.k),{browser:x.k})})))}</div>
   <div class="card"><h3>📱 Екрани телефонів<span class="r">усередині жива головна сторінка</span></h3>${screens(S.Z.filter(x=>!pc(x)),.27,210,8)}</div>
-  <div class="card"><h3>💻 Екрани комп'ютерів<span class="r">натисни, щоб збільшити</span></h3>${screens(S.Z.filter(pc),.18,340,6)}</div></div>
+  <div class="card"><h3>💻 Екрани комп'ютерів<span class="r">натисни, щоб збільшити</span></h3>${screens(S.Z.filter(pc),.18,Math.min(340,innerWidth-90),6)}</div></div>
   <div class="sm mut" style="margin-top:14px">Смугасте в рамках — місце, яке забирають панелі браузера й системи. Решта — те, що справді бачить людина: розмір вікна взято з реальних візитів. Контури карти: DataMaps, міста: GeoNames (CC BY 4.0).</div>`},
 // ═══ ПОШУК ═══
 async search(){const R=await loadReport(),st=R.search_stats||{},sq=(S.sq||"").toLowerCase();
@@ -690,7 +722,7 @@ const openItems=(store,f,t)=>drawer(async()=>{const L=(await api(`/api/admin/an/
  return `<h2 style="margin:0 0 14px">${esc(store?store+": "+t:t)}</h2><div class="card">${table([{h:"Товар",k:"name",t:1,f:x=>pname(x.name,x.key)},...(store?[]:[{h:"Магазин",k:"store"}]),{h:"Ціна, ₴",k:"new_price",n:1},{h:"Знижка",k:"discount",n:1,f:x=>x.discount?`-${x.discount}%`:"—"},{h:"Оновлено",k:"updated_at",f:x=>ago(x.updated_at)}],L)}${L.length>=300?'<div class="sm mut" style="margin-top:8px">Показано перші 300, від найбільшої знижки</div>':""}</div>`});
 const openLogs=(title,f)=>drawer(async()=>{const L=(await api("/api/admin/an/logs?"+new URLSearchParams(f))).items||[];
  return `<h2 style="margin:0 0 14px;font-size:18px;overflow-wrap:anywhere">${esc(title)}</h2><div class="card">${L.length?L.map(x=>`<div style="padding:9px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere"><div class="sm mut">${x.level==="error"?"🔴":x.level==="warn"?"🟠":"⚪️"} ${dt(x.t)} · ${esc(x.src||"")} ${esc(x.inst||"")}</div><div>${esc(x.msg)}</div>${x.ctx?`<div class="sm mut">${esc(JSON.stringify(x.ctx).slice(0,600))}</div>`:""}${x.tb?`<details><summary class="sm mut" style="cursor:pointer">технічні подробиці</summary><pre class="sm" style="white-space:pre-wrap;margin:6px 0 0">${esc(x.tb)}</pre></details>`:""}</div>`).join("")+(L.length>=150?'<div class="sm mut" style="margin-top:8px">Показано останні 150</div>':""):'<div class="empty">Записів немає</div>'}</div>`});
-addEventListener("keydown",e=>{if(e.key==="Escape")closeDrawer()});
+addEventListener("keydown",e=>{if(e.key==="Escape"){if(DR.length)closeDrawer();else closeFull()}});
 function visitorHtml(vid,d){const I=d.info||{},L=d.label||{},E=d.events||[],sim=d.similar||[];
  const ses={};E.forEach(e=>(ses[e.sid]=ses[e.sid]||[]).push(e));
  const sl=Object.entries(ses).sort((a,b)=>new Date(b[1][0].t)-new Date(a[1][0].t));

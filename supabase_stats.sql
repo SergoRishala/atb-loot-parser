@@ -100,6 +100,7 @@ hit as materialized (select ev.* from ev left join s on s.id=ev.id where
  and (not p_f ? 'screen' or screen = p_f->>'screen')
  and (not p_f ? 'lang' or lang = p_f->>'lang')
  and (not p_f ? 'city' or (city is not distinct from p_f->>'city' and country is not distinct from p_f->>'country'))
+ and (not p_f ? 'cities' or city||'|'||country in (select jsonb_array_elements_text(p_f->'cities')))
  and (not p_f ? 'pwa' or coalesce(standalone,false) = (p_f->>'pwa')::boolean)
  and (not p_f ? 'first' or coalesce(visits,1)<=1)
  and (not p_f ? 'new' or not exists (select 1 from events o where o.vid=ev.vid and o.t < now() - make_interval(days=>p_days)))
