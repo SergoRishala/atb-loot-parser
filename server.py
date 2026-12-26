@@ -1636,7 +1636,7 @@ def fora_row(it):
         row["promo"] = it["promoTitle"]
     ratio = str(it.get("unit") or "").strip()
     if ratio and row["volume"] == "1 шт":                  # вага/об'єм з окремого поля API, як у Сільпо
-        vol, base, label = parse_volume(f"{row['name']} {ratio}")
+        vol, base, label = parse_volume(f"{row['name']} {ratio}", "кг" if ratio == "кг" else "шт")
         row.update(volume=vol, unit_price=price_per_unit(row["new_price"], base), unit_label=label)
     if cats:
         row["category"] = cats[0].get("name") or ""

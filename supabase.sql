@@ -151,7 +151,7 @@ create or replace function public.compare_page(p_q text default '', p_cat text d
     'image', img, 'volume', volume, 'discount', discount) order by new_price, store) items
   from i group by gid having count(distinct store) > 1),
  q as materialized (select * from g where (p_store = '' or p_store = any(stores)) and not exists (
-   select 1 from regexp_split_to_table(btrim(public.wn(p_q)), '\s+') w where w <> '' and position(w in g.txt) = 0)),
+   select 1 from regexp_split_to_table(btrim(public.wn(p_q)), '\s+') w where w <> '' and position(' ' || w in g.txt) = 0)),
  f as materialized (select * from q where p_cat = '' or cat = p_cat)
  select jsonb_build_object('all', (select count(*) from q), 'n', (select count(*) from f),
   'cats', coalesce((select jsonb_object_agg(cat, c) from (select cat, count(*) c from q group by cat) x), '{}'::jsonb),
