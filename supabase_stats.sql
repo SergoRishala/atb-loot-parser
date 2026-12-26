@@ -128,3 +128,48 @@ select coalesce(jsonb_agg(x order by t desc),'[]') from (select t, level, src, i
 
 revoke all on function an_ev(int,boolean), an_more(int,boolean), an_who(int,boolean,jsonb), an_product(text), an_logs(text,text,date,text) from public, anon, authenticated;
 grant execute on function an_ev(int,boolean), an_more(int,boolean), an_who(int,boolean,jsonb), an_product(text), an_logs(text,text,date,text) to service_role;
+
+-- ── Telegram адміна (notify.py): підсумок дня і скільки людей зараз на сайті. Без адміна, прихованих відвідувачів і ботів ──
+create or replace function an_day(p_day date) returns jsonb language sql stable as $$
+with b as (select (p_day::timestamp at time zone 'Europe/Kyiv') t0, ((p_day+1)::timestamp at time zone 'Europe/Kyiv') t1, ((p_day-1)::timestamp at time zone 'Europe/Kyiv') tp),
+adm as (select distinct vid from events, b where is_admin and t >= b.t0 - interval '30 days' and t < b.t1),
+al as (select e.*, e.t >= b.t0 cur from events e, b where e.t >= b.tp and e.t < b.t1
+  and not exists (select 1 from adm where adm.vid=e.vid) and not exists (select 1 from visitor_labels l where l.vid=e.vid and l.ignore)),
+hum as (select * from al where device is distinct from 'бот'),
+ev as (select * from hum where cur),
+nw as (select count(*) n from (select distinct vid from ev) v where not exists (select 1 from events x, b where x.vid=v.vid and x.t < b.t0)),
+s as (select lower(btrim(regexp_replace(data->>'q','^\.',''))) q, vid, sid, an_num(data->>'db') db from ev where type='search' and coalesce(btrim(data->>'q'),'')<>''),
+sd as (select lower(btrim(regexp_replace(data->>'q','^\.',''))) q, max(greatest(coalesce(an_num(data->>'live'),0),coalesce(an_num(data->>'shown'),0))) n from ev where type='search_done' group by 1),
+st as (select q, count(*) n, count(distinct vid) people, greatest(max(coalesce(db,0)), coalesce((select n from sd where sd.q=s.q),0)) found from s group by q),
+c as (select coalesce(data->>'key',data->>'name') key, count(*) n, count(distinct vid) people, (array_agg(data order by t desc))[1] d
+  from ev where type='cart_add' and data ? 'name' group by 1)
+select jsonb_build_object(
+ 'people',(select count(distinct vid) from ev), 'prev',(select count(distinct vid) from hum where not cur), 'new',(select n from nw),
+ 'sessions',(select count(distinct sid) from ev), 'bots',(select count(distinct vid) from al where cur and device='бот'),
+ 'searches',(select count(*) from s), 'search_people',(select count(distinct vid) from s),
+ 'carts',(select count(*) from ev where type='cart_add'), 'cart_people',(select count(distinct vid) from ev where type='cart_add'),
+ 'outs',(select count(*) from ev where type='out_click'), 'opens',(select count(*) from ev where type='product_open'),
+ 'top_q',(select coalesce(jsonb_agg(x),'[]') from (select q,n,people from st order by people desc,n desc,q limit 10) x),
+ 'zero',(select coalesce(jsonb_agg(x),'[]') from (select q,n,people from st where found=0 order by people desc,n desc,q limit 6) x),
+ 'top_cart',(select coalesce(jsonb_agg(x),'[]') from (select key,n,people,d->>'name' name,d->>'store' store,an_num(d->>'price') price,an_num(d->>'disc') disc from c order by people desc,n desc,key limit 10) x),
+ 'stores',(select coalesce(jsonb_agg(x),'[]') from (select data->>'store' store, count(distinct vid) people from ev
+   where type in ('store_open','radar_store') and data ? 'store' group by 1 order by 2 desc,1 limit 5) x),
+ 'cities',(select coalesce(jsonb_agg(x),'[]') from (select city, count(distinct vid) n from ev where city is not null group by 1 order by 2 desc,1 limit 6) x),
+ 'refs',(select coalesce(jsonb_agg(x),'[]') from (select coalesce(ref_host,'напряму') src, count(distinct vid) n from ev where type in ('visit','page') group by 1 order by 2 desc,1 limit 5) x),
+ 'bad_logins',(select count(*) from admin_log, b where path='/api/admin/login' and status in (401,429) and t>=b.t0 and t<b.t1),
+ 'errors',(select count(*) from logs, b where level='error' and t>=b.t0 and t<b.t1),
+ 'bot_new',(select count(*) from watchers, b where chat_id is not null and created>=b.t0 and created<b.t1),
+ 'db_at',(select max(updated_at) from products)) $$;
+
+create or replace function adm_live() returns int language sql stable as $$
+ select count(distinct vid)::int from events where t > now()-interval '10 min' and t <= now()+interval '1 min' and not coalesce(is_admin,false) and device is distinct from 'бот' $$;
+
+revoke all on function an_day(date), adm_live() from public, anon, authenticated;
+grant execute on function an_day(date), adm_live() to service_role;
+
+-- Розклад (pg_cron рахує в UTC, тому дві години на вибір, а чи зараз 00 за Києвом, перевіряємо самі; повтори о 00:05 і 00:20 — на випадок збою)
+create extension if not exists pg_cron;
+select cron.schedule('admin-day', '0,5,20 21,22 * * *', $$select net.http_post('https://naradari.vercel.app/api/cron/admin?k=day', timeout_milliseconds := 55000)
+  where extract(hour from now() at time zone 'Europe/Kyiv')=0$$);
+select cron.schedule('admin-live', '*/5 * * * *', $$select net.http_post('https://naradari.vercel.app/api/cron/admin?k=live', timeout_milliseconds := 55000) where public.adm_live() >= 10$$);
+select cron.schedule('cron-clean', '30 3 * * *', $$delete from cron.job_run_details where end_time < now()-interval '3 days'$$);

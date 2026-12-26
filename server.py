@@ -3310,6 +3310,8 @@ def log_event(level, msg, job=None, ctx=None, tb=None):
     if level != "info":
         print(f"[{level.upper()}] {msg}" + (f"\n{tb}" if tb else ""))
     _log_q.append(ev)
+    if level == "error" and PUBLIC and "notify" in globals():
+        notify.on_error(msg)                  # адмін дізнається про збій у Telegram
     if _log_flusher[0] is None or not _log_flusher[0].is_alive():
         _log_flusher[0] = threading.Thread(target=_log_flush_loop, daemon=True)
         _log_flusher[0].start()
@@ -3319,6 +3321,8 @@ def _log_flush_loop():
     while True:
         time.sleep(2)
         _log_flush()
+        if "notify" in globals():
+            notify.drain()
 
 
 def _log_flush():
@@ -5284,6 +5288,8 @@ def api_suggest():
         saved = True
     except Exception:
         pass
+    if notify.on_idea(name, text):
+        saved = True
     return jsonify({"ok": saved})
 
 
@@ -5817,6 +5823,7 @@ def _log_admin(resp):
                "detail": detail or None, "ip_hash": hashlib.sha256((_TRK_SALT + ip).encode()).hexdigest()[:16] if ip else None,
                "device": dev, "os": os_, "browser": br, "city": unquote(request.headers.get("X-Vercel-IP-City", "")) or None}
         supa_req("POST", "admin_log", data=json.dumps([row], ensure_ascii=False, default=str).encode(), headers={"Prefer": "return=minimal"})
+        notify.on_admin(row)                  # невірний пароль, новий вхід, небезпечна дія → адміну в Telegram
     except Exception:
         pass
     return resp
@@ -6252,7 +6259,7 @@ def _guard():
         return Response(_LOGIN_HTML, mimetype="text/html; charset=utf-8")
     if p.startswith("/api/admin"):
         return jsonify({"error": "Потрібен пароль адміністратора"}), 401
-    if not PUBLIC or p in ("/api/tg", "/api/watch", "/api/widget", "/api/cron/alerts"):   # бот, сповіщення відвідувачів і перевірка за розкладом
+    if not PUBLIC or p in ("/api/tg", "/api/watch", "/api/widget", "/api/cron/alerts", "/api/cron/admin"):   # бот, сповіщення відвідувачів і перевірка за розкладом
         return None
     if request.method in ("GET", "HEAD") and (p in _PUBLIC_OK or p.startswith(("/logos/", "/static/", "/icons/", "/sounds/"))):
         return None
@@ -7157,6 +7164,8 @@ def lan_ip():
 
 import radar  # noqa: E402  — сповіщення про знижки, Telegram-бот, новий домен
 radar.init(globals())
+import notify  # noqa: E402  — миттєві сповіщення адміну й підсумок дня
+notify.init(app)
 
 
 if __name__ == "__main__":

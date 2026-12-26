@@ -725,7 +725,8 @@ def scr_admin():
     else:
         t += "\n\n⚠️ Таблиць сповіщень ще немає." + NO_DB_ADM.replace("\n\n🛠 Для адміна: в", " В")
     return t, ik([("🔄 Оновити базу", "a:up"), ("🗄 База", "a:db")], [("📊 Статистика", "a:an:1"), ("👥 Люди в боті", "a:us")],
-                 [("📣 Розсилка", "a:bc"), ("🔔 Перевірити знижки", "a:run")], [("⚙️ Сайт", "a:set"), ("🧾 Журнал", "a:log")],
+                 [("📣 Розсилка", "a:bc"), ("🔔 Перевірити знижки", "a:run")], [("📬 Що мені надсилати", "a:nt"), ("📈 Сьогодні", "a:day")],
+                 [("⚙️ Сайт", "a:set"), ("🧾 Журнал", "a:log")],
                  [("🖥 Повна адмінка", site_url() + "/admin"), ("⟳", "a:st")])
 
 
@@ -889,6 +890,9 @@ def admin_cb(w, chat, a, p=()):
         return "🎬 " + H(m), ik([("⚙️ Сайт", "a:set"), ("← Адмінка", "a:st")])
     if a == "log":
         return scr_log()
+    if a in ("nt", "day"):
+        import notify
+        return notify.screen(a, [x for x in p if x])
     if a in ("us", "run", "bc", "bcx", "bcgo"):
         need(w)
     if a == "us":
@@ -940,6 +944,8 @@ def on_text(w, chat, t):
         if m and w["id"] and S["admin_pw"]() and int(m[1]) > time.time() and hmac.compare_digest(m[2], adm_sig(m[1])):
             db("PATCH", f"watchers?id=eq.{w['id']}", {"is_admin": True}, "return=minimal")
             w["is_admin"] = True
+            import notify
+            notify.on_new_admin(w.get("name"))
             send(chat, "🛠 Тепер ти адмін цього бота. У меню з'явилася кнопка «Адмінка».", menu(w))
             return send(chat, *scr_admin())
         if arg.startswith("adm_") and w["is_admin"]:
@@ -1274,6 +1280,8 @@ def api_cron():
     b = request.get_json(silent=True) or {}
     if b.get("msg") and abs(time.time() - float(b.get("ts") or 0)) < 300 and hmac.compare_digest(str(b.get("sig") or ""), kick_sig(b["ts"], b["msg"])):
         tell_admins(str(b["msg"])[:800])
+    import notify
+    notify.daily()                                            # запасний шлях: якщо о 00:00 підсумок не пішов, піде вранці
     if not has_db():
         return jsonify({"ok": True, "skipped": False, "note": "немає таблиць сповіщень"})
     try:
