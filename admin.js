@@ -109,7 +109,7 @@ PAGE.hist=a=>{const runs=a.runs||[],S=a.searches||[];
 let H=null,HB=null,HSEL="",HL=[],HDR=null;           // H — у редакторі, HB — відповідь сервера, HL — кружечки по порядку
 const HRS=[["🔍 Пошук",[["sw","Довжина",55,100,1,"%"],["sh","Висота",70,150,5,"%"]]],["↕️ Кнопка сортування",[["btn","Розмір кнопки",60,160,5,"%"],["ic","Розмір іконки",60,160,5,"%"]]],
  ["↔️ Відступи",[["gap","Між пошуком і кнопкою",0,40,1," px"],["side","Від країв екрана",0,40,1," px"],["top","Зверху",0,60,1," px"],["down","Від пошуку до магазинів",5,70,1," px"]]],["🏪 Кружечки магазинів",[["st","Розмір",60,140,5,"%"],["sgap","Відстань між ними",0,40,1," px"]]]];
-const HSPN={radar:["📡","Радар"],tg:["✈️","Telegram"],add:["➕","Додати"]};
+const HSPN={radar:["📡","Радар"],tg:["✈️","Telegram"],add:["➕","Запропонувати"]};
 PAGE.head=()=>'<div class="wait">Завантажую шапку…</div>';
 AFTER.head=async()=>{try{HB=await getJ("/api/admin/head")}catch(e){$("admin").innerHTML=`<div class="err">${esc(e.message)}</div>`;return}
  if(CUR!=="head")return;H=HB.head;HL=[];HSEL="";DOCKDIRTY=false;
@@ -117,6 +117,7 @@ AFTER.head=async()=>{try{HB=await getJ("/api/admin/head")}catch(e){$("admin").in
  $("admin").innerHTML=`<div class="dockp headp"><div class="card phc"><div class="phone" id="phone"><iframe id="phf" src="/?preview=1&notrack=1" title="Сайт" tabindex="-1" aria-hidden="true"></iframe></div>
    <p class="mut c">Це справжній сайт на телефоні. Зміни видно одразу, а відвідувачі побачать їх після збереження.</p></div>
   <div class="dcol">${card("🔀 Порядок магазинів",'<p class="mut">Перетягни магазин на нове місце. На телефоні спершу притримай його пальцем. Або торкнись і посунь стрілками.</p><div class="hmv" id="hmv"></div><div class="hts" id="hts"><div class="wait sm">Завантажую магазини…</div></div>')}
+   ${card("🏷 Кнопки під магазинами",'<p class="mut">Порядок, видимість і назва кожної кнопки. Порожня назва означає звичайну.</p><div id="hchips"><div class="wait sm">Завантажую…</div></div><button class="gray hadd" onclick="shopsGo()">＋ Нова категорія</button>')}
    ${card("🖼 Іконка сортування",'<div class="hics" id="hics"></div>')}
    ${HRS.map(([t,L])=>card(t,rng(L))).join("")}
    <div class="savebar" id="sbar"><span id="sbt"></span><button class="gray" onclick="hdReset()">Як було спочатку</button><button id="hdsave" onclick="hdSave()">💾 Зберегти на сайт</button></div></div></div>`;
@@ -125,13 +126,21 @@ AFTER.head=async()=>{try{HB=await getJ("/api/admin/head")}catch(e){$("admin").in
 function hdLoad(f,n){if(CUR!=="head"||$("phf")!==f)return;const w=f.contentWindow;if(!w||!w.headSet){$("hts").textContent="Сайт у рамці не відкрився. Онови сторінку.";return}
  if(!n){const s=w.document.createElement("style");s.textContent=".tabs{visibility:hidden!important}html{scrollbar-width:none}::-webkit-scrollbar{display:none}";w.document.head.appendChild(s)}
  w.headSet(H,true);if(!w.document.querySelector("#stories .st")&&n<60){setTimeout(()=>hdLoad(f,n+1),250);return}
- HL=w.headStores();hdTiles()}
+ HL=w.headStores();hdTiles();hdChips()}
 const hdW=()=>{const f=$("phf");return f&&f.contentWindow&&f.contentWindow.headSet?f.contentWindow:null};
 function hdDraw(){for(const [,L] of HRS)for(const [k,,,,,u] of L){$("h_"+k).value=H[k];$("hv_"+k).textContent=H[k]+u}
  $("hics").innerHTML=Object.entries(HB.icons).map(([k,p])=>`<button class="${H.icon===k?"on":""}" aria-pressed="${H.icon===k}" aria-label="Іконка ${k}" onclick="hdSet('icon','${k}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${p}</svg></button>`).join("");
  $("sbar").classList.toggle("dirty",DOCKDIRTY);$("sbt").textContent=DOCKDIRTY?"Є незбережені зміни":"На сайті зараз саме так";$("hdsave").disabled=!DOCKDIRTY;
  const w=hdW();if(w)w.headSet(H,true)}
 function hdSet(k,v){H[k]=v;DOCKDIRTY=true;hdDraw()}
+// рядок кнопок під магазинами: список дає сайт (chipList), тут порядок, вимикачі й назви
+function hdChips(){const w=hdW(),box=$("hchips");if(!w||!box)return;const L=w.chipList();
+ box.innerHTML=L.map((c,i)=>`<div class="dr ${c.on?"":"off"}"><input class="grow" value="${esc(c.name)}" placeholder="${esc(c.n)}" maxlength="30" aria-label="Назва кнопки: ${esc(c.n)}" oninput="hdChipName('${c.k}',this.value)">
+  <span class="mv"><button class="gray" ${i?"":"disabled"} onclick="hdChipMove(${i},-1)" aria-label="${esc(c.n)}: лівіше">←</button><button class="gray" ${i<L.length-1?"":"disabled"} onclick="hdChipMove(${i},1)" aria-label="${esc(c.n)}: правіше">→</button></span>
+  ${c.k==="g:"?'<span class="lock" title="Повертає до всіх магазинів, тому завжди видно">🔒</span>':sw(c.on,`hdChipOn('${c.k}',this.checked)`,c.n)}</div>`).join("")}
+function hdChipName(k,v){H.names={...H.names};v.trim()?H.names[k]=v.trim():delete H.names[k];DOCKDIRTY=true;hdDraw()}
+function hdChipOn(k,on){H.chipsOff=on?H.chipsOff.filter(x=>x!==k):[...H.chipsOff,k];DOCKDIRTY=true;hdDraw();hdChips()}
+function hdChipMove(i,d){const w=hdW();if(!w)return;const L=w.chipList().map(c=>c.k);[L[i],L[i+d]]=[L[i+d],L[i]];H.chips=L;DOCKDIRTY=true;hdDraw();hdChips()}
 const hdName=x=>(HSPN[x.k]||[])[1]||x.t||x.n;
 function hdTiles(){const box=$("hts"),was={};box.querySelectorAll("button").forEach(b=>was[b.dataset.k]=[b.offsetLeft,b.offsetTop]);
  box.querySelectorAll(".wait").forEach(e=>e.remove());const have={};box.querySelectorAll("button").forEach(b=>have[b.dataset.k]=b);
@@ -141,7 +150,7 @@ function hdTiles(){const box=$("hts"),was={};box.querySelectorAll("button").forE
  const i=HL.findIndex(x=>x.k===HSEL);$("hmv").innerHTML=i<0?"<small>Магазин не вибрано</small>":`<b>${esc(hdName(HL[i]))}<small>${i+1}-й з ${HL.length}</small></b><button class="gray" ${i?"":"disabled"} onclick="hdMove(0)">На початок</button><button class="gray" ${i?"":"disabled"} onclick="hdMove(${i-1})" aria-label="Лівіше">←</button><button class="gray" ${i<HL.length-1?"":"disabled"} onclick="hdMove(${i+1})" aria-label="Правіше">→</button>`}
 function hdMove(to){const i=HL.findIndex(x=>x.k===HSEL);if(i<0)return;const [x]=HL.splice(i,1);HL.splice(to,0,x);hdOrder()}
 function hdOrder(){H.order=HL.map(x=>x.k);DOCKDIRTY=true;hdDraw();hdTiles();const w=hdW();if(w&&HSEL)w.headSee(HSEL)}
-function hdReset(){H=JSON.parse(JSON.stringify(HB.def));DOCKDIRTY=true;hdDraw();const w=hdW();if(w){HL=w.headStores();HSEL="";hdTiles()}}
+function hdReset(){H=JSON.parse(JSON.stringify(HB.def));DOCKDIRTY=true;hdDraw();const w=hdW();if(w){HL=w.headStores();HSEL="";hdTiles();hdChips()}}
 async function hdSave(){$("hdsave").disabled=true;const d=await post("/api/admin/head",H,"Шапку збережено, на сайті зміниться за хвилину");if(d){HB=d;H=d.head;DOCKDIRTY=false}if(CUR==="head")hdDraw()}
 // мишкою тягнемо одразу, пальцем — після короткого притримування, щоб сторінка й далі горталась
 document.addEventListener("pointerdown",e=>{const b=e.target.closest("#hts button");if(!b||e.button||HDR)return;
@@ -303,10 +312,19 @@ async function saveIntro(cfg){const b={on:$("introOn").checked};if(cfg){try{b.cf
  const d=await post("/api/admin/intro",b,"");if(d){toast("✅ "+d.msg);ADM.intro={...ADM.intro,on:b.on,cfg:d.cfg}}if(CUR==="look"){$("admin").innerHTML=PAGE.look(ADM);mqDemo()}}
 
 // ── магазини ──
-PAGE.shops=a=>`<div class="grid g2">${card("🏪 Магазини на сайті",`<div class="shops">${(a.stores||[]).map(s=>{const n=((a.db||{}).stores||{})[s.name]||0;return `<button class="shop ${n?"":"dim"}" onclick="openStoreRows('${esc(s.name).replace(/&#39;/g,"\\'")}')">${shopLogo(s.name)}<b>${fmtN(n)}</b><small>${esc(s.name)}</small></button>`}).join("")}</div><p class="mut c">Порядок, кольори й категорії змінюються на самому сайті: <a href="/" target="_blank">Магазини → Змінити</a>.</p>`,{full:true,r:"товарів у базі"})}
- ${card("💌 Що просять гості",'<div id="sugBox" class="mut">Завантажую…</div>',{r:'<span id="sugN"></span>'})}
- ${card("➕ Додані вручну",(a.custom||[]).length?a.custom.map(c=>`<div class="hs"><span class="lg" style="--c:${esc(c.color||"#444")}"><b>${esc(c.name[0])}</b></span><span class="grow"><b>${esc(c.name)}</b><br><a class="sm" href="${/^https?:/.test(c.promo_url)?esc(c.promo_url):"#"}" target="_blank" rel="noopener">сторінка акцій ↗</a></span><button class="gray sm" onclick="delCustom('${esc(c.key)}','${esc(c.name).replace(/&#39;/g,"\\'")}')" aria-label="Видалити ${esc(c.name)}">🗑</button></div>`).join(""):'<div class="empty">🏪<p>Ще немає. Додаються на сайті кнопкою «＋ Додати» в кінці рядка магазинів.</p></div>')}</div>`;
-AFTER.shops=async()=>{try{const d=await getJ("/api/admin/suggestions"),L=d.items||[];if(!$("sugBox"))return;$("sugN").textContent=L.length||"";$("sugBox").className="";
+// редагування відбувається в самому сайті (/?edit=shops + shopedit.js), тут він у рамці
+let SHT="edit",SHNEW=false;
+PAGE.shops=a=>`<div class="seg shseg" role="tablist"><button data-t="edit" onclick="shTab('edit')">✏️ Редагувати</button><button data-t="sug" onclick="shTab('sug')">💌 Пропозиції <span id="sugN" class="cnt"></span></button><button data-t="cnt" onclick="shTab('cnt')">📦 Товари</button></div>
+ <div data-p="edit" class="shed"><iframe id="shf" src="/?edit=shops&notrack=1" title="Редактор магазинів і категорій"></iframe></div>
+ <div data-p="sug">${card("💌 Що просять гості",'<div id="sugBox" class="mut">Завантажую…</div>')}</div>
+ <div data-p="cnt" class="grid g2">${card("🏪 Магазини на сайті",`<div class="shops">${(a.stores||[]).map(s=>{const n=((a.db||{}).stores||{})[s.name]||0;return `<button class="shop ${n?"":"dim"}" onclick="openStoreRows('${esc(s.name).replace(/&#39;/g,"\\'")}')">${shopLogo(s.name)}<b>${fmtN(n)}</b><small>${esc(s.name)}</small></button>`}).join("")}</div>`,{full:true,r:"товарів у базі"})}
+ ${card("➕ Додані вручну",(a.custom||[]).length?a.custom.map(c=>`<div class="hs"><span class="lg" style="--c:${esc(c.color||"#444")}"><b>${esc(c.name[0])}</b></span><span class="grow"><b>${esc(c.name)}</b><br><a class="sm" href="${/^https?:/.test(c.promo_url)?esc(c.promo_url):"#"}" target="_blank" rel="noopener">сторінка акцій ↗</a></span><button class="gray sm" onclick="delCustom('${esc(c.key)}','${esc(c.name).replace(/&#39;/g,"\\'")}')" aria-label="Видалити ${esc(c.name)}">🗑</button></div>`).join(""):'<div class="empty">🏪<p>Ще немає. Додати можна у вкладці «Редагувати», кнопка «Підключити магазин».</p></div>')}</div>`;
+function shTab(t){SHT=t;document.querySelectorAll("#admin [data-p]").forEach(e=>e.hidden=e.dataset.p!==t);document.querySelectorAll(".shseg button").forEach(b=>{b.classList.toggle("on",b.dataset.t===t);b.setAttribute("aria-selected",b.dataset.t===t)})}
+// «＋ Нова категорія» з розділу «Шапка сайту»: відкриваємо редактор одразу на ній
+function shopsGo(){SHT="edit";SHNEW=true;go("shops")}
+function shWait(f,n){if(!SHNEW||$("shf")!==f)return;const w=f.contentWindow;let ok=false;try{ok=w.eval("typeof EDREADY!=='undefined'&&EDREADY")}catch(e){}
+ if(ok){SHNEW=false;w.spCat()}else if(n<80)setTimeout(()=>shWait(f,n+1),200)}
+AFTER.shops=async()=>{shTab(SHT);const f=$("shf");if(f)f.onload=()=>shWait(f,0);try{const d=await getJ("/api/admin/suggestions"),L=d.items||[];if(!$("sugBox"))return;$("sugN").textContent=L.length||"";$("sugBox").className="";
  $("sugBox").innerHTML=L.length?L.map(x=>`<div class="sug"><b>${esc(x.name)}</b><small>${fmtDate(x.at)}</small>${x.text?`<p>${esc(x.text)}</p>`:""}</div>`).join(""):'<div class="empty">💌<p>Поки нічого не пропонували.</p></div>'}catch(e){if($("sugBox"))$("sugBox").textContent="Не вдалося завантажити: "+e.message}};
 
 // ── Telegram ──

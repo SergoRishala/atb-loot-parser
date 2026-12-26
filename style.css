@@ -315,3 +315,8 @@ td.cc{padding:4px!important}td.cc .qty{gap:3px}td.cc .qty button{padding:2px 7px
 .hmv{min-height:44px;display:flex;align-items:center;gap:6px;margin-top:8px}.hmv b{flex:1;min-width:0;font-size:14px}.hmv small{display:block;font-weight:500;color:#676c76;font-size:12px}.hmv button{padding:10px 12px;white-space:nowrap}
 .hics{display:grid;grid-template-columns:repeat(auto-fill,minmax(56px,1fr));gap:10px}.hics button{aspect-ratio:1;max-height:72px;width:100%;background:#eff1f3;color:#222;border:2.5px solid transparent;border-radius:16px;padding:0;display:flex;align-items:center;justify-content:center}.hics svg{width:26px;height:26px}.hics button.on{border-color:#14161a;background:#fff}
 @media(max-width:900px){.headp .phone{height:calc(262px*var(--k))}.headp .phone iframe{top:0;bottom:auto;transform-origin:0 0;height:262px;clip-path:inset(0 round calc(34px/var(--k)))}}
+.hadd{margin-top:12px;width:100%}#hchips .dr input{min-width:0;padding:9px 11px}#hchips .dr.off input{opacity:.5}
+/* магазини */
+.shseg{display:flex;margin-bottom:14px;max-width:560px}.shseg button{flex:1;white-space:nowrap}[data-p][hidden]{display:none!important}
+.shed{border-radius:22px;overflow:hidden;background:#fff}.shed iframe{display:block;border:0;width:100%;height:calc(100dvh - 160px);min-height:420px}
+@media(max-width:900px){.shed iframe{height:calc(100dvh - 236px)}.shseg button{padding-left:6px;padding-right:6px;font-size:13px}}

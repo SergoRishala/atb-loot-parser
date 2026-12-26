@@ -12,7 +12,7 @@ gh auth status >/dev/null 2>&1 || gh auth login --web -p https
 gh auth setup-git
 if [ ! -d "$REPO/.git" ]; then git clone --depth 1 "$URL" "$REPO" || { read -n 1 -s -r; exit 1; }; fi
 cd "$REPO" && git pull --ff-only -q
-cp "$SRC"/server.py "$SRC"/mobile.html "$SRC"/index.html "$SRC"/app.js "$SRC"/admin.js "$SRC"/style.css "$SRC"/start.command .
+cp "$SRC"/server.py "$SRC"/mobile.html "$SRC"/index.html "$SRC"/app.js "$SRC"/admin.js "$SRC"/shopedit.js "$SRC"/style.css "$SRC"/start.command .
 mkdir -p public && cp "$SRC/tovars.json" public/tovars.json
 [ -f "$SRC/stores.json" ] && cp "$SRC/stores.json" .
 [ -f "$SRC/promos.json" ] && cp "$SRC/promos.json" .

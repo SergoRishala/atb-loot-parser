@@ -203,3 +203,23 @@ begin
 end $$;
 revoke all on function ai_take(text, integer, integer) from public, anon, authenticated;
 grant execute on function ai_take(text, integer, integer) to service_role;
+
+-- Вкладка «Рекомендації» на сайті: що за 30 днів клало в кошик (потім — відкривало) найбільше різних людей
+create or replace function recs_page(p_lim int default 120) returns jsonb language sql stable as $$
+with e as (select x.data->>'key' key, x.vid, x.type from events x
+   where x.t >= now()-interval '30 days' and x.type in ('cart_add','product_open') and x.data ? 'key'
+    and not coalesce(x.is_admin,false) and x.device is distinct from 'бот'
+    and not exists (select 1 from visitor_labels l where l.vid=x.vid and l.ignore)),
+r as (select key, count(distinct vid) filter (where type='cart_add') c, count(distinct vid) o from e group by 1),
+x as (select p.key,p.store,p.name,p.new_price,p.old_price,p.discount,p.image,p.url,p.volume,p.unit_price,p.unit_label,p.promo,p.category,p.subcategory,p.q,p.until,p.pop,
+   row_number() over (order by r.c desc, r.o desc, p.discount desc nulls last, p.key) rn
+  from r join products p on p.key=r.key)
+select coalesce(jsonb_agg(to_jsonb(x)-'rn' order by rn),'[]') from x where rn <= p_lim $$;
+revoke all on function recs_page(int) from public, anon, authenticated;
+grant execute on function recs_page(int) to service_role;
+
+-- Пропозиції магазинів від відвідувачів
+create table if not exists store_ideas (id bigint generated always as identity primary key, at timestamptz not null default now(), name text not null, text text not null default '');
+alter table store_ideas enable row level security;
+revoke all on store_ideas from public, anon, authenticated;
+grant select, insert, delete on store_ideas to service_role;

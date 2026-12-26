@@ -4446,9 +4446,11 @@ def clean_num(v, spec):
 
 def clean_head(v):
     v = v if isinstance(v, dict) else {}
-    order = v.get("order") if isinstance(v.get("order"), list) else []
-    ic = v.get("icon")
-    return {"order": [k for k in dict.fromkeys(x for x in order if isinstance(x, str)) if re.fullmatch(r"[\w-]{1,60}", k)][:200],
+    keys = lambda f, rx: [k for k in dict.fromkeys(x for x in (v.get(f) if isinstance(v.get(f), list) else []) if isinstance(x, str)) if re.fullmatch(rx, k)][:200]
+    names = v.get("names") if isinstance(v.get("names"), dict) else {}
+    ic, chip = v.get("icon"), r"shops|alerts|recs|g:[a-z0-9_]{0,30}"
+    return {"order": keys("order", r"[\w-]{1,60}"), "chips": keys("chips", chip), "chipsOff": [k for k in keys("chipsOff", chip) if k != "g:"],
+            "names": {k: " ".join(n.split())[:30] for k, n in list(names.items())[:60] if re.fullmatch(chip, k) and isinstance(n, str) and n.strip()},
             "icon": ic if isinstance(ic, str) and re.fullmatch(r"[a-z]{1,20}", ic) else "arrows", **clean_num(v, HEAD_NUM)}
 
 
@@ -5490,6 +5492,12 @@ def api_suggest():
         saved = True
     except Exception:
         pass
+    if supa_on():
+        try:
+            supa_req("POST", "store_ideas", data=json.dumps({"name": name, "text": text}, ensure_ascii=False).encode(), headers={"Prefer": "return=minimal"})
+            saved = True
+        except Exception:
+            log_exc("Пропозиція магазину")
     if notify.on_idea(name, text):
         saved = True
     return jsonify({"ok": saved})
@@ -5497,6 +5505,11 @@ def api_suggest():
 
 @app.route("/api/admin/suggestions")
 def api_admin_suggestions():
+    if supa_on():
+        try:
+            return jsonify({"items": supa_req("GET", "store_ideas?select=id,at,name,text&order=at.desc&limit=300").json(), "persistent": True})
+        except Exception as e:
+            return jsonify({"error": "База не відповіла: " + str(e)[:150]}), 502
     out, seen = [], set()
     if _kv():
         try:
@@ -6163,8 +6176,18 @@ def api_shops():
         return jsonify({})
 
 
-@app.route("/api/admin/shops", methods=["POST"])
+@app.route("/api/admin/shops", methods=["GET", "POST"])
 def api_admin_shops():
+    if request.method == "GET":                       # для редактора: якщо база не відповіла — чесна помилка, а не порожньо
+        if supa_on():
+            try:
+                return jsonify({"cfg": (supa_req("GET", "meta?k=eq.shops&select=v").json() or [{}])[0].get("v") or {}})
+            except Exception as e:
+                return jsonify({"error": "База не відповіла: " + str(e)[:150]}), 502
+        try:
+            return jsonify({"cfg": json.loads(SHOPS_FILE.read_text(encoding="utf-8")) if SHOPS_FILE.exists() else {}})
+        except Exception as e:
+            return jsonify({"error": str(e)[:150]}), 500
     cfg = clean_shops(request.get_json(force=True) or {})
     saved = []
     if supa_on():
@@ -6382,7 +6405,7 @@ def api_refresh():
 
 HERE = Path(__file__).resolve().parent
 STATIC = {"admin.js": "application/javascript; charset=utf-8", "index.html": "text/html", "style.css": "text/css", "app.js": "application/javascript", "mobile.html": "text/html",
-          "analytics.html": "text/html", "heat.js": "application/javascript"}
+          "analytics.html": "text/html", "heat.js": "application/javascript", "shopedit.js": "application/javascript; charset=utf-8"}
 
 
 def _static(name):
@@ -6421,6 +6444,12 @@ def heatmap_page():
     return redirect("/?heat=1&notrack=1")
 
 
+@app.route("/admin/shopedit.js")
+def shopedit_js():
+    """Редактор магазинів і категорій (розділ «Магазини» в адмінці)."""
+    return _static("shopedit.js")
+
+
 @app.route("/admin/heat.js")
 def heat_js():
     return _static("heat.js")
@@ -6449,7 +6478,7 @@ def mobile_page():
 
 # ═════════════════════════ БАЗА ТОВАРІВ tovars.json ═════════════════════════
 DB_FILE = DATA / "tovars.json"
-_PUBLIC_OK = ("/", "/m", "/api/stores", "/api/db", "/api/db/info", "/api/db/showcase", "/api/db/parts", "/api/db/page", "/api/compare", "/api/site", "/favicon.ico", "/api/search1", "/api/promos", "/api/suggest", "/api/probe", "/api/shops", "/api/ai/history", "/manifest.webmanifest")
+_PUBLIC_OK = ("/", "/m", "/api/stores", "/api/db", "/api/db/info", "/api/db/showcase", "/api/db/parts", "/api/db/page", "/api/recs", "/api/compare", "/api/site", "/favicon.ico", "/api/search1", "/api/promos", "/api/suggest", "/api/probe", "/api/shops", "/api/ai/history", "/manifest.webmanifest")
 
 # ─────────── пароль адміністратора ───────────
 # У коді пароля немає (навіть хеша: репозиторій відкритий). Він береться лише зі змінної середовища ADMIN_PASSWORD:
@@ -7411,6 +7440,12 @@ def _db_answer(make):
 def api_db_showcase():
     """Вітрина: 30 найкращих знижок кожного магазину."""
     return _db_answer(lambda: {"rows": _supa_read(f"rpc/showcase?n=30&select={PAGE_COLS}").json()})
+
+
+@app.route("/api/recs")
+def api_recs():
+    """Рекомендації: товари, які за 30 днів клало в кошик (потім — відкривало) найбільше різних людей."""
+    return _db_answer(lambda: {"rows": supa_req("POST", "rpc/recs_page", data=b'{"p_lim":120}').json()})
 
 
 @app.route("/api/db/parts")
