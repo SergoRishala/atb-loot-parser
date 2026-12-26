@@ -162,7 +162,7 @@ create or replace function public.compare_page(p_q text default '', p_cat text d
   union all                                    -- знайдене пошуком у магазині, чого немає в нашій базі
   select g.gid, g.title, g.image, g.size, g.cat, e.key, e.store, e.name, e.new_price, e.old_price, e.url, e.image, e.volume, e.discount, e.unit_price, e.unit_label
   from public.compare_groups g cross join lateral jsonb_to_recordset(g.ext) as e(key text, store text, name text, new_price numeric, old_price numeric, url text, image text,
-   volume text, discount numeric, unit_price numeric, unit_label text) where not exists (select 1 from public.products p where p.key = e.key)),
+   volume text, discount numeric, unit_price numeric, unit_label text) where g.ext <> '[]' and (select 1 from public.products p where p.key = e.key limit 1) is null),
  g as materialized (
   select gid, max(title) title, max(image) image, max(size) size, max(cat) cat, count(*) n, min(new_price) lo, max(new_price) hi,
    public.wn(string_agg(name, ' ')) txt, array_agg(store) stores,
