@@ -16,6 +16,5 @@
   "ease": "cubic-bezier(.65,0,.25,1)",
   "ord": "3"
  },
- "supabase_url": "https://juxscgcipxuaedbnzhbn.supabase.co",
- "supabase_anon": "sb_publishable_z1FKAb2RPlCtftjd3snP5w_iobTigJk"
+ "supabase_url": "https://juxscgcipxuaedbnzhbn.supabase.co"
 }

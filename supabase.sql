@@ -13,8 +13,7 @@ create index if not exists products_name_trgm on public.products using gin (name
 create table if not exists public.meta (k text primary key, v jsonb);
 alter table public.products enable row level security;
 alter table public.meta enable row level security;
-create policy "products readable by everyone" on public.products for select to anon, authenticated using (true);
-create policy "meta readable by everyone" on public.meta for select to anon, authenticated using (true);
+-- політик немає: читає й пише лише сервер секретним ключем (права публічного ключа забрано в кінці файлу)
 create or replace function public.showcase(n int default 30) returns setof public.products
 language sql stable set search_path = '' as $$
   select (x.p).* from (select p, row_number() over (partition by p.store order by p.discount desc, p.pop) as rn
@@ -120,3 +119,15 @@ revoke all on function public.watch_check(bigint,boolean) from public,anon,authe
 grant execute on function public.watch_match(text[],text[],text[],text[],int) to service_role;
 grant execute on function public.watch_find(text[],text[],text[],text[],int,int,int) to service_role;
 grant execute on function public.watch_check(bigint,boolean) to service_role;
+
+-- ── База закрита для публічного ключа (anon / authenticated): сайт ходить у неї лише через сервер ──
+drop policy if exists "products readable by everyone" on public.products;
+drop policy if exists "meta readable by everyone" on public.meta;
+grant execute on all functions in schema public to service_role;
+revoke all on all tables in schema public from anon, authenticated;
+revoke all on all sequences in schema public from anon, authenticated;
+revoke execute on all functions in schema public from public, anon, authenticated;
+alter default privileges for role postgres in schema public revoke all on tables from anon, authenticated;
+alter default privileges for role postgres in schema public revoke all on sequences from anon, authenticated;
+alter default privileges for role postgres in schema public revoke execute on functions from anon, authenticated;
+alter default privileges for role postgres revoke execute on functions from public;

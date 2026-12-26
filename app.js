@@ -369,13 +369,13 @@ function renderAdmin(){
     <button class="red" onclick="clearDb()">🗑 Очистити</button><span class="info" id="clMsg"></span></div>
    <div class="info" style="margin-top:6px">Перед очищенням робиться резервна копія файлом (tovars_backup_…json у папці проєкту). Зміни одразу йдуть і в Supabase, якщо є секретний ключ.</div></div>
   <div class="apanel"><h3>☁️ База в Supabase</h3>
-   <div class="srow"><span class="info">${(a.supa||{}).url?`Проєкт: <b>${esc(a.supa.url)}</b> · читання ${a.supa.anon?"✅":"⚠ немає публічного ключа"} · запис ${a.supa.key?"✅":"⚠ немає секретного ключа"}${a.supa.last?" · останнє перенесення "+fmtDate(a.supa.last):""}`:"⚠ Supabase не налаштовано"}</span></div>
+   <div class="srow"><span class="info">${(a.supa||{}).url?`Проєкт: <b>${esc(a.supa.url)}</b> · читання й запис ${a.supa.key?"✅":"⚠ немає секретного ключа"}${a.supa.last?" · останнє перенесення "+fmtDate(a.supa.last):""}`:"⚠ Supabase не налаштовано"}</span></div>
    <div class="srow" style="margin-top:8px"><button onclick="supaTest()">🔌 Перевірити зв'язок</button><button onclick="supaPush()">☁️ Перенести базу в Supabase зараз</button>
     ${(a.supa||{}).url?`<a class="btnlink" target="_blank" rel="noopener" href="https://supabase.com/dashboard/project/${esc(a.supa.url.split("//")[1].split(".")[0])}/editor">🗄 Відкрити базу в Supabase</a>`:""}<span class="info" id="supaMsg"></span></div>
    <div id="supaTest" class="stest"></div>
    ${(a.supa||{}).key&&!a.public?"":`<div class="srow" style="margin-top:10px"><label>Секретний ключ (Supabase → Project Settings → API Keys → secret / service_role):</label>
     <input id="supaKey" type="password" placeholder="sb_secret_… або eyJ…" style="width:320px"><button onclick="saveSupa()">💾 Зберегти</button><span class="info" id="supaSaved"></span></div>`}
-   <div class="info" style="margin-top:6px">Сайт бере товари прямо з Supabase: спершу найкращі знижки кожного магазину (миттєво), а всю базу довантажує у фоні. Після кожного оновлення товарів база сама переноситься в Supabase, якщо є секретний ключ.${a.public?" На Vercel ключ додається в Settings → Environment Variables як SUPABASE_SERVICE_KEY.":" Ключ зберігається лише в admin.json на цьому Mac і на GitHub не потрапляє."}</div></div>
+   <div class="info" style="margin-top:6px">Сайт бере товари через наш сервер (браузер до бази напряму не звертається): спершу найкращі знижки кожного магазину (миттєво), а всю базу довантажує у фоні. Після кожного оновлення товарів база сама переноситься в Supabase, якщо є секретний ключ.${a.public?" На Vercel ключ додається в Settings → Environment Variables як SUPABASE_SERVICE_KEY.":" Ключ зберігається лише в admin.json на цьому Mac і на GitHub не потрапляє."}</div></div>
   <div class="apanel"><h3>📤 Публікація бази на сайт (GitHub → Vercel)</h3>
    <div class="srow"><button onclick="publishDb()">📤 Викласти базу на сайт зараз</button><span class="info" id="pubMsg">${(a.site||{}).gh_token?"Токен є ("+esc(a.site.gh_token)+")"+(a.gh_env?" — з налаштувань Vercel":""):"⚠ Немає GitHub-токена — публікація не працюватиме"}</span></div>
    ${a.gh_env?"":`<div class="srow" style="margin-top:10px"><label>GitHub-токен (Fine-grained, доступ до репозиторію atb-loot-parser, Contents: Read and write):</label>
@@ -463,11 +463,9 @@ async function clearDb(){const sc=$("clScope").value,st=$("clStore").value;
   const d=await r.json();$("clMsg").textContent=r.ok?"✅ "+d.msg:"⚠ "+d.error}catch(e){$("clMsg").textContent="⚠ "+e}}
 async function supaTest(){const box=$("supaTest");box.innerHTML='<div class="info">Перевіряю…</div>';
  const rows=[];
- try{const st=await (await fetch("/api/site",{cache:"no-store"})).json();const sb=st.supabase;const t=performance.now();
-  if(!sb)rows.push({name:"Браузер → Supabase",ok:false,ms:0,msg:"сайт не отримав адресу/ключ Supabase"});
-  else{const r=await fetch(sb.url+"/rest/v1/rpc/showcase?n=1&select=store",{headers:{apikey:sb.anon}});const j=r.ok?await r.json():null;
-   rows.push({name:"Браузер → Supabase (як бачать покупці)",ok:r.ok,ms:Math.round(performance.now()-t),msg:r.ok?`вітрина відповідає, магазинів: ${new Set(j.map(x=>x.store)).size}`:"помилка "+r.status})}}
- catch(e){rows.push({name:"Браузер → Supabase",ok:false,ms:0,msg:String(e)})}
+ try{const t=performance.now(),r=await fetch("/api/db/showcase?v=test"+Date.now()),d=r.ok?await r.json():null;
+  rows.push({name:"Сайт → сервер → база (як бачать покупці)",ok:r.ok,ms:Math.round(performance.now()-t),msg:r.ok?`вітрина відповідає, магазинів: ${new Set(d.rows.map(x=>x.store)).size}`:"помилка "+r.status})}
+ catch(e){rows.push({name:"Сайт → сервер → база",ok:false,ms:0,msg:String(e)})}
  try{const d=await (await fetch("/api/admin/supabase/test")).json();rows.push(...d.checks.map(c=>({...c,name:"Сервер: "+c.name})))}
  catch(e){rows.push({name:"Сервер",ok:false,ms:0,msg:String(e)})}
  box.innerHTML=rows.map(c=>`<div class="${c.ok?"ok":"bad"}">${c.ok?"✅":"❌"} <b>${esc(c.name)}</b> — ${esc(c.msg)} <small>${c.ms} мс</small></div>`).join("")}

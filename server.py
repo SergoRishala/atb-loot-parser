@@ -5025,7 +5025,7 @@ def api_admin_supabase():
     d = request.get_json(force=True) or {}
     with _admin_lock:
         ad = load_admin()
-        for f, k in (("url", "supabase_url"), ("key", "supabase_key"), ("anon", "supabase_anon")):
+        for f, k in (("url", "supabase_url"), ("key", "supabase_key")):
             v = str(d.get(f) or "").strip()
             if v:
                 if f == "url" and not re.match(r"^https://[a-z0-9-]+\.supabase\.co/?$", v):
@@ -5033,10 +5033,11 @@ def api_admin_supabase():
                 ad["site"][k] = v.rstrip("/")
         save_admin(ad)
     sc = supa_cfg()
-    if sc["url"] and sc["anon"]:                  # публічна частина (адреса + ключ лише для читання) — у site.json для сайту
+    if sc["url"]:                                 # адреса (без ключа) — у site.json, щоб сервер на Vercel її знав
         try:
             sj = json.loads(INTRO_FILE.read_text(encoding="utf-8")) if INTRO_FILE.exists() else {}
-            sj.update(supabase_url=sc["url"], supabase_anon=sc["anon"])
+            sj.update(supabase_url=sc["url"])
+            sj.pop("supabase_anon", None)
             INTRO_FILE.write_text(json.dumps(sj, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         except Exception:
             pass
@@ -5049,7 +5050,7 @@ def api_admin_supabase():
 
 @app.route("/api/admin/supabase/test")
 def api_admin_supabase_test():
-    """Перевірка зв'язку з Supabase: читання (публічним ключем) і запис (секретним)."""
+    """Перевірка зв'язку з Supabase: читання й запис секретним ключем."""
     c = supa_cfg()
     checks = []
 
@@ -5061,13 +5062,10 @@ def api_admin_supabase_test():
         except Exception as e:
             checks.append({"name": name, "ok": False, "ms": int((time.time() - t) * 1000), "msg": str(e)[:200]})
 
-    def read_public():
-        if not c["anon"]:
-            raise RuntimeError("немає публічного ключа")
-        r = requests.get(c["url"] + "/rest/v1/products?select=key", timeout=20,
-                         headers={"apikey": c["anon"], "Prefer": "count=exact", "Range": "0-0"})
-        if r.status_code >= 300:
-            raise RuntimeError(f"Supabase {r.status_code}: {r.text[:120]}")
+    def read_products():
+        if not c["key"]:
+            raise RuntimeError("немає секретного ключа (SUPABASE_SERVICE_KEY)")
+        r = supa_req("GET", "products?select=key", headers={"Prefer": "count=exact", "Range": "0-0"})
         return f"товарів у базі: {int(r.headers.get('Content-Range', '*/0').split('/')[-1] or 0):,}".replace(",", " ")
 
     def write_secret():
@@ -5090,7 +5088,7 @@ def api_admin_supabase_test():
     if not c["url"]:
         checks.append({"name": "Налаштування", "ok": False, "ms": 0, "msg": "адреса Supabase не задана"})
     else:
-        step("Читання (як відвідувач сайту)", read_public)
+        step("Читання товарів", read_products)
         step("Відомості про базу", read_meta)
         step("Запис (як парсер)", write_secret)
     return jsonify({"ok": all(x["ok"] for x in checks), "checks": checks, "url": c["url"],
@@ -6070,7 +6068,7 @@ def mobile_page():
 
 # ═════════════════════════ БАЗА ТОВАРІВ tovars.json ═════════════════════════
 DB_FILE = DATA / "tovars.json"
-_PUBLIC_OK = ("/", "/m", "/api/stores", "/api/db", "/api/db/info", "/api/site", "/favicon.ico", "/api/search1", "/api/promos", "/api/suggest", "/api/probe", "/api/shops", "/api/ai/history", "/manifest.webmanifest")
+_PUBLIC_OK = ("/", "/m", "/api/stores", "/api/db", "/api/db/info", "/api/db/showcase", "/api/db/page", "/api/site", "/favicon.ico", "/api/search1", "/api/promos", "/api/suggest", "/api/probe", "/api/shops", "/api/ai/history", "/manifest.webmanifest")
 
 # ─────────── пароль адміністратора ───────────
 # У коді пароля немає (навіть хеша: репозиторій відкритий). Він береться лише зі змінної середовища ADMIN_PASSWORD:
@@ -6309,7 +6307,8 @@ def merge_db(products, tag=None):
 
 # ─────────── Supabase: постійна база в хмарі (замість файлу tovars.json) ───────────
 # SUPABASE_URL і SUPABASE_SERVICE_KEY (секретний, лише на сервері) — у Vercel → Environment Variables
-# або в адмінці на Mac; SUPABASE_ANON_KEY (публічний, тільки читання) віддаємо сторінці.
+# або в адмінці на Mac. Браузер до Supabase не звертається й не знає ні адреси, ні ключа: товари він бере
+# з /api/db/showcase і /api/db/page, а публічному ключу в самій базі заборонено все (supabase.sql, кінець файлу).
 SUPA_COLS = ("key", "store", "name", "new_price", "old_price", "discount", "image", "url", "volume", "unit_price",
              "unit_label", "promo", "category", "subcategory", "category_url", "subcategory_url", "q", "until", "seen")
 _supa_state = {"pulled": False, "info": None, "info_t": 0, "last": None}
@@ -6325,8 +6324,7 @@ def supa_cfg():
         sj = {}
     url = (os.environ.get("SUPABASE_URL") or site.get("supabase_url") or sj.get("supabase_url") or "").strip().rstrip("/")
     key = (os.environ.get("SUPABASE_SERVICE_KEY") or os.environ.get("SUPABASE_SERVICE_ROLE_KEY") or site.get("supabase_key") or "").strip()
-    anon = (os.environ.get("SUPABASE_ANON_KEY") or site.get("supabase_anon") or sj.get("supabase_anon") or "").strip()
-    return {"url": url, "key": key, "anon": anon}
+    return {"url": url, "key": key}
 
 
 def supa_on():
@@ -6334,14 +6332,12 @@ def supa_on():
     return bool(c["url"] and c["key"])
 
 
-def supa_read_on():
-    c = supa_cfg()
-    return bool(c["url"] and (c["key"] or c["anon"]))
+supa_read_on = supa_on           # читати теж можна лише секретним ключем
 
 
 def supa_req(method, path, headers=None, **kw):
     c = supa_cfg()
-    k = c["key"] or c["anon"]                       # читати можна й публічним ключем, писати — лише секретним
+    k = c["key"]
     h = {"apikey": k, "Content-Type": "application/json"}
     if not k.startswith("sb_"):
         h["Authorization"] = f"Bearer {k}"
@@ -6796,7 +6792,7 @@ def api_admin():
         "gh_env": bool(os.environ.get("GITHUB_TOKEN")), "public": PUBLIC, "intro": get_intro(), "kv": bool(_kv()),
         "ai_tab": ai_enabled(), "ui": ui_cfg(),
         "ui_acts": [{"k": a, "n": n, "opts": [[f, t] for f, t in ui_opts(a).items()]} for a, (n, _) in UI_ACTS.items()],
-        "supa": {"url": supa_cfg()["url"], "anon": bool(supa_cfg()["anon"]), "key": bool(supa_cfg()["key"]),
+        "supa": {"url": supa_cfg()["url"], "key": bool(supa_cfg()["key"]),
                  "env": bool(os.environ.get("SUPABASE_URL")), "last": _supa_state["last"]}, "db": db_info(),
         "running": j if job and job.status == "running" else None,
         "stores": [s for s in STORES if s["ready"]],
@@ -6808,10 +6804,9 @@ def api_site():
     """Налаштування сайту для покупців (з адмін-панелі). Ключ ШІ сюди не віддаємо."""
     st = load_admin()["site"]
     it = get_intro()
-    sc = supa_cfg()
     return jsonify({"marquee_speed": st.get("marquee_speed", 25), "ai_chat": bool(ai_key()), "ai_tab": ai_enabled(), "ai": bool((st.get("ai_key") or "").strip()) and not PUBLIC,
                     "public": PUBLIC, "admin": is_admin(), "intro": it["on"], "intro_cfg": it["cfg"], "ui": ui_cfg(),
-                    "supabase": ({"url": sc["url"], "anon": sc["anon"]} if sc["url"] and sc["anon"] else None)})
+                    "db": db_version()})
 
 
 @app.route("/sounds/<fn>")
@@ -6961,6 +6956,81 @@ def api_db():
         r = Response(path.read_bytes(), mimetype="application/json")
     r.headers["Cache-Control"] = "no-cache"
     return r
+
+
+# ── товари для сторінки: сервер сам читає Supabase, а CDN Vercel тримає готову відповідь ──
+# v у адресі — версія бази з /api/site: після оновлення бази адреси нові, тож старий кеш нікому не дістанеться.
+PAGE_COLS = "key,store,name,new_price,old_price,discount,image,url,volume,unit_price,unit_label,promo,category,subcategory,q,until,pop"
+PAGE_SIZE = 3000                        # відповідь функції Vercel обмежена 4,5 МБ, а 3000 товарів — це близько 1,3 МБ
+
+
+def db_version():
+    """Коротка мітка поточної бази; None — Supabase не налаштовано, сторінка візьме файл бази."""
+    if not supa_read_on():
+        return None
+    try:
+        i = supa_info()
+        return hashlib.md5(json.dumps([i.get("updated"), i.get("merged"), i.get("count")]).encode()).hexdigest()[:10]
+    except Exception:
+        return "0"                      # база не відповіла — сторінка все одно спробує завантажити товари
+
+
+def _supa_read(path, headers=None):
+    """Читання з повторами: велика вибірка інколи не встигає в ліміт часу бази."""
+    for t in range(3):
+        try:
+            return supa_req("GET", path, headers=headers)
+        except Exception:
+            if t == 2:
+                raise
+            time.sleep(0.4 * (t + 1))
+
+
+def _db_answer(make):
+    if not supa_read_on():
+        return jsonify({"error": "База не налаштована"}), 503
+    try:
+        r = Response(json.dumps(make(), ensure_ascii=False, separators=(",", ":")), mimetype="application/json")
+    except Exception:
+        log_exc("Товари для сторінки")
+        r = jsonify({"error": "База зараз не відповідає"})
+        r.status_code = 503
+        r.headers["Cache-Control"] = "no-store"
+        return r
+    r.headers["Cache-Control"] = "public, max-age=0, must-revalidate"
+    r.headers["Vercel-CDN-Cache-Control"] = "max-age=600, stale-while-revalidate=3600"
+    return r
+
+
+@app.route("/api/db/showcase")
+def api_db_showcase():
+    """Вітрина: 30 найкращих знижок кожного магазину."""
+    return _db_answer(lambda: {"rows": _supa_read(f"rpc/showcase?n=30&select={PAGE_COLS}").json()})
+
+
+@app.route("/api/db/page")
+def api_db_page():
+    """Уся база частинами: ?p=0,1,2…; у першій є total — скільки товарів загалом."""
+    p = request.args.get("p", "0")
+    if not re.fullmatch(r"\d{1,3}", p):
+        return jsonify({"error": "невірний номер частини"}), 400
+    start = int(p) * PAGE_SIZE
+
+    def make():
+        def part(a):
+            h = {"Range": f"{a}-{a + 999}"}
+            if a == 0:                      # лише для першої частини: за межами бази запит із підрахунком дає помилку 416
+                h["Prefer"] = "count=exact"
+            return _supa_read(f"products?select={PAGE_COLS}&order=pop.asc,key.asc", headers=h)
+        total = None
+        rows = []
+        with ThreadPoolExecutor(3) as ex:
+            for r in ex.map(part, range(start, start + PAGE_SIZE, 1000)):
+                if start == 0 and total is None:
+                    total = int(r.headers.get("Content-Range", "*/0").split("/")[-1] or 0)
+                rows += r.json()
+        return {"total": total, "size": PAGE_SIZE, "rows": rows}
+    return _db_answer(make)
 
 
 @app.route("/api/lan")

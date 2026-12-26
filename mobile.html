@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="icon" href="/icons/logo.svg?v=25.14" type="image/svg+xml"><link rel="alternate icon" href="/icons/favicon-32.png?v=25.14"><link rel="apple-touch-icon" href="/icons/icon-180.png?v=25.14"><link rel="manifest" href="/manifest.webmanifest"><meta name="apple-mobile-web-app-title" content="На радарі">
+<link rel="icon" href="/icons/logo.svg?v=25.15" type="image/svg+xml"><link rel="alternate icon" href="/icons/favicon-32.png?v=25.15"><link rel="apple-touch-icon" href="/icons/icon-180.png?v=25.15"><link rel="manifest" href="/manifest.webmanifest"><meta name="apple-mobile-web-app-title" content="На радарі">
 <title>На радарі: знижки з усіх магазинів</title>
 <meta name="description" content="Знижки з АТБ, Сільпо, Єви, аптек та інших магазинів в одному місці. Постав товар на радар і дізнайся першим, коли він подешевшає.">
 <meta property="og:title" content="На радарі: знижки з усіх магазинів"><meta property="og:image" content="https://naradari.vercel.app/icons/icon-512.png">
@@ -1150,7 +1150,7 @@ svg.fxbg path{fill:var(--bc)}
 #groups .chip.shopsb{background:#111;color:#fff}
 </style>
 </head>
-<link rel="preconnect" href="https://juxscgcipxuaedbnzhbn.supabase.co" crossorigin><link rel="preconnect" href="https://wsrv.nl">
+<link rel="preconnect" href="https://wsrv.nl">
 <body>
 <div id="intro" hidden aria-label="Заставка, натисни, щоб пропустити"><div class="ih" id="introH"><small>Понад</small><span class="n" id="introN">0</span><span class="t">товарів<br>в одному місці</span></div></div>
 <script>try{if(!/[?&]intro=1/.test(location.search)&&(sessionStorage.getItem("introSeen")||localStorage.getItem("introOff")==="1"||matchMedia("(prefers-reduced-motion: reduce)").matches)){}else document.getElementById("intro").hidden=false}catch(e){}</script>
@@ -1159,7 +1159,7 @@ svg.fxbg path{fill:var(--bc)}
   <form class="sform" id="sform" action="javascript:void 0" onsubmit="event.preventDefault();doSearch();return false"><label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
    <input id="q" placeholder="Пошук товарів або брендів" autocomplete="off" enterkeyhint="search"><button type="button" class="clr hidden" id="qx" aria-label="Очистити">✕</button><button type="button" class="sgo ex hidden" id="qex">Точний</button><button type="submit" class="sgo" id="qgo">Пошук</button></label></form>
   <button class="round" onclick="openSort()" aria-label="Сортувати"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#222" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/></svg><span class="dot hidden" id="sortDot"></span></button>
-  <span class="sver" id="sver" title="Версія сайту">v 25.14</span>
+  <span class="sver" id="sver" title="Версія сайту">v 25.15</span>
  </div>
  <div id="dbView" class="dbv hidden"><div class="dbv-h"><b>🗄 База товарів</b><input id="dbq" placeholder="Пошук у базі: назва, магазин, акція…" oninput="dbRender(0)" autocomplete="off">
   <select id="dbs" onchange="dbRender(0)"></select><span id="dbn" class="dbn"></span><button class="xbtn" onclick="closeDbView()">✕</button></div>
@@ -2451,7 +2451,7 @@ function radarDraw(){RDV=null;radarFoot();RDT.forEach(clearTimeout);RDT=[];const
  el.innerHTML=`<div class="rd-w"><svg class="rd-g" fill="none" stroke="rgba(74,255,140,.2)">${g}</svg><div class="rd-o"><div class="rd-s"><div class="rd-r"><i></i></div></div><div class="rd-r rd-l"><i></i></div></div></div>`;const wd=el.firstChild;
  const t0=performance.now();$("rdN").textContent="0";$("rdT").textContent="Сканую магазини…";
  const go=()=>{if(!$("rdp").classList.contains("on"))return;
-  if((SB?!FULL:!ROWS.length)&&performance.now()-t0<25000){RDT.push(setTimeout(go,250));return}      // чекаємо всю базу, а не лише вітрину
+  if((DBV?!FULL:!ROWS.length)&&performance.now()-t0<25000){RDT.push(setTimeout(go,250));return}      // чекаємо всю базу, а не лише вітрину
   const by={};for(const r of ROWS)if((r.discount||0)>0)by[r.store]=(by[r.store]||0)+1;
   const L=STORES.filter(s=>!isHid(s.k)&&by[s.n]).map(s=>({s,n:by[s.n]})).sort((a,b)=>b.n-a.n);
   if(!L.length){$("rdT").textContent="Поки жодної знижки. База саме оновлюється";RDT.push(setTimeout(go,3000));return}
@@ -2620,15 +2620,15 @@ async function load(){
  skeleton();
  try{
   if(!/^https?:/.test(location.protocol))throw 0;
-  try{const st=await (await fetch("/api/site",{cache:"no-store"})).json();PUBLIC=!!st.public&&!st.admin;IS_ADMIN=!!st.admin;document.body.classList.toggle("public",PUBLIC);SB=st.supabase||null;AI_ON=!!st.ai;aiTab(st.ai_tab!==false);uiSet(st.ui)}catch(e){}
-  if(SB){await loadSupabase();return afterLoad()}           // база — тільки Supabase, без запасних копій
+  try{const st=await (await fetch("/api/site",{cache:"no-store"})).json();PUBLIC=!!st.public&&!st.admin;IS_ADMIN=!!st.admin;document.body.classList.toggle("public",PUBLIC);DBV=st.db||null;AI_ON=!!st.ai;aiTab(st.ai_tab!==false);uiSet(st.ui)}catch(e){}
+  if(DBV){await loadShowcase();return afterLoad()}          // база — тільки через наш сервер, без запасних копій
   let r=PUBLIC?await fetch("/tovars.json").catch(()=>null):null;      // публічна версія: база як статичний файл (CDN)
   if(r&&r.ok){try{const [inf,st2]=await Promise.all([fetch("/api/db/info",{cache:"no-store"}).then(x=>x.json()),r.clone().json()]);
    if(inf.count>(st2.count||0))r=null}catch(e){}}                    // на сервері вже свіжіша (напр., щойно оновили в адмінці)
   if(!r||!r.ok)r=await fetch("/api/db",{cache:"no-store"});if(!r.ok)throw 0;
   const d=await r.json();
   ROWS=d.products.map((p,i)=>({...p,key:p.key||p.url||p.store+p.name,pop:i}));SRC="db";
- }catch(e){if(SB||/^https?:/.test(location.protocol)){ROWS=[];SRC="db"}else{ROWS=SAMPLE;SRC="sample"}}
+ }catch(e){if(DBV||/^https?:/.test(location.protocol)){ROWS=[];SRC="db"}else{ROWS=SAMPLE;SRC="sample"}}
  afterLoad();
 }
 async function afterLoad(){
@@ -2637,25 +2637,25 @@ async function afterLoad(){
  if(SRC==="db"){try{(await (await fetch("/api/stores",{cache:"no-store"})).json()).filter(s=>s.custom).forEach(addCustomStore)}catch(e){}}
  renderAll();
 }
-// ── база в Supabase: спершу «вітрина» (найкращі знижки кожного магазину) — сторінка з'являється миттєво,
-//    а вся база довантажується у фоні паралельними шматками ──
-let SB=null,FULL=false;
-const SBCOLS="key,store,name,new_price,old_price,discount,image,url,volume,unit_price,unit_label,promo,category,subcategory,q,until,pop";
-const sbGet=(path,h={})=>fetch(SB.url+"/rest/v1/"+path,{headers:Object.assign({apikey:SB.anon},h)});
+// ── база: сторінка питає лише наш сервер (/api/db/…), до Supabase браузер не звертається.
+//    Спершу «вітрина» (найкращі знижки кожного магазину) — сторінка з'являється миттєво,
+//    а вся база довантажується у фоні частинами ──
+let DBV=null,FULL=false;
+const dbGet=async path=>{const r=await fetch("/api/db/"+path+(path.includes("?")?"&":"?")+"v="+encodeURIComponent(DBV));if(!r.ok)throw r.status;return r.json()};
 const sbRow=r=>{for(const k in r)if(r[k]==null&&k!=="old_price"&&k!=="unit_price"&&k!=="q"&&k!=="until")r[k]="";if(r.q==null)delete r.q;if(r.until==null)delete r.until;return r};
-async function loadSupabase(){
+async function loadShowcase(){
  // вітрина (по 30 товарів магазину) — швидко; якщо база «холодна» і запит не встиг — пробуємо ще, а далі вантажимо повну
- for(let t=0;t<3;t++){try{const r=await sbGet("rpc/showcase?n=30&select="+SBCOLS);if(r.ok){
-   const L=(await r.json()).map(sbRow).sort((a,b)=>a.pop-b.pop);ROWS=L;SRC="db";if(L.length){loadFull();return true}}}catch(e){}
+ for(let t=0;t<3;t++){try{const L=(await dbGet("showcase")).rows.map(sbRow).sort((a,b)=>a.pop-b.pop);
+   ROWS=L;SRC="db";if(L.length){loadFull();return true}}catch(e){}
   await new Promise(r=>setTimeout(r,600*(t+1)))}
  ROWS=[];SRC="db";loadFull();return false}
+async function dbPage(p){for(let t=0;t<3;t++){try{return await dbGet("page?p="+p)}catch(e){await new Promise(r=>setTimeout(r,500*(t+1)))}}return null}
 async function loadFull(){
- try{const h=await sbGet("products?select=key",{Prefer:"count=exact",Range:"0-0"});
-  const n=+((h.headers.get("Content-Range")||"/0").split("/")[1])||0;if(!n)return;
-  const pages=[];for(let a=0;a<n;a+=1000)pages.push(a);const out=new Array(pages.length);let i=0;
-  await Promise.all(Array.from({length:6},async()=>{while(i<pages.length){const j=i++,a=pages[j];
-   for(let t=0;t<3;t++){try{const r=await sbGet(`products?select=${SBCOLS}&order=pop.asc,key.asc`,{Range:`${a}-${a+999}`});if(r.ok){out[j]=await r.json();break}}catch(e){}}}}));
-  if(out.some(x=>!x)){if(!ROWS.length&&!loadFull.retry){loadFull.retry=1;setTimeout(loadFull,1500)}return}
+ try{const first=await dbPage(0);
+  if(first&&!first.total)return;
+  const out=first?new Array(Math.ceil(first.total/first.size)):[null];if(first){out[0]=first.rows;let i=1;
+   await Promise.all(Array.from({length:4},async()=>{while(i<out.length){const j=i++,d=await dbPage(j);if(d)out[j]=d.rows}}))}
+  if(Array.from(out).some(x=>!x)){if(!ROWS.length&&!loadFull.retry){loadFull.retry=1;setTimeout(loadFull,1500)}return}
   ROWS=out.flat().map(sbRow);FULL=true;indexRows(ROWS);mvCart();
   const y=scrollY,typing=document.activeElement===$("q");
   if(!typing){renderAll();requestAnimationFrame(()=>scrollTo(0,y))}else renderList(true);
@@ -2990,8 +2990,7 @@ let SHOPS=null;                                   // збережене нала
 const SHOP_BASE=STORES.map(s=>({...s}));          // вбудовані магазини — щоб можна було «скинути»
 async function loadShops(){
  try{let v=null;
-  if(SB){const r=await sbGet("meta?k=eq.shops&select=v");if(r.ok)v=((await r.json())[0]||{}).v}
-  else if(/^https?:/.test(location.protocol))v=await (await fetch("/api/shops",{cache:"no-store"})).json();
+  if(/^https?:/.test(location.protocol))v=await (await fetch("/api/shops",{cache:"no-store"})).json();
   if(v&&(v.cats||v.stores)){SHOPS=v;applyShops(v)}}catch(e){}}
 function applyShops(v){
  if(v.cats&&v.cats.length){GROUPS.splice(0,GROUPS.length,{k:"",n:"Усе"},...v.cats.map(c=>({k:c.k,n:(c.e?c.e+" ":"")+c.n,e:c.e,t:c.n})))}
@@ -3189,7 +3188,6 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
  fetch("/api/db/info",{cache:"no-store"}).then(r=>r.json()).then(d=>{if(d&&d.count)count=d.count}).catch(()=>{});
  fetch("/api/site",{cache:"no-store"}).then(r=>r.json()).then(d=>{
   try{localStorage.setItem("introOff",d.intro===false?"1":"0")}catch(e){}
-  if(d.supabase&&count==null)fetch(d.supabase.url+"/rest/v1/meta?k=eq.db&select=v",{headers:{apikey:d.supabase.anon}}).then(r=>r.json()).then(m=>{const c=m&&m[0]&&m[0].v&&m[0].v.count;if(c)count=c}).catch(()=>{});
   if(d.intro===false&&!force)return finish();C=d.intro_cfg||{};start()}).catch(()=>finish());
  function start(){
   const D={cs:.64,rs:.86,rad:159,ov:1.08,sp:1.1,dur:5,popd:.2,cnt:1.6,cst:.35,ld:.8,lst:.065,uid:.7,ease:"cubic-bezier(.65,0,.25,1)",ord:"3"};C=Object.assign(D,C);
