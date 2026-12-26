@@ -1634,6 +1634,10 @@ def fora_row(it):
                    it.get("mainImage") or "", to_float(it.get("oldPrice")), to_float(it.get("price")))
     if it.get("promoTitle"):
         row["promo"] = it["promoTitle"]
+    ratio = str(it.get("unit") or "").strip()
+    if ratio and row["volume"] == "1 шт":                  # вага/об'єм з окремого поля API, як у Сільпо
+        vol, base, label = parse_volume(f"{row['name']} {ratio}")
+        row.update(volume=vol, unit_price=price_per_unit(row["new_price"], base), unit_label=label)
     if cats:
         row["category"] = cats[0].get("name") or ""
         row["subcategory"] = cats[-1].get("name") or ""
@@ -5790,7 +5794,7 @@ def api_an_admin():
 _ADMIN_ACTIONS = [("/api/admin/login", "Вхід в адмінку"), ("/admin/logout", "Вихід з адмінки"), ("/api/admin/db/clear", "Очищення бази"),
                   ("/api/admin/shops", "Зміна магазинів і категорій"), ("/api/admin/supabase/push", "Вивантаження бази в Supabase"),
                   ("/api/admin/supabase/test", "Перевірка звʼязку з Supabase"), ("/api/admin/supabase", "Ключі Supabase"),
-                  ("/api/admin/intro", "Налаштування заставки"), ("/api/admin/ui", "Звуки й кольори сайту"), ("/api/admin/an/label", "Мітка відвідувача"), ("/api/admin/logs", "Журнал"),
+                  ("/api/admin/intro", "Налаштування заставки"), ("/api/admin/ui", "Звуки й кольори сайту"), ("/api/admin/compare", "Вкладка «Порівняння»"), ("/api/admin/an/label", "Мітка відвідувача"), ("/api/admin/logs", "Журнал"),
                   ("/api/admin", "Дія в адмінці"), ("/api/job", "Запуск задачі"), ("/api/update", "Оновлення бази"),
                   ("/api/custom", "Магазин користувача"), ("/api/site", "Налаштування сайту"), ("/api/github", "Публікація на GitHub")]
 _SECRET_KEYS = re.compile(r"pass|key|token|secret|pw", re.I)
@@ -6174,7 +6178,7 @@ def mobile_page():
 
 # ═════════════════════════ БАЗА ТОВАРІВ tovars.json ═════════════════════════
 DB_FILE = DATA / "tovars.json"
-_PUBLIC_OK = ("/", "/m", "/api/stores", "/api/db", "/api/db/info", "/api/db/showcase", "/api/db/parts", "/api/db/page", "/api/site", "/favicon.ico", "/api/search1", "/api/promos", "/api/suggest", "/api/probe", "/api/shops", "/api/ai/history", "/manifest.webmanifest")
+_PUBLIC_OK = ("/", "/m", "/api/stores", "/api/db", "/api/db/info", "/api/db/showcase", "/api/db/parts", "/api/db/page", "/api/compare", "/api/site", "/favicon.ico", "/api/search1", "/api/promos", "/api/suggest", "/api/probe", "/api/shops", "/api/ai/history", "/manifest.webmanifest")
 
 # ─────────── пароль адміністратора ───────────
 # У коді пароля немає (навіть хеша: репозиторій відкритий). Він береться лише зі змінної середовища ADMIN_PASSWORD:
@@ -6896,7 +6900,7 @@ def api_admin():
         "site": dict(ad["site"], ai_key=("••••" + ad["site"]["ai_key"][-4:]) if ad["site"].get("ai_key") else "",
                      gh_token=("••••" + gh_token()[-4:]) if gh_token() else ""),
         "gh_env": bool(os.environ.get("GITHUB_TOKEN")), "public": PUBLIC, "intro": get_intro(), "kv": bool(_kv()),
-        "ai_tab": ai_enabled(), "ui": ui_cfg(),
+        "ai_tab": ai_enabled(), "cmp_tab": compare.enabled(), "ui": ui_cfg(),
         "ui_acts": [{"k": a, "n": n, "opts": [[f, t] for f, t in ui_opts(a).items()]} for a, (n, _) in UI_ACTS.items()],
         "supa": {"url": supa_cfg()["url"], "key": bool(supa_cfg()["key"]),
                  "env": bool(os.environ.get("SUPABASE_URL")), "last": _supa_state["last"]}, "db": db_info(),
@@ -6910,7 +6914,7 @@ def api_site():
     """Налаштування сайту для покупців (з адмін-панелі). Ключ ШІ сюди не віддаємо."""
     st = load_admin()["site"]
     it = get_intro()
-    return jsonify({"marquee_speed": st.get("marquee_speed", 25), "ai_chat": bool(ai_key()), "ai_tab": ai_enabled(), "ai": bool((st.get("ai_key") or "").strip()) and not PUBLIC,
+    return jsonify({"marquee_speed": st.get("marquee_speed", 25), "ai_chat": bool(ai_key()), "ai_tab": ai_enabled(), "cmp_tab": compare.enabled(), "ai": bool((st.get("ai_key") or "").strip()) and not PUBLIC,
                     "public": PUBLIC, "admin": is_admin(), "intro": it["on"], "intro_cfg": it["cfg"], "ui": ui_cfg(),
                     "db": db_version()})
 
@@ -7187,6 +7191,8 @@ def lan_ip():
 
 
 
+import compare  # noqa: E402  — однакові товари в різних магазинах
+compare.init(globals())
 import radar  # noqa: E402  — сповіщення про знижки, Telegram-бот, новий домен
 radar.init(globals())
 import notify  # noqa: E402  — миттєві сповіщення адміну й підсумок дня

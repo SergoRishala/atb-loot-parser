@@ -275,7 +275,7 @@ async function openAdmin(){
 async function loadAdmin(){
  clearTimeout(admTimer);
  try{ADM=await api("/api/admin")}catch(e){$("admin").innerHTML=`<div class="err">${esc(e.message)}</div>`;return}
- renderAdmin();loadTg();
+ renderAdmin();loadTg();loadCmp();
  if(ADM.running&&!$("admin").classList.contains("hidden"))admTimer=setTimeout(loadAdmin,5000);
 }
 function storeColorByKey(k){return (storeBy(k)||{color:"#666"}).color}
@@ -325,8 +325,12 @@ function renderAdmin(){
     <input id="introCfg" style="width:420px" value='${esc(JSON.stringify((a.intro||{}).cfg||{}))}'><button onclick="saveIntro(true)">💾 Зберегти</button></div>
    <div class="info" style="margin-top:6px">Заставка показується один раз за відкриття сайту, тап по ній — пропустити.${a.public&&!a.kv&&!a.gh_env?" ⚠ Щоб перемикач діяв назавжди, додай GITHUB_TOKEN у Vercel (або підключи Vercel KV).":""}</div></div>
   <div class="apanel"><h3>📡 Telegram-бот і сповіщення</h3><div id="tgBox" class="info">Перевіряю…</div></div>
-  <div class="apanel"><h3>🤖 Вкладка ШІ на сайті</h3>
+  <div class="apanel"><h3>🤖 Вкладка ШІ на сайті <small class="info">бета</small></h3>
    <div class="srow"><label class="sw"><input type="checkbox" id="aiTabOn" ${a.ai_tab!==false?"checked":""} onchange="saveAiTab()"> <b id="aiTabLbl">${AI_TAB_LBL(a.ai_tab!==false)}</b></label><span class="info" id="aiTabMsg"></span></div></div>
+  <div class="apanel"><h3>⚖️ Вкладка «Порівняння» на сайті <small class="info">бета</small></h3>
+   <div class="srow"><label class="sw"><input type="checkbox" id="cmpOn" ${a.cmp_tab?"checked":""} onchange="saveCmp({on:this.checked})"> <b id="cmpLbl">${CMP_LBL(a.cmp_tab)}</b></label>
+    <button onclick="saveCmp({rebuild:true})">🔄 Знайти однакові товари зараз</button><span class="info" id="cmpMsg"></span></div>
+   <div class="info" style="margin-top:6px">Однакові товари шукаються самі після кожного оновлення бази. <span id="cmpInfo"></span></div></div>
   <div class="apanel"><h3>🔊 Звуки на сайті</h3><div class="info" style="margin-bottom:8px">Вибери звук, і він одразу збережеться та зіграє. Кнопка ▶ лише програє.</div>
    ${(a.ui_acts||[]).map(x=>`<div class="srow" style="margin-top:6px"><label for="snd_${x.k}" style="min-width:290px">${esc(x.n)}</label>
     <select id="snd_${x.k}" data-v="${esc(a.ui.snd[x.k])}" onchange="saveSnd('${x.k}')">${x.opts.map(([f,t])=>`<option value="${f}"${f===a.ui.snd[x.k]?" selected":""}>${esc(t)}</option>`).join("")}</select>
@@ -491,6 +495,13 @@ async function loadTg(action,extra){const b=$("tgBox");if(!b)return;if(action)b.
   window.TGSQL=d.sql||"";if(d.msg)alert(d.msg)}
  catch(e){b.style.opacity=1;b.textContent="⚠ Не вдалося перевірити бота"}}
 const a_public=()=>/vercel\.app$/.test(location.hostname);
+function CMP_LBL(on){return on?"Увімкнена — кнопка «Порівняння» є в нижній панелі":"Вимкнена — кнопки «Порівняння» на сайті немає"}
+function cmpInfo(i){const e=$("cmpInfo");if(e)e.textContent=i&&i.at?`Зараз знайдено ${i.n} товарів, які є щонайменше у двох магазинах (${new Date(i.at).toLocaleString("uk-UA")}).`:"Ще не рахувалось."}
+async function loadCmp(){try{const r=await fetch("/api/admin/compare");if(r.ok)cmpInfo((await r.json()).info)}catch(e){}}
+async function saveCmp(b){const c=$("cmpOn");c.disabled=true;$("cmpMsg").textContent=b.rebuild?"Шукаю, це займе до хвилини…":"Зберігаю…";
+ try{const r=await fetch("/api/admin/compare",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)});const d=await r.json();if(!r.ok)throw d.error||r.status;
+  c.checked=d.on;$("cmpLbl").textContent=CMP_LBL(d.on);cmpInfo(d.info);$("cmpMsg").textContent=b.rebuild?"✅ Готово":"✅ Збережено, на сайті зміниться за хвилину"}
+ catch(e){if("on" in b)c.checked=!b.on;$("cmpMsg").textContent="⚠ "+e}c.disabled=false}
 function AI_TAB_LBL(on){return on?"Увімкнена — кнопка ШІ є в нижній панелі":"Вимкнена — кнопки ШІ на сайті немає"}
 async function saveAiTab(){const c=$("aiTabOn"),on=c.checked;c.disabled=true;$("aiTabMsg").textContent="Зберігаю…";
  try{const r=await fetch("/api/admin/ai_tab",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({on})});const d=await r.json();

@@ -180,7 +180,7 @@ const who=(title,f)=>on(()=>openWho(title,f)),prodOn=k=>on(()=>openProduct(k));
 const num=(n,js,f=fmt)=>+n?`<button class="num" title="Показати, хто це" onclick="event.stopPropagation();${js}">${f(n)}</button>`:`<span class="mut">${f(n||0)}</span>`;
 const pname=(name,key)=>key?`<button class="lnk" title="Переглянути товар" onclick="event.stopPropagation();${prodOn(key)}">${esc(name)}</button>`:esc(name);
 // ── події: назви та значки ──
-const TAB={radar:"Радар",alerts:"Сповіщення",shops:"Магазини",catalog:"Каталог",home:"Головна",promos:"Акції",ai:"ШІ-помічник"};
+const TAB={compare:"Порівняння",radar:"Радар",alerts:"Сповіщення",shops:"Магазини",catalog:"Каталог",home:"Головна",promos:"Акції",ai:"ШІ-помічник"};
 const EV={visit:["👋","Зайшов на сайт"],page:["📄","Повернувся на сторінку"],leave:["🚪","Пішов"],search:["🔎","Пошук"],search_done:["✅","Результати пошуку"],
  store_open:["🏪","Відкрив магазин"],story_open:["⭕","Тапнув аватарку магазину"],product_open:["🛍","Відкрив товар"],cart_add:["➕","Додав у кошик"],cart_remove:["➖","Прибрав з кошика"],
  cart_open:["🧺","Відкрив кошик"],tab:["🧭","Вкладка"],category:["🗂","Категорія"],promo_open:["🏷","Акція"],suggest_open:["💡","Запропонувати магазин"],

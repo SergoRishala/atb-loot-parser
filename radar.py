@@ -1282,6 +1282,8 @@ def api_cron():
         tell_admins(str(b["msg"])[:800])
     import notify
     notify.daily()                                            # запасний шлях: якщо о 00:00 підсумок не пішов, піде вранці
+    import compare
+    compare.refresh()                                         # база змінилась — перерахувати однакові товари в різних магазинах
     if not has_db():
         return jsonify({"ok": True, "skipped": False, "note": "немає таблиць сповіщень"})
     try:
