@@ -6068,7 +6068,7 @@ def mobile_page():
 
 # ═════════════════════════ БАЗА ТОВАРІВ tovars.json ═════════════════════════
 DB_FILE = DATA / "tovars.json"
-_PUBLIC_OK = ("/", "/m", "/api/stores", "/api/db", "/api/db/info", "/api/db/showcase", "/api/db/page", "/api/site", "/favicon.ico", "/api/search1", "/api/promos", "/api/suggest", "/api/probe", "/api/shops", "/api/ai/history", "/manifest.webmanifest")
+_PUBLIC_OK = ("/", "/m", "/api/stores", "/api/db", "/api/db/info", "/api/db/showcase", "/api/db/parts", "/api/db/page", "/api/site", "/favicon.ico", "/api/search1", "/api/promos", "/api/suggest", "/api/probe", "/api/shops", "/api/ai/history", "/manifest.webmanifest")
 
 # ─────────── пароль адміністратора ───────────
 # У коді пароля немає (навіть хеша: репозиторій відкритий). Він береться лише зі змінної середовища ADMIN_PASSWORD:
@@ -7008,28 +7008,39 @@ def api_db_showcase():
     return _db_answer(lambda: {"rows": _supa_read(f"rpc/showcase?n=30&select={PAGE_COLS}").json()})
 
 
+@app.route("/api/db/parts")
+def api_db_parts():
+    """На які частини ділити базу: ключі, з яких починається кожна частина (по PAGE_SIZE товарів)."""
+    def make():
+        total = int(_supa_read("products?select=key", {"Prefer": "count=exact", "Range": "0-0"})
+                    .headers.get("Content-Range", "*/0").split("/")[-1] or 0)
+
+        def start(a):
+            r = _supa_read(f"products?select=key&order=key.asc&offset={a}&limit=1").json()
+            return r[0]["key"] if r else None
+        with ThreadPoolExecutor(4) as ex:
+            keys = [k for k in ex.map(start, range(PAGE_SIZE, total, PAGE_SIZE)) if k]
+        return {"total": total, "parts": ([""] + keys) if total else []}
+    return _db_answer(make)
+
+
 @app.route("/api/db/page")
 def api_db_page():
-    """Уся база частинами: ?p=0,1,2…; у першій є total — скільки товарів загалом."""
-    p = request.args.get("p", "0")
-    if not re.fullmatch(r"\d{1,3}", p):
-        return jsonify({"error": "невірний номер частини"}), 400
-    start = int(p) * PAGE_SIZE
+    """Частина бази: товари з ключами від a (включно) до b (не включно).
+    Саме за ключем, а не «пропусти N рядків»: так база бере їх одразу з індексу, а не сортує всі товари щоразу,
+    і під час оновлення бази товари не губляться й не двояться між частинами."""
+    lo, hi = request.args.get("a", "")[:2000], request.args.get("b", "")[:2000]
 
     def make():
-        def part(a):
-            h = {"Range": f"{a}-{a + 999}"}
-            if a == 0:                      # лише для першої частини: за межами бази запит із підрахунком дає помилку 416
-                h["Prefer"] = "count=exact"
-            return _supa_read(f"products?select={PAGE_COLS}&order=pop.asc,key.asc", headers=h)
-        total = None
-        rows = []
-        with ThreadPoolExecutor(3) as ex:
-            for r in ex.map(part, range(start, start + PAGE_SIZE, 1000)):
-                if start == 0 and total is None:
-                    total = int(r.headers.get("Content-Range", "*/0").split("/")[-1] or 0)
-                rows += r.json()
-        return {"total": total, "size": PAGE_SIZE, "rows": rows}
+        rows, cond = [], f"&key=gte.{quote(lo, safe='')}" if lo else ""
+        end = f"&key=lt.{quote(hi, safe='')}" if hi else ""
+        while len(rows) < PAGE_SIZE * 2:            # більше, ніж PAGE_SIZE, — якщо база встигла вирости
+            part = _supa_read(f"products?select={PAGE_COLS}&order=key.asc&limit=1000{cond}{end}").json()
+            rows += part
+            if len(part) < 1000:
+                break
+            cond = f"&key=gt.{quote(part[-1]['key'], safe='')}"
+        return {"rows": rows}
     return _db_answer(make)
 
 
