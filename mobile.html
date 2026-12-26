@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="icon" href="/icons/logo.svg?v=25.23" type="image/svg+xml"><link rel="alternate icon" href="/icons/favicon-32.png?v=25.23"><link rel="apple-touch-icon" href="/icons/icon-180.png?v=25.23"><link rel="manifest" href="/manifest.webmanifest"><meta name="apple-mobile-web-app-title" content="На радарі">
+<link rel="icon" href="/icons/logo.svg?v=25.24" type="image/svg+xml"><link rel="alternate icon" href="/icons/favicon-32.png?v=25.24"><link rel="apple-touch-icon" href="/icons/icon-180.png?v=25.24"><link rel="manifest" href="/manifest.webmanifest"><meta name="apple-mobile-web-app-title" content="На радарі">
 <title>На радарі: знижки з усіх магазинів</title>
 <meta name="description" content="Знижки з АТБ, Сільпо, Єви, аптек та інших магазинів в одному місці. Постав товар на радар і дізнайся першим, коли він подешевшає.">
 <meta property="og:title" content="На радарі: знижки з усіх магазинів"><meta property="og:image" content="https://naradari.vercel.app/icons/icon-512.png">
@@ -192,6 +192,7 @@ details.aisteps summary{list-style:none;cursor:pointer;font-weight:600;color:#3c
 .pd-pr{display:flex;align-items:baseline;gap:10px}
 .pd-pr b{font-size:30px;letter-spacing:-.6px}.pd-pr b.sale{color:var(--red)}.pd-pr s{color:var(--mut);font-size:17px}
 .pd-pr .disc{position:static;font-size:15px}
+.pd-warn{display:flex;gap:10px;margin:12px 0 0;padding:12px 14px;border-radius:16px;background:#fff0ef;color:#c2170f;font-size:14.5px;line-height:1.4}.pd-warn svg{flex:0 0 22px;margin-top:1px}.pd-warn b{display:block;font-size:15.5px;margin-bottom:2px}
 .pd-rows{margin:14px 0;border-radius:16px;background:#f7f7f8;padding:4px 14px}
 .pd-rows div{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid #ececee;font-size:14.5px}
 .pd-rows div:last-child{border:0}.pd-rows span{color:var(--mut)}.pd-rows b{text-align:right;font-weight:600}
@@ -1206,7 +1207,7 @@ svg.fxbg path{fill:var(--bc)}
   <form class="sform" id="sform" action="javascript:void 0" onsubmit="event.preventDefault();doSearch();return false"><label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
    <input id="q" placeholder="Пошук товарів або брендів" autocomplete="off" enterkeyhint="search"><button type="button" class="clr hidden" id="qx" aria-label="Очистити">✕</button><button type="button" class="sgo ex hidden" id="qex">Точний</button><button type="submit" class="sgo" id="qgo">Пошук</button></label></form>
   <button class="round" onclick="openSort()" aria-label="Сортувати"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#222" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/></svg><span class="dot hidden" id="sortDot"></span></button>
-  <span class="sver" id="sver" title="Версія сайту">v 25.23</span>
+  <span class="sver" id="sver" title="Версія сайту">v 25.24</span>
  </div>
  <div id="dbView" class="dbv hidden"><div class="dbv-h"><b>🗄 База товарів</b><input id="dbq" placeholder="Пошук у базі: назва, магазин, акція…" oninput="dbRender(0)" autocomplete="off">
   <select id="dbs" onchange="dbRender(0)"></select><span id="dbn" class="dbn"></span><button class="xbtn" onclick="closeDbView()">✕</button></div>
@@ -2443,6 +2444,10 @@ function shareCart(){
  Object.entries(by).forEach(([s,L])=>{t+=`\n${s}:\n`+L.map(c=>`• ${c.r.name} × ${c.q} — ${money(c.r.new_price*c.q)} ₴${c.g?" (ціна могла змінитися)":""}`).join("\n")+"\n"});
  if(navigator.share)navigator.share({text:t}).catch(()=>{});else navigator.clipboard?navigator.clipboard.writeText(t).then(()=>toast("Список скопійовано")):alert(t);
 }
+// в аптеках ціна залежить від адреси, а знижка часто діє лише при бронюванні на сайті
+// категорії магазинів змінюють в адмінці, тому дивимось і на вбудовану, і на назву теперішньої
+const isPh=s=>SHOP_BASE.some(b=>b.k===s.k&&b.g==="pharma")||GROUPS.some(g=>g.k&&g.k===s.g&&/аптек/i.test(g.n));
+const PHWARN=`<div class="pd-warn" role="note"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5M12 17.4v.1"/></svg><div><b>В аптеці ціна може бути вищою</b>Вона залежить від адреси аптеки. Щоб купити за ціною зі знижкою, спершу вибери свою аптеку на сайті, перевір ціну та забронюй товар.</div></div>`;
 function openProduct(k){
  const r=findRow(k);if(!r)return;const s=st(r),c=CART[k];
  const norm=x=>x.toLowerCase().replace(/[^a-zа-яіїєґ0-9]+/gi," ").trim().split(" ").slice(0,4).join(" ");
@@ -2450,7 +2455,7 @@ function openProduct(k){
  sheet(`<div class="sh-h"><div class="pd-st"><div class="slogo" style="--c:${s.c}">${logoHtml(s)}</div>${esc(s.l||r.store)}</div><button class="xbtn" onclick="closeSheet()">✕</button></div>
  <div class="sh-b"><div class="pd-ph">${r.image?`<img src="${esc(r.image)}" alt="">`:'<div class="ni" style="font-size:80px;opacity:.3">🛍</div>'}</div>
   <div class="pd-pr"><b class="${r.old_price?"sale":""}">${money(r.new_price)} ₴</b>${r.old_price?`<s>${money(r.old_price)} ₴</s>`:""}${r.discount?`<span class="disc">−${r.discount}%</span>`:""}${onlTag(r)}</div>
-  <div class="pd-nm">${esc(r.name)}</div>
+  <div class="pd-nm">${esc(r.name)}</div>${isPh(s)?PHWARN:""}
   <div class="pd-rows">${r.volume?`<div><span>Вага / об'єм</span><b>${esc(r.volume)}</b></div>`:""}
    ${r.unit_price!=null?`<div><span>Ціна ${esc(r.unit_label||"")}</span><b>${money(r.unit_price)} ₴</b></div>`:""}
    ${r.old_price?`<div><span>Економія</span><b style="color:var(--ok)">${money(r.old_price-r.new_price)} ₴</b></div>`:""}
