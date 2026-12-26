@@ -5628,6 +5628,95 @@ def api_an_report():
         return jsonify({"error": str(e)[:300]}), 502
 
 
+@app.route("/api/admin/an/more")
+def api_an_more():
+    """Товари, рекомендації (за кількістю людей), магазини й радар."""
+    days = max(1, min(3650, int(request.args.get("days", 7) or 7)))
+    try:
+        return jsonify(_rpc("an_more", p_days=days, p_excl=request.args.get("excl", "1") != "0") or {})
+    except Exception as e:
+        return jsonify({"error": str(e)[:300]}), 502
+
+
+_WHO_INT = {"mins": (1, 1440), "dow": (1, 7), "h": (0, 23), "vmin": (0, 10 ** 6), "vmax": (0, 10 ** 6)}
+_WHO_FLAG = {"radar", "exact", "zero", "clicked", "first", "new", "bounce"}
+_WHO_TEXT = {"key", "store", "v", "q", "w", "src", "utm", "camp", "device", "os", "browser", "screen", "lang", "city", "country"}
+
+
+def _who_filter(raw):
+    """Фільтр «хто за цією цифрою» з браузера: пропускаємо лише відомі поля правильного типу."""
+    try:
+        d = json.loads(raw or "{}")
+    except ValueError:
+        d = {}
+    out = {}
+    for k, v in (d.items() if isinstance(d, dict) else ()):
+        if k == "types" and isinstance(v, list):
+            out[k] = [t for t in v if t in TRK_TYPES]
+        elif k in _WHO_INT:
+            try:
+                out[k] = max(_WHO_INT[k][0], min(_WHO_INT[k][1], int(v)))
+            except (TypeError, ValueError):
+                pass
+        elif k in _WHO_FLAG and v:
+            out[k] = 1
+        elif k == "pwa":
+            out[k] = bool(v)
+        elif k == "day" and re.fullmatch(r"\d{4}-\d\d-\d\d", str(v)):
+            out[k] = v
+        elif k in _WHO_TEXT:
+            out[k] = None if v is None else str(v)[:600]
+    if "vmin" in out or "vmax" in out:
+        out = {"vmin": 0, "vmax": 10 ** 6, **out}
+    return out
+
+
+@app.route("/api/admin/an/who")
+def api_an_who():
+    """Хто саме стоїть за цифрою в аналітиці: люди та їхні дії."""
+    days = max(1, min(3650, int(request.args.get("days", 7) or 7)))
+    try:
+        return jsonify(_rpc("an_who", p_days=days, p_excl=request.args.get("excl", "1") != "0", p_f=_who_filter(request.args.get("f"))) or {})
+    except Exception as e:
+        return jsonify({"error": str(e)[:300]}), 502
+
+
+@app.route("/api/admin/an/product")
+def api_an_product():
+    try:
+        return jsonify(_rpc("an_product", p_key=(request.args.get("key") or "")[:600]) or {})
+    except Exception as e:
+        return jsonify({"error": str(e)[:300]}), 502
+
+
+@app.route("/api/admin/an/logs")
+def api_an_logs():
+    """Усі випадки однієї помилки, дня або задачі."""
+    a, day = request.args, request.args.get("day") or ""
+    try:
+        return jsonify({"items": _rpc("an_logs", p_level=a.get("level") if a.get("level") in ("error", "warn") else None, p_msg=(a.get("msg") or "")[:140] or None,
+                                      p_day=day if re.fullmatch(r"\d{4}-\d\d-\d\d", day) else None, p_job=(a.get("job") or "")[:60] or None) or []})
+    except Exception as e:
+        return jsonify({"error": str(e)[:300]}), 502
+
+
+_ITEM_F = {"noimg": "or=(image.is.null,image.eq.)", "noold": "old_price=is.null", "nocat": "or=(category.is.null,category.eq.)", "big": "discount=gte.50"}
+
+
+@app.route("/api/admin/an/items")
+def api_an_items():
+    """Товари бази за цифрою в розділі «База даних» (магазин + без фото, без категорії тощо)."""
+    f = ["select=key,name,store,new_price,old_price,discount,image,url,updated_at", "order=discount.desc,key.asc", "limit=300"]
+    if request.args.get("store"):
+        f.append("store=eq." + requests.utils.quote(request.args["store"][:80], safe=""))
+    if request.args.get("f") in _ITEM_F:
+        f.append(_ITEM_F[request.args["f"]])
+    try:
+        return jsonify({"items": supa_req("GET", "products?" + "&".join(f)).json()})
+    except Exception as e:
+        return jsonify({"error": str(e)[:300]}), 502
+
+
 @app.route("/api/admin/an/visitors")
 def api_an_visitors():
     days = max(1, min(3650, int(request.args.get("days", 30) or 30)))

@@ -1,0 +1,130 @@
+-- Аналітика: хто що натискав, радар, рекомендації, картка товару, журнал помилок.
+-- Викликає лише сервер (service_role) через /api/admin/an/*; з браузера ці функції недоступні.
+
+-- події за період + товар (pkey), магазин, розділ (v) і чи була дія на радарі
+create or replace function an_ev(p_days int, p_excl boolean)
+returns table (id bigint, t timestamptz, vid text, sid text, type text, data jsonb, device text, os text, browser text, city text, country text,
+  lang text, screen text, ref_host text, utm jsonb, visits int, standalone boolean, is_admin boolean, pkey text, store text, v text, radar boolean)
+language sql stable as $$
+with e as (select e.*, row_number() over (partition by e.sid order by e.t, e.id) rn,
+   e.type in ('visit','page','tab','search','store_open','story_open','category','promo_open','radar_store') nav
+  from events e where e.t >= now() - make_interval(days=>p_days)
+   and (not p_excl or not coalesce(e.is_admin,false))
+   and not exists (select 1 from visitor_labels l where l.vid=e.vid and l.ignore)),
+w as (select e.*, max(case when nav then rn end) over (partition by sid order by rn rows between unbounded preceding and 1 preceding) prev from e),
+hosts as (select split_part(x.data->>'key','/',3) host, min(x.data->>'store') store from events x
+  where x.type in ('product_open','cart_add') and x.data->>'key' like 'http%' and x.data ? 'store' group by 1)
+select w.id, w.t, w.vid, w.sid, w.type, w.data, w.device, w.os, w.browser, w.city, w.country, w.lang, w.screen, w.ref_host, w.utm, w.visits, w.standalone, w.is_admin,
+  case when w.type in ('product_open','cart_add','cart_remove','out_click') then coalesce(w.data->>'key', w.data->>'url') end,
+  case when w.type='out_click' then coalesce(w.data->>'store', h.store) else coalesce(w.data->>'store', w.data->>'name') end,
+  coalesce(w.data->>'name',w.data->>'title',w.data->>'cat',w.data->>'tab',w.data->>'sort',left(w.data::text,60)),
+  case when w.type='radar_store' or (w.type='tab' and w.data->>'tab'='radar') then true
+       when w.type not in ('product_open','cart_add','cart_remove','out_click','store_open') then false
+       when w.data ? 'from' then w.data->>'from'='radar'
+       else coalesce(n.type='radar_store' or (n.type='tab' and n.data->>'tab'='radar'), false) end
+from w left join e n on n.sid=w.sid and n.rn=w.prev
+ left join hosts h on w.type='out_click' and h.host=split_part(w.data->>'url','/',3) $$;
+
+-- товари, радар, магазини
+create or replace function an_more(p_days int, p_excl boolean default true) returns jsonb language sql stable as $$
+with ev as materialized (select * from an_ev(p_days,p_excl)),
+pe as (select pkey key, count(*) filter (where type='product_open') opens, count(*) filter (where type='out_click') outs, count(*) filter (where type='cart_add') carts,
+   count(distinct vid) people, count(distinct vid) filter (where type='product_open') open_people, count(distinct vid) filter (where type='cart_add') cart_people,
+   count(distinct vid) filter (where type='out_click') out_people,
+   count(*) filter (where radar and type='product_open') r_opens, count(distinct vid) filter (where radar and type='product_open') r_people,
+   count(*) filter (where radar and type='cart_add') r_carts, max(t) last,
+   (array_agg(data order by t desc) filter (where data ? 'name'))[1] d
+  from ev where type in ('product_open','out_click','cart_add') and pkey is not null group by pkey),
+pr as materialized (select pe.*, coalesce(p.name, d->>'name') name, coalesce(p.store, d->>'store') store, coalesce(p.new_price, an_num(d->>'price')) price,
+   coalesce(p.discount, an_num(d->>'disc')) disc, p.image, p.key is not null in_db
+  from pe left join products p on p.key=pe.key where coalesce(p.name, d->>'name') is not null),
+al as (select vid, t, data->>'t' title from ev where type='alert_add')
+select jsonb_build_object(
+ 'products',(select coalesce(jsonb_agg(to_jsonb(x)-'d' order by opens desc, people desc),'[]') from (select * from pr order by opens+outs+carts desc limit 300) x),
+ 'recs',(select coalesce(jsonb_agg(to_jsonb(x)-'d' order by cart_people desc, open_people desc, last desc),'[]') from (select * from pr where cart_people>0 order by cart_people desc, open_people desc, last desc limit 100) x),
+ 'stores',(select coalesce(jsonb_agg(x order by opens desc, products desc),'[]') from (select store, count(*) filter (where type in ('store_open','story_open')) opens,
+    count(distinct vid) filter (where type in ('store_open','story_open')) people, count(*) filter (where type='product_open') products,
+    count(*) filter (where type='out_click') outs, count(*) filter (where type='cart_add') carts, count(*) filter (where type='promo_open') promos
+   from ev where store is not null and type in ('store_open','story_open','product_open','out_click','cart_add','promo_open') group by 1) x),
+ 'radar',jsonb_build_object(
+  'kpi',(select jsonb_build_object('opens',count(*) filter (where type='tab' and radar),'people',count(distinct vid) filter (where type='tab' and radar),
+     'taps',count(*) filter (where type='radar_store'),'tap_people',count(distinct vid) filter (where type='radar_store'),
+     'products',count(*) filter (where radar and type='product_open'),'product_people',count(distinct vid) filter (where radar and type='product_open'),
+     'stores',count(*) filter (where radar and type='store_open'),'store_people',count(distinct vid) filter (where radar and type='store_open'),
+     'carts',count(*) filter (where radar and type='cart_add'),'cart_people',count(distinct vid) filter (where radar and type='cart_add'),
+     'outs',count(*) filter (where radar and type='out_click'),'out_people',count(distinct vid) filter (where radar and type='out_click'),
+     'alerts',count(*) filter (where type='alert_add'),'alert_people',count(distinct vid) filter (where type='alert_add'),
+     'visitors',count(distinct vid)) from ev),
+  'by_day',(select coalesce(jsonb_agg(x order by d),'[]') from (select (t at time zone 'Europe/Kyiv')::date d, count(*) filter (where type='tab') opens, count(distinct vid) filter (where type='tab') people,
+     count(*) filter (where type='radar_store') taps, count(*) filter (where type='product_open') products from ev where radar group by 1) x),
+  'stores',(select coalesce(jsonb_agg(x order by taps desc, products desc),'[]') from (select store, count(*) filter (where type='radar_store') taps, count(distinct vid) people,
+     count(*) filter (where type='product_open') products, count(*) filter (where type='store_open') opens, count(*) filter (where type='cart_add') carts
+     from ev where radar and store is not null group by 1) x),
+  'products',(select coalesce(jsonb_agg(to_jsonb(x)-'d' order by r_people desc, r_opens desc),'[]') from (select * from pr where r_opens+r_carts>0 order by r_people desc, r_opens desc limit 100) x),
+  'people',(select coalesce(jsonb_agg(x order by last desc),'[]') from (select ev.vid, max(l.name) as name, max(device) device, max(city) city, count(*) filter (where type='tab') opens,
+     array_agg(distinct store) filter (where type='radar_store') tapped, count(*) filter (where type='radar_store') taps, count(*) filter (where type='product_open') products,
+     array_agg(distinct data->>'name') filter (where type='product_open' and data ? 'name') names,
+     count(*) filter (where type='store_open') stores, count(*) filter (where type='cart_add') carts, count(*) filter (where type='out_click') outs,
+     (select count(*) from al where al.vid=ev.vid) alerts, max(t) last from ev left join visitor_labels l on l.vid=ev.vid where radar group by ev.vid) x),
+  'watches',(select coalesce(jsonb_agg(x order by created desc),'[]') from (select w.title, w.emoji, w.min_discount, w.stores, w.created, r.name, r.username, r.chat_id is not null tg, r.is_admin,
+     (select coalesce(sum(h.n),0) from watch_hits h where h.watch_id=w.id) hits from watches w join watchers r on r.id=w.watcher_id where not (p_excl and r.is_admin)) x))
+) $$;
+
+-- хто саме стоїть за цифрою: люди + їхні дії. p_f — фільтр (типи дій, товар, магазин, запит, пристрій, день, година…)
+create or replace function an_who(p_days int, p_excl boolean, p_f jsonb) returns jsonb language sql stable as $$
+with ev as materialized (select * from an_ev(p_days, p_excl or p_f ? 'mins')),
+sess as (select sid from ev group by sid having not bool_or(type in ('search','store_open','story_open','product_open','cart_add','out_click','category','promo_open'))),
+vmax as (select vid, max(coalesce(visits,1)) v from ev group by vid),
+s as (select id, lower(btrim(regexp_replace(data->>'q','^\.',''))) q from ev where type in ('search','search_done')),
+hit as materialized (select ev.* from ev left join s on s.id=ev.id where
+ (not p_f ? 'types' or ev.type in (select jsonb_array_elements_text(p_f->'types')))
+ and (not p_f ? 'mins' or t > now() - make_interval(mins=>(p_f->>'mins')::int))
+ and (not p_f ? 'key' or pkey = p_f->>'key')
+ and (not p_f ? 'store' or store = p_f->>'store')
+ and (not p_f ? 'v' or v = p_f->>'v')
+ and (not p_f ? 'radar' or radar)
+ and (not p_f ? 'q' or s.q = p_f->>'q')
+ and (not p_f ? 'w' or p_f->>'w' = any(regexp_split_to_array(s.q,'\s+')))
+ and (not p_f ? 'exact' or data->>'q' like '.%')
+ and (not p_f ? 'zero' or (coalesce(an_num(data->>'live'),0)=0 and coalesce(an_num(data->>'shown'),0)=0))
+ and (not p_f ? 'clicked' or exists (select 1 from ev c where c.sid=ev.sid and c.t>ev.t and c.type in ('product_open','out_click','cart_add')))
+ and (not p_f ? 'day' or (t at time zone 'Europe/Kyiv')::date = (p_f->>'day')::date)
+ and (not p_f ? 'dow' or extract(isodow from t at time zone 'Europe/Kyiv') = (p_f->>'dow')::int)
+ and (not p_f ? 'h' or extract(hour from t at time zone 'Europe/Kyiv') = (p_f->>'h')::int)
+ and (not p_f ? 'src' or coalesce(ref_host,'напряму') = p_f->>'src')
+ and (not p_f ? 'utm' or (utm is not null and coalesce(utm->>'utm_source', case when utm ? 'fbclid' then 'facebook' when utm ? 'gclid' then 'google ads' end) is not distinct from p_f->>'utm'
+      and utm->>'utm_campaign' is not distinct from p_f->>'camp'))
+ and (not p_f ? 'device' or coalesce(device,'?') = p_f->>'device')
+ and (not p_f ? 'os' or coalesce(os,'?') = p_f->>'os')
+ and (not p_f ? 'browser' or coalesce(browser,'?') = p_f->>'browser')
+ and (not p_f ? 'screen' or screen = p_f->>'screen')
+ and (not p_f ? 'lang' or lang = p_f->>'lang')
+ and (not p_f ? 'city' or (city is not distinct from p_f->>'city' and country is not distinct from p_f->>'country'))
+ and (not p_f ? 'pwa' or coalesce(standalone,false) = (p_f->>'pwa')::boolean)
+ and (not p_f ? 'first' or coalesce(visits,1)<=1)
+ and (not p_f ? 'new' or not exists (select 1 from events o where o.vid=ev.vid and o.t < now() - make_interval(days=>p_days)))
+ and (not p_f ? 'vmin' or exists (select 1 from vmax m where m.vid=ev.vid and m.v between (p_f->>'vmin')::int and (p_f->>'vmax')::int))
+ and (not p_f ? 'bounce' or ev.sid in (select sid from sess)))
+select jsonb_build_object(
+ 'n',(select count(*) from hit),'people',(select count(distinct vid) from hit),'sessions',(select count(distinct sid) from hit),
+ 'persons',(select coalesce(jsonb_agg(x order by n desc, last desc),'[]') from (select h.vid, max(l.name) as name, bool_or(coalesce(h.is_admin,false)) admin,
+    max(device) device, max(os) os, max(browser) browser, max(city) city, count(*) n, min(t) first, max(t) last,
+    (select jsonb_object_agg(type,n) from (select type, count(*) n from hit k where k.vid=h.vid group by 1) z) what
+    from hit h left join visitor_labels l on l.vid=h.vid group by h.vid order by count(*) desc limit 300) x),
+ 'events',(select coalesce(jsonb_agg(x order by t desc),'[]') from (select h.t, h.vid, h.type, h.data, h.store, h.device, h.city, l.name label from hit h left join visitor_labels l on l.vid=h.vid order by h.t desc limit 300) x)
+) $$;
+
+-- картка товару: з бази, а якщо його там уже нема — те, що запам'ятала статистика
+create or replace function an_product(p_key text) returns jsonb language sql stable as $$
+select jsonb_build_object('item',(select to_jsonb(p) - 'q' - 'run' from products p where p.key=p_key),
+ 'seen',(select data from events where type in ('product_open','cart_add','cart_remove') and data->>'key'=p_key and data ? 'name' order by t desc limit 1)) $$;
+
+-- журнал: помилки за текстом, днем чи задачею
+create or replace function an_logs(p_level text default null, p_msg text default null, p_day date default null, p_job text default null) returns jsonb language sql stable as $$
+select coalesce(jsonb_agg(x order by t desc),'[]') from (select t, level, src, inst, job, msg, ctx, left(tb,4000) tb from logs
+ where (p_level is null or level=p_level) and (p_msg is null or left(msg,140)=p_msg) and (p_job is null or job=p_job)
+  and (p_job is not null or t>now()-interval '14 days') and (p_day is null or (t at time zone 'Europe/Kyiv')::date=p_day)
+ order by t desc limit 150) x $$;
+
+revoke all on function an_ev(int,boolean), an_more(int,boolean), an_who(int,boolean,jsonb), an_product(text), an_logs(text,text,date,text) from public, anon, authenticated;
+grant execute on function an_ev(int,boolean), an_more(int,boolean), an_who(int,boolean,jsonb), an_product(text), an_logs(text,text,date,text) to service_role;
