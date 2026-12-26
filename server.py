@@ -4390,7 +4390,7 @@ def api_admin_ui():
 DOCK = ("home", "promo", "ai", "cmp", "cats", "cart", "radar", "fav", "shops")
 DOCK_ON = ("home", "promo", "ai", "cmp", "cats", "cart")
 DOCK_MAX = len(DOCK)                     # на екрані 4 кнопки з половиною, решта гортається
-DOCK_NUM = {"size": (80, 130, 100), "up": (0, 10, 2)}   # розмір у %, висота над краєм у % екрана: від, до, типово
+DOCK_NUM = {"size": (80, 130, 100), "h": (80, 170, 100), "icon": (70, 160, 100), "gap": (80, 150, 100), "up": (0, 10, 2)}   # від, до, типово; up — % екрана над краєм
 DOCK_POS, DOCK_COL = ("tr", "tl", "b"), ("violet", "red", "orange", "green", "blue", "black")
 _dock_c = {"t": 0, "v": None}
 

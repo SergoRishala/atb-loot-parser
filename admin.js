@@ -117,17 +117,25 @@ AFTER.dock=async()=>{try{DB0=await getJ("/api/admin/dock")}catch(e){$("admin").i
    <div class="dkscr" id="dkscr"><button class="gray" onclick="dkScr(-1)" aria-label="Гортати док ліворуч">‹</button><span>Гортати док</span><button class="gray" onclick="dkScr(1)" aria-label="Гортати док праворуч">›</button></div>
    <div class="tray" id="tray"></div></div>
   <div class="dcol">${card("🔘 Кнопки",'<div id="dkl"></div>',{r:'<span id="dkn"></span>'})}
-   ${card("📐 Розмір і місце",`${dkRange("size","Розмір дока",80,130,5)}${dkRange("up","Висота над краєм екрана",0,10,1)}`)}
+   ${card("📐 Розміри дока",DKR.map(([k,t,a,b])=>dkRange(k,t,a,b,k==="up"?1:5)).join(""),{r:'<button class="gray sm" onclick="dkRz()">Скинути</button>'})}
    ${card('🏷 Вигляд слова «Бета»',`<div class="bpos" id="bpos"></div><div class="cols" id="bcol"></div>`)}
    <div class="savebar" id="sbar"><span id="sbt"></span><button class="gray" onclick="dkReset()">Як було спочатку</button><button id="dksave" onclick="dkSave()">💾 Зберегти на сайт</button></div></div></div>`;
  const f=$("phf");f.onload=()=>{try{const s=f.contentDocument.createElement("style");s.textContent=".tabs{visibility:hidden!important}html{scrollbar-width:none}::-webkit-scrollbar{display:none}";f.contentDocument.head.appendChild(s)}catch(e){}};
  dkFit();dkDraw()};
 const dkRange=(k,t,lo,hi,st)=>`<label class="rng"><span>${t}<b id="rv_${k}"></b></span><input type="range" id="r_${k}" min="${lo}" max="${hi}" step="${st}" oninput="dkSet('${k}',+this.value)"></label>`;
 function dkScr(d){$("dk").scrollBy({left:d*140,behavior:"smooth"})}
-// ті самі розрахунки, що в dockFit у mobile.html, для телефона завширшки 390
-function dkSize(n){const s=D.size/100,base=362,w=Math.min(378,base*s),inn=w-2-12*s,v=Math.max(2.5,Math.round(inn*4.5/((base-14)*s)-.5)+.5),u=n<v?inn/n:(inn+6*s)/v,st=$("phone").style;
- for(const [k,x] of [["--dw",w+"px"],["--ds",s],["--bu",u+"px"],["--bf",Math.min(12.5*s,u/6.3)+"px"],["--up",D.up]])st.setProperty(k,x);$("dkscr").classList.toggle("off",n<v)}
-function dkFit(){const p=$("phone");if(!p)return;const w=Math.min(340,p.parentNode.clientWidth-36);p.style.setProperty("--k",w/390);p.style.width=w+"px"}
+// та сама функція, що в mobile.html; копія показує телефон завширшки 390
+function dockCalc(c,d,vw,max){const s=(d.size||100)/100,ic=(d.icon||100)/100,g=(d.gap||100)/100,base=Math.min(vw-28,max),px=6*s;let w=Math.min(vw-12,base*s),inn=w-2-2*px;
+ const v0=Math.max(2.5,Math.round(inn*4.5/((base-14)*s)-.5)+.5);let u=(c<v0?inn/c:(inn+px)/v0)*g;
+ if(c*u<=inn+.5)w=c*u+2+2*px;                       // усі вміщаються: док стискається до кнопок
+ else{let v=(inn+px)/u,f=Math.floor(v);v=Math.min(c-.5,f+Math.min(.7,Math.max(.3,v-f)));u=(inn+px)/v}      // крайню кнопку завжди видно частково
+ const bf=Math.min(12.5*s,u/6.3),pad=Math.max(3,(63*s*(d.h||100)/100-2-25*s*ic-3-bf*1.2)/2);
+ return {"--dw":w+"px","--ds":s,"--di":s*ic,"--bu":u+"px","--bf":bf+"px","--dp":pad+"px","--up":d.up??2}}
+function dkSize(n){const st=$("phone").style,v=dockCalc(n,D,390,412);for(const k in v)st.setProperty(k,v[k]);
+ $("dkscr").classList.toggle("off",n*parseFloat(v["--bu"])<=parseFloat(v["--dw"])-1)}
+const DKR=[["size","Увесь док",80,130],["h","Висота дока",80,170],["icon","Розмір іконок",70,160],["gap","Відступи між іконками",80,150],["up","Відстань від низу екрана",0,10]];
+function dkRz(){for(const [k] of DKR)D[k]=DB0.def[k];dkCh()}
+function dkFit(){const p=$("phone");if(!p)return;const w=Math.min(340,(p.parentNode.clientWidth||p.closest(".dockp").clientWidth)-36);p.style.setProperty("--k",w/390);p.style.width=w+"px"}
 addEventListener("resize",dkFit);
 const dkBtn=k=>{const b=DB0.buttons[k];return `${b.svg}${esc(b.n)}<span class="beta">Бета</span>`};
 function dkDraw(all=true){const L=dv(),dk=$("dk"),n=L.length,sx=dk.scrollLeft;dkSize(n);
@@ -143,7 +151,7 @@ function dkDraw(all=true){const L=dv(),dk=$("dk"),n=L.length,sx=dk.scrollLeft;dk
  $("tray").innerHTML=off.length?off.map(k=>`<button type="button" class="tr ${DRAG&&DRAG.k===k?"held":""}" data-k="${k}">${DB0.buttons[k].svg}${esc(DB0.buttons[k].n)}</button>`).join(""):'<span class="mut">Усі кнопки в доку</span>';
  if(!all)return;
  $("dkn").textContent=n>4?`${n} кнопок, гортається`:`${n} на екрані`;
- for(const k of ["size","up"]){$("r_"+k).value=D[k];$("rv_"+k).textContent=D[k]+"%"}
+ for(const [k] of DKR){$("r_"+k).value=D[k];$("rv_"+k).textContent=D[k]+"%"}
  $("dkl").innerHTML=[...L,...off].map((k,i)=>{const on=D.on.includes(k),b=DB0.buttons[k];return `<div class="dr ${on?"":"off"}"><span class="di">${b.svg}</span><b>${esc(b.n)}</b>
    <button class="bb ${D.beta.includes(k)?"on":""}" style="--beta:${BCOL[D.color]}" aria-pressed="${D.beta.includes(k)}" onclick="dkBeta('${k}')" title="Слово «Бета» на кнопці">Бета</button>
    <span class="mv"><button class="gray" ${on&&i>0?"":"disabled"} onclick="dkMove('${k}',-1)" aria-label="${esc(b.n)}: ліворуч">←</button><button class="gray" ${on&&i<n-1?"":"disabled"} onclick="dkMove('${k}',1)" aria-label="${esc(b.n)}: праворуч">→</button></span>
