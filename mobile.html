@@ -473,34 +473,19 @@ body:not(.alok) .alx{display:none!important}
 .beta{display:inline-block;font-size:9px;font-weight:800;line-height:1;letter-spacing:.02em;color:#fff;background:#7c3aed;border-radius:7px;padding:3px 5px;text-shadow:none;vertical-align:middle}
 .tabs button .beta{position:absolute;top:-7px;left:calc(50% + 3px);z-index:1}.tabs .aib .beta{top:-4px;left:calc(50% + 6px)}
 .tabs button{flex:1 1 auto}@media(max-width:400px){body:not(.nocmp) .tabs button{font-size:10.5px}body:not(.nocmp) .tabs .aib{width:62px}}
-.cmpp{position:fixed;inset:0;z-index:29;background:#F3F4F6;color:#111;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;display:none;padding-bottom:calc(120px + var(--safe-b))}
+.cmpp{position:fixed;inset:0;z-index:29;background:#fff;color:#111;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;display:none;padding-bottom:calc(120px + var(--safe-b))}
 .cmpp.on{display:block}
 .cmp-in{max-width:1500px;margin:0 auto;padding:0 16px}
 .cmp-h{padding:calc(18px + env(safe-area-inset-top)) 0 12px}
 .cmp-h h1{font-size:28px;font-weight:800;margin:0;display:flex;align-items:center;gap:9px}.cmp-h h1 .beta{font-size:12px;padding:5px 8px;border-radius:9px}
 .cmp-h p{margin:5px 0 0;color:#666a72;font-size:14px;line-height:1.35}
-.cmp-q{width:100%;height:48px;border:0;border-radius:16px;background:#fff;padding:0 16px;font:500 16px Inter,sans-serif;color:#111;outline-offset:-2px}
+.cmp-q{width:100%;height:48px;border:0;border-radius:16px;background:#EFF1F3;padding:0 16px;font:500 16px Inter,sans-serif;color:#111;outline-offset:-2px}
 .cmp-f{display:flex;gap:7px;overflow-x:auto;margin:10px -16px 0;padding:0 16px 4px;scrollbar-width:none}.cmp-f::-webkit-scrollbar{display:none}
-.cmp-f button,.cmp-f select{flex:none;height:38px;border:0;border-radius:19px;background:#fff;color:#111;padding:0 14px;font:600 14px Inter,sans-serif;white-space:nowrap}
+.cmp-f button,.cmp-f select{flex:none;height:38px;border:0;border-radius:19px;background:#F0F1F3;color:#111;padding:0 14px;font:600 14px Inter,sans-serif;white-space:nowrap}
 .cmp-f button.on{background:#111;color:#fff}.cmp-f button i{font-style:normal;opacity:.55;margin-left:5px}
-.cmp-l{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:12px}
+.cmp-l{margin:14px -16px 0;overflow:hidden}
 .cmp-m{display:block;margin:18px auto 0;height:48px;border:0;border-radius:24px;background:#111;color:#fff;padding:0 26px;font:700 15px Inter,sans-serif}
 .cmp-e{grid-column:1/-1;text-align:center;color:#666a72;padding:44px 12px;font-size:15px;line-height:1.45}.cmp-e button{display:block;margin:14px auto 0;height:42px;border:0;border-radius:21px;background:#111;color:#fff;padding:0 20px;font:600 14px Inter,sans-serif}
-/* кольорова стрічка: колір найдешевшого магазину, картки магазинів гортаються вбік */
-.cc{display:grid;grid-template-columns:104px minmax(0,1fr);align-items:center;margin-right:-16px;border-radius:34px 0 0 34px;padding:14px 0 14px 8px;background:var(--bc);color:var(--tx)}
-.cc-t{display:flex;flex-direction:column;align-items:center;gap:6px;padding-right:8px;text-align:center;min-width:0}
-.cc-p{flex:none;width:76px;height:76px;border-radius:50%;background:#fff;padding:11px;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:30px}.cc-p img{width:100%;height:100%;object-fit:contain}
-.cc-n{max-width:100%;font-size:12.5px;line-height:1.2;font-weight:700;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
-.cc-l{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x proximity;overscroll-behavior-x:contain;scrollbar-width:none;padding-right:16px}.cc-l::-webkit-scrollbar{display:none}
-.cc-r{position:relative;flex:none;width:138px;background:#fff;color:#111;border-radius:16px;padding:12px;scroll-snap-align:start;display:flex;flex-direction:column;gap:3px;cursor:pointer}
-.cc-r .slogo{position:static;flex:none;width:38px;height:38px;border:0;box-shadow:0 0 0 1px #eceef0}
-.cc-r>span{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cc-r b{font-size:20px;font-weight:800;letter-spacing:-.5px;line-height:1.25;white-space:nowrap}.cc-r.lo b{color:#128a3c}
-.cc-r s,.cc-r small{font-size:13.5px;line-height:36px;color:#6f737a;padding-right:38px;white-space:nowrap}
-.cc-r button{position:absolute;right:12px;bottom:12px;width:36px;height:36px;border-radius:50%;border:0;padding:0;background:#111;color:#fff;font:400 20px/36px Inter,sans-serif}.cc-r button.in{background:#128a3c;font-size:15px;font-weight:700}
-@media(min-width:900px){.cmp-l{gap:18px}.cc{grid-template-columns:330px minmax(0,1fr);margin-right:0;border-radius:40px;padding:20px}.cc-t{flex-direction:row;gap:16px;text-align:left;padding-right:16px}.cc-p{width:120px;height:120px;padding:18px}.cc-n{font-size:18px;overflow-wrap:break-word}
- .cc-l{padding-right:0}.cc-r{width:215px;padding:16px}.cc-r .slogo{width:48px;height:48px}.cc-r>span{font-size:16px}.cc-r b{font-size:28px}.cc-r s,.cc-r small{font-size:15px}.cc-r button{right:16px;bottom:16px}}
-@media(min-width:900px) and (pointer:fine){.cc-l{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.6) transparent}}
 
 /* ═══ v4: смуги магазинів у їхніх кольорах ═══ */
 .sband{background:var(--bc);padding:16px 0 26px}
@@ -986,6 +971,19 @@ svg.fxbg path{fill:var(--bc)}
  .card.fc .fnm{-webkit-line-clamp:3}
  .listsec .grid .card.fc,.listsec.smode .card.fc{height:405px}
 }
+
+/* ═══ Порівняння: стрічки, як на головній, але ліворуч фото товару з назвою, а в картках — магазини ═══ */
+.cmp-l .sband.fx{background:#fff;margin-bottom:10px;height:350px}
+.cmp-l .sband.fx .srail{padding-top:26px!important;padding-left:calc(var(--cl) + 24px);scrollbar-width:none}
+.cmp-l .sband.fx .biglogo{left:4px;top:0;bottom:0;width:calc(var(--cl) - 8px);height:auto;border-radius:0;background:none;box-shadow:none;overflow:visible;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:0}
+.cc-p{flex:none;width:min(100%,var(--cp));aspect-ratio:1;display:flex;align-items:center;justify-content:center;font-size:40px}.cc-p img{width:100%;height:100%;object-fit:contain;border-radius:0}
+.cc-n{max-width:100%;color:#111;font:700 12.5px/1.25 Inter,sans-serif;text-align:center;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:7;-webkit-box-orient:vertical;overflow:hidden}
+.cmp-l{--cl:112px;--cp:92px}
+.cmp-l .card.fc .flg{width:46px;height:46px}.cmp-l .card.fc .fst{font:800 14px/1.2 Inter,sans-serif;color:#111;margin:6px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cmp-l .card.fc .fnm{margin:2px 0 5px;font-weight:500}
+.cmp-l .card.fc .rtot .best{color:#128a3c}
+@media (min-width:900px){.cmp-l{--cl:230px;--cp:170px}.cmp-l .sband.fx{height:430px;margin:0 16px 14px 0}.cc-n{font-size:16px}.cmp-l .card.fc .flg{width:58px;height:58px}.cmp-l .card.fc .fst{font-size:17px}
+ .cmp-l .sband.fx .srail{scrollbar-width:none}}
 
 /* ═══ v14 ═══ */
 .card.fc .rc{border-radius:6% 6% 0 0/4.2% 4.2% 0 0}
@@ -2244,7 +2242,7 @@ function panelPath(V,w,h,L,p,x,vel){
  return d+`L${Lt} ${R}A${R} ${R} 0 0 1 ${Lt+R} 0H${E}Z`;
 }
 function bandScroll(b,x){
- const V=BVK[BANDV],k=getK(),W=472*k,R=200*k,p=clamp(x/W),w=b.clientWidth,h=b.clientHeight,L=Math.max(0,W-x);
+ const V=BVK[BANDV],k=getK(),W=b._W||472*k,R=200*k,p=clamp(x/W),w=b.clientWidth,h=b.clientHeight,L=Math.max(0,W-x);
  const now=performance.now(),dt=Math.max(16,now-(b._t||now)),vel=b._t?(x-b._x)/dt*16:0;b._t=now;b._x=x;
  b.classList.toggle("sc",x>3);
  const svg=b.querySelector(".fxbg");svg.setAttribute("viewBox",`0 0 ${w} ${h}`);svg.querySelector("path").setAttribute("d",panelPath(V,w,h,L,p,x,vel));
@@ -2346,6 +2344,7 @@ addEventListener("resize",applyPCols);applyPCols();
 function more(){if(shown>=VIEW.length)return;$("grid").insertAdjacentHTML("beforeend",VIEW.slice(shown,shown+PAGE).map(r=>fcard(r,1)).join(""));shown+=PAGE}
 new IntersectionObserver(e=>{if(e[0].isIntersecting)more()},{rootMargin:"800px"}).observe($("more"));
 function refreshCard(k){document.querySelectorAll(`.card[data-k="${CSS.escape(k)}"]`).forEach(el=>{const r=findRow(k);if(!r)return;
+ const cg=el.closest("#cmpL .sband"),g=cg&&CMP.L.find(x=>x.gid===cg.dataset.g);if(g){el.outerHTML=cmpFc(g.items.find(x=>x.key===k)||r,g);return}
  if(el.classList.contains("fc"))el.outerHTML=fcard(r,!!el.closest("#grid"));else if(el.classList.contains("bc"))el.outerHTML=bcard(r,st(r));else el.outerHTML=card(r)})}
 function renderAll(){$("bands").classList.toggle("hidden",!!THEME||CAT!=null);renderCats();
  
@@ -2760,7 +2759,7 @@ async function loadFull(){if(/[?&]preview=1/.test(location.search))return;      
  }catch(e){}}
 // ══════════ Порівняння: той самий товар у різних магазинах. Пари шукає сервер після оновлення бази, тут лише показ готового ══════════
 const CMPC={food:"Їжа",drink:"Напої",alco:"Алкоголь",beauty:"Краса й гігієна",home:"Дім",kids:"Дітям",med:"Ліки"};
-let CMP={q:"",cat:"",sort:"n",p:0,n:0,L:[],D:null,err:false,busy:false},CMPN=0,CMPT=0,CMPON=[];
+let CMP={q:"",cat:"",sort:"atb",p:0,n:0,L:[],D:null,err:false,busy:false},CMPN=0,CMPT=0,CMPON=[];
 const cmpOff=()=>document.body.classList.contains("nocmp");
 function cmpTab(on){document.body.classList.toggle("nocmp",!on);try{localStorage.setItem("cmptab",on?"1":"0")}catch(e){}
  if(!on)cmpLeave();else if(location.hash==="#cmp")cmpShow()}
@@ -2779,26 +2778,31 @@ async function cmpLoad(p){const my=++CMPN;CMP.busy=true;CMP.err=false;if(!p){CMP
  CMP.busy=false;cmpRender()}
 function cmpSet(k,v){CMP[k]=v;cmpLoad(0)}
 function cmpFind(v){clearTimeout(CMPT);CMPT=setTimeout(()=>{v=v.trim();if(v===CMP.q)return;CMP.q=v;cmpLoad(0);if(v)track("search",{q:v,from:"compare"})},450)}
-// колір стрічки: світлі кольори трохи темнішають, щоб білий напис читався; на жовтому напис чорний
-function cmpBg(s){let c=BC(s);if(DK(s)||!/^#[0-9a-f]{6}$/i.test(c))return `--bc:${c};--tx:${DK(s)?"#111":"#fff"}`;
- for(let i=0;i<9&&1.05/(lumC(c)+.05)<3.7;i++)c="#"+[1,3,5].map(k=>Math.round(parseInt(c.slice(k,k+2),16)*.94).toString(16).padStart(2,"0")).join("");
- return `--bc:${c};--tx:#fff`}
 // об'єм дописуємо, лише якщо його ще немає в назві («0.7 л» і «700 мл» — те саме)
 const cmpVol=t=>[...t.toLowerCase().matchAll(/(\d+(?:[.,]\d+)?)\s*(мл|мг|кг|шт|л|г)(?![а-яіїєґ])/g)].map(m=>{const n=+m[1].replace(",",".");return m[2]==="л"?n*1e3+"мл":m[2]==="кг"?n*1e3+"г":n+m[2]});
 function cmpName(g){const has=cmpVol(g.title),z=g.size||"",v=cmpVol(z);
  return (g.title+(z&&!(v.length&&v.every(x=>has.includes(x)))?", "+z:"")).replace(/(\d)\s+(мл|мг|кг|шт|л|г)(?![а-яіїєґ])/gi,"$1\u00a0$2")}
-function cmpCard(g){return `<article class="cc" style="${cmpBg(st(g.items[0]))}"><div class="cc-t"><div class="cc-p">${g.image?imgT(g.image):"🛍"}</div><div class="cc-n">${esc(cmpName(g))}</div></div>
- <div class="cc-l" data-g="${esc(g.gid)}">${g.items.map(x=>{const s=st(x),c=CART[x.key],n=esc(s.l||x.store);return `<div class="cc-r${x.new_price-g.lo<.01?" lo":""}" data-ck="${esc(x.key)}"><div class="slogo" style="--c:${s.c}">${logoHtml(s)}</div><span>${n}</span><b>${money(x.new_price)} ₴</b>${x.old_price>x.new_price?`<s>${money(x.old_price)} ₴</s>`:"<small>без знижки</small>"}<button data-cadd class="${c?"in":""}" aria-label="У кошик: ${n}">${c?c.q:"+"}</button></div>`}).join("")}</div></article>`}
+// картка-чек магазину: як на головній, плюс назва магазину; найнижча ціна зелена
+function cmpFc(r,g){if(r.volume==="1 шт"&&g.size)r={...r,volume:g.size,unit_price:null};      // магазин не написав об'єм
+ const h=fcard(r,1).replace('<div class="fnm">',()=>`<div class="fst">${esc(st(r).l||r.store)}</div><div class="fnm">`);
+ return r.new_price-g.lo<.01&&g.hi-g.lo>=.01?h.replace(/(<div class="rtot"><b>.*?<\/b><b)>/,'$1 class="best">'):h}
+function cmpCard(g){const x=st(g.items[0]);     // колір — магазину з найнижчою ціною, він же перший
+ return `<section class="sband fx v-pocket${DK(x)?" dk":""}" data-g="${esc(g.gid)}" style="--c:${BC(x)};--bc:${BC(x)}"><svg class="fxbg"><path/></svg>
+  <div class="biglogo"><div class="cc-p">${g.image?imgT(g.image):"🛍"}</div><div class="cc-n">${esc(cmpName(g))}</div></div>
+  <div class="srail">${g.items.map(r=>cmpFc(r,g)).join("")}</div><div class="fxfade"></div></section>`}
+function cmpWire(b){const rail=b.querySelector(".srail");let raf=0;b._W=innerWidth>=900?230:112;
+ b.querySelectorAll(".card").forEach((c,i)=>c.style.setProperty("--i",Math.min(i,6)));bandIO.observe(b);
+ rail.addEventListener("scroll",()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;bandScroll(b,rail.scrollLeft)})},{passive:true});bandScroll(b,0)}
+addEventListener("resize",()=>document.querySelectorAll("#cmpL .sband").forEach(b=>{b._W=innerWidth>=900?230:112;bandScroll(b,b.querySelector(".srail").scrollLeft)}));
 function cmpRender(){const d=CMP.D,cs=d?d.cats:{};
- $("cmpF").innerHTML=`<select aria-label="Сортування" onchange="cmpSet('sort',this.value)">${[["n","Більше магазинів"],["pct","Різниця у %"],["sum","Різниця в ₴"]].map(([k,n])=>`<option value="${k}"${CMP.sort===k?" selected":""}>${n}</option>`).join("")}</select>`+
+ $("cmpF").innerHTML=`<select aria-label="Сортування" onchange="cmpSet('sort',this.value)">${[["atb","Спочатку з АТБ"],["n","Більше магазинів"],["pct","Різниця у %"],["sum","Різниця в ₴"]].map(([k,n])=>`<option value="${k}"${CMP.sort===k?" selected":""}>${n}</option>`).join("")}</select>`+
   `<button class="${CMP.cat?"":"on"}" onclick="cmpSet('cat','')">Усі${d?`<i>${d.all}</i>`:""}</button>`+Object.keys(CMPC).filter(k=>cs[k]||CMP.cat===k).map(k=>`<button class="${CMP.cat===k?"on":""}" onclick="cmpSet('cat','${k}')">${CMPC[k]}<i>${cs[k]||0}</i></button>`).join("");
- const sl={};document.querySelectorAll("#cmpL .cc-l").forEach(e=>{if(e.scrollLeft)sl[e.dataset.g]=e.scrollLeft});
- $("cmpL").innerHTML=CMP.L.map(cmpCard).join("")+(CMP.err?'<div class="cmp-e">Не вдалося завантажити ціни.<button onclick="cmpLoad(CMP.L.length?CMP.p+1:0)">Спробувати ще раз</button></div>'
+ const el=$("cmpL"),old=[...el.querySelectorAll(".sband")],keep=old.length<=CMP.L.length&&old.every((b,i)=>b.dataset.g===CMP.L[i].gid)?old.length:0;
+ if(!keep)el.innerHTML="";else el.querySelectorAll(":scope>:not(.sband)").forEach(e=>e.remove());
+ el.insertAdjacentHTML("beforeend",CMP.L.slice(keep).map(cmpCard).join("")+(CMP.err?'<div class="cmp-e">Не вдалося завантажити ціни.<button onclick="cmpLoad(CMP.L.length?CMP.p+1:0)">Спробувати ще раз</button></div>'
   :CMP.busy?'<div class="cmp-e">Завантажую…</div>':CMP.L.length?"":`<div class="cmp-e">${CMP.q?"Такого товару немає одразу у двох магазинах. Спробуй коротшу назву.":"Тут поки порожньо. Товари з'являться після оновлення бази."}</div>`)
-  +(!CMP.busy&&!CMP.err&&d&&CMP.L.length<d.n?`<div class="cmp-e" style="padding:0"><button class="cmp-m" onclick="cmpLoad(CMP.p+1)">Показати ще</button></div>`:"");
- document.querySelectorAll("#cmpL .cc-l").forEach(e=>{if(sl[e.dataset.g])e.scrollLeft=sl[e.dataset.g]})}
-$("cmpL").addEventListener("click",e=>{const r=e.target.closest(".cc-r");if(!r)return;const k=r.dataset.ck,b=e.target.closest("[data-cadd]");
- if(b){addCart(k,1);haptic();b.className="in";b.textContent=CART[k].q;refreshCard(k)}else openProduct(k)});
+  +(!CMP.busy&&!CMP.err&&d&&CMP.L.length<d.n?`<div class="cmp-e" style="padding:0"><button class="cmp-m" onclick="cmpLoad(CMP.p+1)">Показати ще</button></div>`:""));
+ [...el.querySelectorAll(".sband")].slice(keep).forEach(cmpWire)}
 // ══════════ ШІ-помічник: чат, що шукає по базі й сайтах магазинів і радить найвигідніше ══════════
 let AIM=(()=>{try{return JSON.parse(sessionStorage.getItem("aim")||"[]")}catch(e){return []}})(),AIBUSY=false;
 const AISUG=["Продукти на борщ на 4 людини до 300 ₴","Найвигідніший туалетний папір","Кава в зернах зі знижкою","Пральний порошок — що найдешевше за кг?","Подарунок до Нового року до 500 ₴","Ліки від застуди: що зараз по акції?"];

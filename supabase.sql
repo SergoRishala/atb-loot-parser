@@ -142,13 +142,13 @@ grant all on public.compare_groups to service_role;
 create or replace function public.compare_page(p_q text default '', p_cat text default '', p_store text default '', p_sort text default 'pct',
   p_off int default 0, p_lim int default 24) returns jsonb language sql stable set search_path = '' as $$
  with i as materialized (
-  select g.gid, g.title, g.image, g.size, g.cat, p.key, p.store, p.name, p.new_price, p.old_price, p.url, p.image as img, p.volume, p.discount
+  select g.gid, g.title, g.image, g.size, g.cat, p.key, p.store, p.name, p.new_price, p.old_price, p.url, p.image as img, p.volume, p.discount, p.unit_price, p.unit_label
   from public.compare_groups g cross join lateral unnest(g.keys) k join public.products p on p.key = k where p.new_price > 0),
  g as materialized (
   select gid, max(title) title, max(image) image, max(size) size, max(cat) cat, count(*) n, min(new_price) lo, max(new_price) hi,
    public.wn(string_agg(name, ' ')) txt, array_agg(store) stores,
    jsonb_agg(jsonb_build_object('key', key, 'store', store, 'name', name, 'new_price', new_price, 'old_price', old_price, 'url', url,
-    'image', img, 'volume', volume, 'discount', discount) order by new_price, store) items
+    'image', img, 'volume', volume, 'discount', discount, 'unit_price', unit_price, 'unit_label', unit_label) order by new_price, store) items
   from i group by gid having count(distinct store) > 1),
  q as materialized (select * from g where (p_store = '' or p_store = any(stores)) and not exists (
    select 1 from regexp_split_to_table(btrim(public.wn(p_q)), '\s+') w where w <> '' and position(' ' || w in g.txt) = 0)),
@@ -157,7 +157,7 @@ create or replace function public.compare_page(p_q text default '', p_cat text d
   'cats', coalesce((select jsonb_object_agg(cat, c) from (select cat, count(*) c from q group by cat) x), '{}'::jsonb),
   'stores', coalesce((select jsonb_object_agg(s, c) from (select s, count(*) c from g, unnest(stores) s group by s) x), '{}'::jsonb),
   'rows', coalesce((select jsonb_agg(jsonb_build_object('gid', gid, 'title', title, 'image', image, 'size', size, 'cat', cat, 'lo', lo, 'hi', hi, 'items', items) order by rn)
-   from (select f.*, row_number() over (order by case p_sort when 'sum' then hi - lo when 'n' then n else (hi - lo) / hi end desc, hi - lo desc, gid) rn from f) o
+   from (select f.*, row_number() over (order by p_sort = 'atb' and 'АТБ' = any(stores) desc, case p_sort when 'sum' then hi - lo when 'pct' then (hi - lo) / hi else n end desc, hi - lo desc, gid) rn from f) o
    where rn > p_off and rn <= p_off + p_lim), '[]'::jsonb)) $$;
 revoke all on function public.compare_page(text,text,text,text,int,int) from public, anon, authenticated;
 grant execute on function public.compare_page(text,text,text,text,int,int) to service_role;

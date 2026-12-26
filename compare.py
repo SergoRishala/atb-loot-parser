@@ -21,6 +21,7 @@ from urllib.parse import quote
 from flask import jsonify, request
 
 SKIP_STORES = {"Sinsay", "JYSK"}                 # лише власні марки, порівнювати нема з чим
+BASE = "Сільпо"                                   # від товарів цього магазину шукаємо такі самі в інших
 SKIP_NAME = re.compile(r"уцін|вітрин|пошкодж|б/в\b|тестер|tester|\bпробник", re.I)
 PER_PAGE = 24                                     # товарів за один запит сторінки
 MIN_WEIGHT = 9.0                                  # «Лимон 1 кг» замало, щоб казати «той самий товар», потрібна марка
@@ -43,7 +44,8 @@ _SYN_SRC = """твердий=стік стик=стік stick=стік аеро�
 печ=печиво шок=шоколад шоколадний=шоколад чол=чоловічий жін=жіночий men=чоловічий women=жіночий дит=дитячий kids=дитячий дез=дезодорант д=для миючий=миття мийний=миття мит=миття
 edp=парфумована edt=туалетна освіжаючий=освіжувальний зволожуючий=зволожувальний живлячий=живильний poмашка=ромашка lemon=лимон
 daniels=daniel danie=daniel віши=vichy віші=vichy юцерин=eucerin біодерма=bioderma цетафіл=cetaphil урьяж=uriage уряж=uriage
-нівея=nivea вайтвотер=whitewater вулфхорн=wolfthorn кептен=captain боржомі=borjomi класік=класичний classic=класичний"""
+нівея=nivea вайтвотер=whitewater вулфхорн=wolfthorn кептен=captain боржомі=borjomi класік=класичний classic=класичний
+чорн=чорний дорос=дорослих гетьман=hetman джаффа=jaffa тістечко=бісквіт слайси=нарізка припр=приправа гор=горілка цук=цукерки пельм=пельмені ромовий=рому ром=рому карамель=льодяники дім=домашньою деліція=delicia"""
 # слова, відсутність яких в одній із назв нічого не змінює
 _SOFT_SRC = """для та і й з зі із на в у від до по а або при під of the and with for de la le
 чоловічий чоловіків жіночий жінок unisex унісекс натуральний розчинний сублімований економ пакет пак упаковка флакон фл бутилка пляшка скло скляна банка бан жб сб пет пл
@@ -52,7 +54,9 @@ _SOFT_SRC = """для та і й з зі із на в у від до по а а�
 дезодорант ароматизований смаком смак зі запахом ароматом аромат сухий шматочки фасований ваговий охолоджений заморожений
 волосся обличчя шкіри тіла рук типів усіх всіх тип шкірі щоденний догляд догляду ефект ефектом комплекс ля рош
 універсальний преміум класичний звичайний вкриті вкритий оболонкою зовнішнього перорального орального внутрішнього застосування контейнер полімерний контейнері полімерному сонцезахисний етикетка купажований irish liqueur стакан стаканчик ванночка фольга тетра тетрапак дой пачка міс professional chew liner liners стерилізований начинка начинкою світлий світле природний природна мінеральна суха швидкорозчинний фруктовий рафінований дезодорований пастеризований ультрапастеризований подрібнений білизни соковитий ск спрей лікувальна столова лікувальностолова whisky whiskey vodka wine beer
-ол фас короб коробка коробці к металевій металевою подарунковій саше стіки пластиковий тубі туба тюбик помпою дозатором насадкою"""
+ол фас короб коробка коробці к металевій металевою подарунковій саше стіки пластиковий тубі туба тюбик помпою дозатором насадкою
+окздх азшв artwinery освітлене мін питний питне пастеризоване пастеризовані нефільтроване наповнювачем прозорий shower purina зерниста пач еколін спирт спиртний слабоалкогольний ведмедик
+байховий карибського фірмовий вершковій соковмісний pro prov сублімована питна men"""
 
 # якщо в обох назвах є слова з однієї групи, але різні, — це різні товари
 _GROUPS_SRC = ("чоловічий чоловіків,жіночий жінок,дитячий дітей", "волосся,обличчя,тіла,рук,ніг,губ,очей,зубів,посуду,підлоги,прання", "жб,сб,пет,тетрапак",
@@ -98,9 +102,42 @@ def num(s):
     return float(s.replace(",", ".").replace(" ", ""))
 
 
+_LAT, _CYR = "aceiopxykmthb", "асеіорхукмтнв"          # літери-близнюки: АТБ часом пише «Винo» з латинською «o»
+_TO_CYR, _TO_LAT = str.maketrans(_LAT, _CYR), str.maketrans(_CYR, _LAT)
+
+
+def _one_alphabet(m):
+    """Слово з двох абеток -> з однієї. Вирішує літера, що не має близнюка: «Vісhy» — латинка, «Нaпій» — кирилиця."""
+    w = m[0]
+    if not re.search("[a-z]", w) or not re.search("[а-яіїєґ]", w):
+        return w
+    lat = any("a" <= c <= "z" and c not in _LAT for c in w)
+    return w.translate(_TO_LAT if lat else _TO_CYR)
+
+
+# упаковка скороченнями: п/стакан, об ск/бут, вак/уп, к/уп
+_PACK = re.compile(r"(?<!\w)(?:об\s+)?(?:п|м|к|в|х|д|ск|скл|ст|вак|пл|мет|карт)\s?/\s?(?:стакан|ст|уп|у|бутилка|бут|банка|бан|б|пляшка|пл|пак|пакет|п|флакон|фл|ет|е|туба|кор|конт|короб|лоток|відро)(?!\w)\.?")
+
+
+# усталені звороти, які один магазин пише, а інший пропускає
+_PHRASE = [(re.compile(a), b) for a, b in (
+    (r"кремовою начинкою", "начинкою"), (r"(?:швидкого|миттєвого) приготування", " "),
+    (r"натуральна смажена|смажена натуральна", " "), (r"вищ\w* (?:ґ|г)атун\w*|(?:ґ|г)атун\w* вищ\w*", " "), (r"перша прив\w* бровар\w*", " "),
+    (r"(whitewater|вайтвотер)\s?/\s?captain", "whitewater"),          # АТБ продає обидва запахи одним рядком
+    (r"фруктово-злаков\w*", " "), (r"\b(?:вологий )?корм\b(.*?)\bконсерви\b", r"корм\1"), (r"\bвологий корм\b", "корм"), (r"дорослих котів", "котів"),
+    (r"\bна основі ", " "), (r"\bс/к\b", "сирокопчений"), (r"\bв/к\b", "варенокопчений"), (r"\bш-нь\b", "шампунь"), (r"\bп/лупи\b", "проти лупи"),
+    (r"екстра спешл", "extra special"), (r"з? ?коров.?ячого молока", " "))]
+
+
 def _split(name):
     """Назва -> (слова, {одиниця: числа})"""
     s = (name or "").lower().replace("ё", "е")
+    s = re.sub(r"[a-zа-яіїєґ]+", _one_alphabet, s)
+    for rx, to in _PHRASE:
+        s = rx.sub(to, s)
+    if "nemiroff" in s:                           # «горілка особлива» тут просто вид горілки
+        s = re.sub(r"\bособл\w*", " ", s)
+    s = _PACK.sub(" ", s)
     s = re.sub(r"[’ʼ`'´®™©]", "", s)
     s = re.sub(r"\d+(?:[.,]\d+)?\s?[-–]\s?(?=\d+(?:[.,]\d+)?\s?%)", " ", s)             # «9-13%» -> 13%
     s = re.sub(r"\b(?:з|від|от)?\s?\d+\s?(?:-?ти)?\s?(?:міс\w*|м\+)", " ", s)              # дитяче «з 6 міс»
@@ -150,6 +187,9 @@ def parse(r, vol=None):
     it.q = {u: sorted(set(L)) for u, L in q.items() if L}
     pcs = [x for x in it.q.pop("pc", []) if x > 1]
     it.pcs = max(pcs) if pcs else 1.0
+    g, ml = it.q.get("g", []), it.q.get("ml", [])
+    if len(g) == len(ml) == 1 and .5 < g[0] / ml[0] < 1.6:      # «0,85 л (0,782 кг)» — це один об'єм, а не два
+        del it.q["g"]
     m = it.q.get("g", []) + it.q.get("ml", [])
     it.size = max(m) if m else None
     ws = [_SYN.get(t, t) for t in (_stem(w) for w in words) if t]
@@ -209,6 +249,8 @@ def same_size(a, b):
         if u in ("g", "ml"):
             continue
         x, y = a.q.get(u), b.q.get(u)
+        if u == "pct" and x and y and len(x) == len(y) and all(i > 4 and abs(i - j) <= .5 for i, j in zip(x, y)):
+            continue                              # масло 72,6% і 73%, пиво 4,4% і 4,6% — магазини округлюють по-різному
         if x and y and x != y or (not x or not y) and u != "pct":
             return False
     ga, gb = a.q.get("g", []) + a.q.get("ml", []), b.q.get("g", []) + b.q.get("ml", [])
@@ -300,12 +342,16 @@ def build(rows):
         near[x].add(y)
         near[y].add(x)
     group = {}
-    order = sorted(links, key=lambda p: (-links[p], items[p[0]].price + items[p[1]].price, items[p[0]].r["key"], items[p[1]].r["key"]))
+    order = sorted(links, key=lambda p: (-links[p], BASE not in (items[p[0]].store, items[p[1]].store), items[p[0]].price + items[p[1]].price, items[p[0]].r["key"], items[p[1]].r["key"]))
     for x, y in order:
         gx, gy = group.get(x) or {x}, group.get(y) or {y}
         if gx is gy:
             continue
-        if {items[i].store for i in gx} & {items[i].store for i in gy} or any(b not in near[a] for a in gx for b in gy):
+        if {items[i].store for i in gx} & {items[i].store for i in gy}:
+            continue
+        # основа групи — товар Сільпо: досить, щоб інші збігалися з ним; без Сільпо — кожен з кожним
+        base = next((i for i in (*gx, *gy) if items[i].store == BASE), None)
+        if any(b not in near[a] for a in gx for b in gy) and (base is None or any(i != base and i not in near[base] for i in (*gx, *gy))):
             continue
         g = gx | gy
         for i in g:
@@ -353,7 +399,7 @@ def cat_of(items):
 
 
 # ═════════════════════════ СЕРВЕР: рахуємо один раз після оновлення бази, віддаємо готове ═════════════════════════
-ALG = "1"                                         # змінились правила порівняння — збільш, і групи перерахуються
+ALG = "2"                                         # змінились правила порівняння — збільш, і групи перерахуються
 S = {}                                            # усе з server.py (див. init)
 _cfg = {"t": 0, "on": None}
 
@@ -430,7 +476,7 @@ def refresh():
 
 
 def api_compare():
-    """Сторінка готового списку: q — слова, cat — розділ, store — магазин, sort — pct | sum | n, p — номер сторінки."""
+    """Сторінка готового списку: q — слова, cat — розділ, store — магазин, sort — atb | n | pct | sum, p — номер сторінки."""
     if not enabled():
         return jsonify({"error": "Порівняння вимкнено"}), 403
     a = request.args
@@ -438,7 +484,7 @@ def api_compare():
         p = max(0, min(200, int(a.get("p") or 0)))
     except ValueError:
         p = 0
-    sort = a.get("sort") if a.get("sort") in ("pct", "sum", "n") else "n"
+    sort = a.get("sort") if a.get("sort") in ("atb", "pct", "sum", "n") else "atb"
     args = {"p_q": " ".join(a.get("q", "").split())[:80], "p_cat": a.get("cat", "")[:20], "p_store": a.get("store", "")[:60],
             "p_sort": sort, "p_off": p * PER_PAGE, "p_lim": PER_PAGE}
     return S["_db_answer"](lambda: S["supa_req"]("POST", "rpc/compare_page", data=json.dumps(args, ensure_ascii=False).encode()).json())
