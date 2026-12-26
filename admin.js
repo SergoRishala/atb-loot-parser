@@ -22,7 +22,7 @@ function labelTables(){$("admin").querySelectorAll(".atable").forEach(t=>{const 
 
 // ── розділи ──
 const NAV=[["Головне",[["main","🏠","Огляд"],["upd","🔄","Оновлення"],["hist","🕘","Історія"]]],
- ["Сайт",[["dock","🧭","Нижній док"],["ai","🤖","ШІ-помічник"],["cmp","⚖️","Порівняння"],["snd","🔊","Звуки"],["look","🎨","Вигляд"]]],
+ ["Сайт",[["head","🔝","Шапка сайту"],["dock","🧭","Нижній док"],["ai","🤖","ШІ-помічник"],["cmp","⚖️","Порівняння"],["snd","🔊","Звуки"],["look","🎨","Вигляд"]]],
  ["Товари",[["parser","🔎","Пошук на сайтах"],["goods","🛍","Товари в базі"],["shops","🏪","Магазини"]]],
  ["Люди",[["/admin/analytics","📊","Аналітика"],["/admin/heatmap","🔥","Теплова карта"],["tg","✈️","Telegram-бот"]]],
  ["Система",[["db","🗄","База й сервер"],["log","📜","Журнал"],["clear","🧹","Очищення"]]]];
@@ -39,7 +39,7 @@ function menu(on){if(on&&!$("side").classList.contains("open"))history.pushState
  $("side").classList.toggle("open",on);$("shade").classList.toggle("on",on)}
 function go(k,push=true){
  if(k[0]==="/"){location.href=k;return}
- if(DOCKDIRTY&&k!=="dock"&&!confirm("Зміни в доку не збережено. Вийти без збереження?"))return;
+ if(DOCKDIRTY&&k!==CUR&&!confirm("Зміни не збережено. Вийти без збереження?"))return;
  DOCKDIRTY=false;$("side").classList.remove("open");$("shade").classList.remove("on");
  if(history.state&&history.state.menu)history.replaceState(null,"","#"+(push?k:location.hash.slice(1)));
  clearTimeout(admTimer);clearInterval(lgT);if(sndA){sndA.pause();sndA=null}
@@ -104,6 +104,64 @@ PAGE.hist=a=>{const runs=a.runs||[],S=a.searches||[];
    :`<div class="empty">🕘<p>Тут порожньо. ${a.public?'Повна історія оновлень є в <a href="/admin/analytics#jobs">аналітиці</a>.':"Історія з'явиться після першого оновлення."}</p></div>`,{full:true})}
  ${card("🔎 Пошук товарів на сайтах магазинів",S.length?`<table class="atable"><thead><tr><th>Запит</th><th>Коли</th><th>Знайдено</th><th>Нових у базі</th><th>Магазини</th><th></th></tr></thead><tbody>${S.map((x,i)=>`<tr><td><b>${esc(x.kind==="catalog"?x.title:x.query.replace(/^https?:\/\/(www\.)?/,""))}</b><br><small class="mut">${KIND[x.kind]||esc(x.kind)}</small></td><td>${fmtDate(x.t)}</td><td class="num">${fmtN(x.products)}</td><td class="num">${x.added?"+"+fmtN(x.added):"—"}</td><td>${chipsOf(x.per.length?x.per:x.stores.map(n=>({name:n})))}</td>
    <td class="acts2">${x.products?`<button class="gray sm" onclick="openSearchFromDb(${i})">📂 Показати</button>`:""}<button class="gray sm" onclick="repeatSearch(${i})" aria-label="Шукати знову">🔄</button></td></tr>`).join("")}</tbody></table>`:'<div class="empty">🔎<p>Ще нічого не шукали. Усе, що знайдеш у «Пошук на сайтах», додається в базу й записується тут.</p></div>',{full:true})}</div>`};
+
+// ── верхня шапка: у рамці справжній сайт, він показує зміни ще до збереження (headSet у mobile.html) ──
+let H=null,HB=null,HSEL="",HL=[],HDR=null;           // H — у редакторі, HB — відповідь сервера, HL — кружечки по порядку
+const HRS=[["🔍 Пошук",[["sw","Довжина",55,100,1,"%"],["sh","Висота",70,150,5,"%"]]],["↕️ Кнопка сортування",[["btn","Розмір кнопки",60,160,5,"%"],["ic","Розмір іконки",60,160,5,"%"]]],
+ ["↔️ Відступи",[["gap","Між пошуком і кнопкою",0,40,1," px"],["side","Від країв екрана",0,40,1," px"],["top","Зверху",0,60,1," px"],["down","Від пошуку до магазинів",5,70,1," px"]]],["🏪 Кружечки магазинів",[["st","Розмір",60,140,5,"%"],["sgap","Відстань між ними",0,40,1," px"]]]];
+const HSPN={radar:["📡","Радар"],tg:["✈️","Telegram"],add:["➕","Додати"]};
+PAGE.head=()=>'<div class="wait">Завантажую шапку…</div>';
+AFTER.head=async()=>{try{HB=await getJ("/api/admin/head")}catch(e){$("admin").innerHTML=`<div class="err">${esc(e.message)}</div>`;return}
+ if(CUR!=="head")return;H=HB.head;HL=[];HSEL="";DOCKDIRTY=false;
+ const rng=L=>L.map(([k,t,a,b,s])=>`<label class="rng"><span>${t}<b id="hv_${k}"></b></span><input type="range" id="h_${k}" min="${a}" max="${b}" step="${s}" oninput="hdSet('${k}',+this.value)"></label>`).join("");
+ $("admin").innerHTML=`<div class="dockp headp"><div class="card phc"><div class="phone" id="phone"><iframe id="phf" src="/?preview=1&notrack=1" title="Сайт" tabindex="-1" aria-hidden="true"></iframe></div>
+   <p class="mut c">Це справжній сайт на телефоні. Зміни видно одразу, а відвідувачі побачать їх після збереження.</p></div>
+  <div class="dcol">${card("🔀 Порядок магазинів",'<p class="mut">Перетягни магазин на нове місце. На телефоні спершу притримай його пальцем. Або торкнись і посунь стрілками.</p><div class="hmv" id="hmv"></div><div class="hts" id="hts"><div class="wait sm">Завантажую магазини…</div></div>')}
+   ${card("🖼 Іконка сортування",'<div class="hics" id="hics"></div>')}
+   ${HRS.map(([t,L])=>card(t,rng(L))).join("")}
+   <div class="savebar" id="sbar"><span id="sbt"></span><button class="gray" onclick="hdReset()">Як було спочатку</button><button id="hdsave" onclick="hdSave()">💾 Зберегти на сайт</button></div></div></div>`;
+ dkFit();hdDraw();const f=$("phf");f.onload=()=>hdLoad(f,0)};
+// магазини беремо із самого сайту; чекаємо, доки він застосує налаштування магазинів
+function hdLoad(f,n){if(CUR!=="head"||$("phf")!==f)return;const w=f.contentWindow;if(!w||!w.headSet){$("hts").textContent="Сайт у рамці не відкрився. Онови сторінку.";return}
+ if(!n){const s=w.document.createElement("style");s.textContent=".tabs{visibility:hidden!important}html{scrollbar-width:none}::-webkit-scrollbar{display:none}";w.document.head.appendChild(s)}
+ w.headSet(H,true);if(!w.document.querySelector("#stories .st")&&n<60){setTimeout(()=>hdLoad(f,n+1),250);return}
+ HL=w.headStores();hdTiles()}
+const hdW=()=>{const f=$("phf");return f&&f.contentWindow&&f.contentWindow.headSet?f.contentWindow:null};
+function hdDraw(){for(const [,L] of HRS)for(const [k,,,,,u] of L){$("h_"+k).value=H[k];$("hv_"+k).textContent=H[k]+u}
+ $("hics").innerHTML=Object.entries(HB.icons).map(([k,p])=>`<button class="${H.icon===k?"on":""}" aria-pressed="${H.icon===k}" aria-label="Іконка ${k}" onclick="hdSet('icon','${k}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${p}</svg></button>`).join("");
+ $("sbar").classList.toggle("dirty",DOCKDIRTY);$("sbt").textContent=DOCKDIRTY?"Є незбережені зміни":"На сайті зараз саме так";$("hdsave").disabled=!DOCKDIRTY;
+ const w=hdW();if(w)w.headSet(H,true)}
+function hdSet(k,v){H[k]=v;DOCKDIRTY=true;hdDraw()}
+const hdName=x=>(HSPN[x.k]||[])[1]||x.t||x.n;
+function hdTiles(){const box=$("hts"),was={};box.querySelectorAll("button").forEach(b=>was[b.dataset.k]=[b.offsetLeft,b.offsetTop]);
+ box.querySelectorAll(".wait").forEach(e=>e.remove());const have={};box.querySelectorAll("button").forEach(b=>have[b.dataset.k]=b);
+ HL.forEach(x=>{let b=have[x.k];if(!b){b=document.createElement("button");b.type="button";b.dataset.k=x.k;b.innerHTML=(HSPN[x.k]?`<span class="lg em">${HSPN[x.k][0]}</span>`:shopLogo(x.n))+`<small>${esc(hdName(x))}</small>`;b.oncontextmenu=e=>e.preventDefault()}
+  b.className=(HSEL===x.k?"on ":"")+(HDR&&HDR.on&&HDR.k===x.k?"held":"");box.appendChild(b)});
+ box.querySelectorAll("button").forEach(b=>{const o=was[b.dataset.k];if(o&&(o[0]!==b.offsetLeft||o[1]!==b.offsetTop))b.animate([{transform:`translate(${o[0]-b.offsetLeft}px,${o[1]-b.offsetTop}px)`},{transform:"none"}],{duration:160,easing:"ease-out"})});
+ const i=HL.findIndex(x=>x.k===HSEL);$("hmv").innerHTML=i<0?"<small>Магазин не вибрано</small>":`<b>${esc(hdName(HL[i]))}<small>${i+1}-й з ${HL.length}</small></b><button class="gray" ${i?"":"disabled"} onclick="hdMove(0)">На початок</button><button class="gray" ${i?"":"disabled"} onclick="hdMove(${i-1})" aria-label="Лівіше">←</button><button class="gray" ${i<HL.length-1?"":"disabled"} onclick="hdMove(${i+1})" aria-label="Правіше">→</button>`}
+function hdMove(to){const i=HL.findIndex(x=>x.k===HSEL);if(i<0)return;const [x]=HL.splice(i,1);HL.splice(to,0,x);hdOrder()}
+function hdOrder(){H.order=HL.map(x=>x.k);DOCKDIRTY=true;hdDraw();hdTiles();const w=hdW();if(w&&HSEL)w.headSee(HSEL)}
+function hdReset(){H=JSON.parse(JSON.stringify(HB.def));DOCKDIRTY=true;hdDraw();const w=hdW();if(w){HL=w.headStores();HSEL="";hdTiles()}}
+async function hdSave(){$("hdsave").disabled=true;const d=await post("/api/admin/head",H,"Шапку збережено, на сайті зміниться за хвилину");if(d){HB=d;H=d.head;DOCKDIRTY=false}if(CUR==="head")hdDraw()}
+// мишкою тягнемо одразу, пальцем — після короткого притримування, щоб сторінка й далі горталась
+document.addEventListener("pointerdown",e=>{const b=e.target.closest("#hts button");if(!b||e.button||HDR)return;
+ HDR={k:b.dataset.k,id:e.pointerId,x:e.clientX,y:e.clientY,on:false,was:HL.map(x=>x.k).join(),touch:e.pointerType!=="mouse"};
+ if(HDR.touch){const d=HDR;d.t=setTimeout(()=>{if(HDR===d)hdLift()},230)}});
+function hdLift(){const d=HDR;d.on=true;HSEL=d.k;if(navigator.vibrate)navigator.vibrate(12);d.g=document.createElement("div");d.g.className="ghost";d.g.innerHTML=$("hts").querySelector(`[data-k="${d.k}"]`).innerHTML.replace(/ on(load|error)="[^"]*"/g,"");document.body.appendChild(d.g);hdGhost();hdTiles();requestAnimationFrame(hdEdge)}
+const hdGhost=()=>HDR.g.style.transform=`translate(${HDR.x}px,${HDR.y}px) translate(-50%,-75%)`;
+document.addEventListener("pointermove",e=>{const d=HDR;if(!d||e.pointerId!==d.id)return;const far=Math.hypot(e.clientX-d.x,e.clientY-d.y);
+ if(!d.on){if(far<6)return;if(d.touch){clearTimeout(d.t);HDR=null;return}hdLift()}
+ d.x=e.clientX;d.y=e.clientY;hdGhost();hdPlace()});
+// біля краю екрана сторінка гортається сама, щоб дотягти магазин до потрібного рядка
+function hdEdge(){const d=HDR;if(!d||!d.on)return;const ph=innerWidth<=900,top=ph?$("phone").getBoundingClientRect().bottom+30:90,bot=innerHeight-(ph?120:60),R=$("hts").getBoundingClientRect(),y=scrollY;
+ if(d.y<top&&R.top<top)scrollBy(0,-7);else if(d.y>bot&&R.bottom>bot)scrollBy(0,7);if(scrollY!==y)hdPlace();requestAnimationFrame(hdEdge)}
+function hdPlace(){const d=HDR,R=$("hts").getBoundingClientRect(),x=d.x-R.left,y=d.y-R.top,t=[...$("hts").children].find(b=>x>=b.offsetLeft&&x<b.offsetLeft+b.offsetWidth&&y>=b.offsetTop&&y<b.offsetTop+b.offsetHeight);
+ if(!t||t.dataset.k===d.k)return;const i=HL.findIndex(x=>x.k===d.k),j=HL.findIndex(x=>x.k===t.dataset.k),[q]=HL.splice(i,1);HL.splice(j,0,q);hdTiles()}
+document.addEventListener("touchmove",e=>{if(HDR&&HDR.on)e.preventDefault()},{passive:false});
+function hdDrop(e){const d=HDR;if(!d||e.pointerId!==d.id)return;HDR=null;clearTimeout(d.t);if(d.g)d.g.remove();
+ if(!d.on){if(e.type==="pointerup"){HSEL=HSEL===d.k?"":d.k;hdTiles();const w=hdW();if(w&&HSEL)w.headSee(HSEL)}return}
+ if(HL.map(x=>x.k).join()!==d.was)hdOrder();else hdTiles()}
+document.addEventListener("pointerup",hdDrop);document.addEventListener("pointercancel",hdDrop);
 
 // ── нижній док: копія справжнього, кнопки можна тягати ──
 let DOCKDIRTY=false,D=null,DB0=null;       // D — те, що зараз у редакторі; DB0 — відповідь сервера (кнопки, ліміт)

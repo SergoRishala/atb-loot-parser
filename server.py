@@ -4397,17 +4397,11 @@ _dock_c = {"t": 0, "v": None}
 
 def clean_dock(v):
     v = v if isinstance(v, dict) else {}
-    num = {}
-    for k, (lo, hi, d) in DOCK_NUM.items():
-        try:
-            num[k] = min(hi, max(lo, round(float(v.get(k, d)))))
-        except (TypeError, ValueError, OverflowError):
-            num[k] = d
     order = [k for k in dict.fromkeys(x for x in (v.get("order") if isinstance(v.get("order"), list) else []) if isinstance(x, str)) if k in DOCK]
     pick = lambda name, d: [k for k in DOCK if k in (v[name] if isinstance(v.get(name), list) else d)]
     return {"order": order + [k for k in DOCK if k not in order], "on": list(dict.fromkeys(["home"] + pick("on", DOCK_ON))),
             "beta": pick("beta", ("ai", "cmp")), "pos": v.get("pos") if v.get("pos") in DOCK_POS else "tr",
-            "color": v.get("color") if v.get("color") in DOCK_COL else "violet", **num}
+            "color": v.get("color") if v.get("color") in DOCK_COL else "violet", **clean_num(v, DOCK_NUM)}
 
 
 def _dock_read():
@@ -4427,6 +4421,73 @@ def dock_cfg():
     v = _dock_c["v"]
     real = {"ai": ai_enabled(), "cmp": compare.enabled()}
     return {**v, "on": [k for k in v["order"] if real.get(k, k in v["on"])]}
+
+
+# ── верхня шапка сайту: порядок кружечків, іконка сортування, розміри для телефона (%, а відступи — px при ширині 390) ──
+HEAD_NUM = {"sw": (55, 100, 100), "sh": (70, 150, 100), "btn": (60, 160, 100), "ic": (60, 160, 100), "gap": (0, 40, 8), "side": (0, 40, 14),
+            "top": (0, 60, 20), "down": (5, 70, 31), "st": (60, 140, 100), "sgap": (0, 40, 13)}
+_head_c = {"t": 0, "v": None}
+
+
+def head_icons():
+    """Варіанти іконки сортування прямо з mobile.html (рядок SORTI)."""
+    return json.loads(re.search(r"^const SORTI=(\{.*\});$", (_ROOT / "mobile.html").read_text(encoding="utf-8"), re.M).group(1))
+
+
+def clean_num(v, spec):
+    out = {}
+    for k, (lo, hi, d) in spec.items():
+        try:
+            out[k] = min(hi, max(lo, round(float(v.get(k, d)))))
+        except (TypeError, ValueError, OverflowError):
+            out[k] = d
+    return out
+
+
+def clean_head(v):
+    v = v if isinstance(v, dict) else {}
+    order = v.get("order") if isinstance(v.get("order"), list) else []
+    ic = v.get("icon")
+    return {"order": [k for k in dict.fromkeys(x for x in order if isinstance(x, str)) if re.fullmatch(r"[\w-]{1,60}", k)][:200],
+            "icon": ic if isinstance(ic, str) and re.fullmatch(r"[a-z]{1,20}", ic) else "arrows", **clean_num(v, HEAD_NUM)}
+
+
+def _head_read():
+    if supa_on():
+        return clean_head((supa_req("GET", "meta?k=eq.head&select=v").json() or [{}])[0].get("v"))
+    return clean_head(load_admin()["site"].get("head"))
+
+
+def head_cfg():
+    if _head_c["v"] is None or time.time() - _head_c["t"] > 60:
+        try:
+            _head_c["v"] = _head_read()
+        except Exception:
+            _head_c["v"] = _head_c["v"] or clean_head(None)
+        _head_c["t"] = time.time()
+    return _head_c["v"]
+
+
+def api_admin_head():
+    if request.method == "POST":
+        v = clean_head(request.get_json(silent=True))
+        if v["icon"] not in head_icons():
+            return jsonify({"error": "Немає такої іконки"}), 400
+        if PUBLIC and not supa_on():
+            return jsonify({"error": "Немає SUPABASE_SERVICE_KEY — зберегти ніде"}), 503
+        try:
+            if supa_on():
+                supa_req("POST", "meta?on_conflict=k", data=json.dumps([{"k": "head", "v": v}], ensure_ascii=False).encode(),
+                         headers={"Prefer": "resolution=merge-duplicates,return=minimal"})
+            else:
+                with _admin_lock:
+                    ad = load_admin()
+                    ad["site"]["head"] = v
+                    save_admin(ad)
+            _head_c.update(t=time.time(), v=v)
+        except Exception as e:
+            return jsonify({"error": "База не відповіла, не збережено: " + str(e)[:150]}), 502
+    return jsonify({"ok": True, "head": head_cfg(), "icons": head_icons(), "def": clean_head(None)})
 
 
 def dock_buttons():
@@ -5019,6 +5080,7 @@ app.add_url_rule("/api/ai/history", view_func=api_ai_history, methods=["GET"])
 app.add_url_rule("/api/admin/ai_chats", view_func=api_admin_ai_chats, methods=["GET"])
 app.add_url_rule("/api/admin/ai_tab", view_func=api_admin_ai_tab, methods=["POST"])
 app.add_url_rule("/api/admin/dock", view_func=api_admin_dock, methods=["GET", "POST"])
+app.add_url_rule("/api/admin/head", view_func=api_admin_head, methods=["GET", "POST"])
 app.add_url_rule("/api/admin/ui", view_func=api_admin_ui, methods=["POST"])
 app.add_url_rule("/api/admin/ai_cfg", view_func=api_admin_ai_cfg, methods=["GET", "POST"])
 app.add_url_rule("/api/ai/pick", view_func=api_ai_pick, methods=["POST"])
@@ -5987,7 +6049,7 @@ def api_an_admin():
 _ADMIN_ACTIONS = [("/api/admin/login", "Вхід в адмінку"), ("/admin/logout", "Вихід з адмінки"), ("/api/admin/db/clear", "Очищення бази"),
                   ("/api/admin/shops", "Зміна магазинів і категорій"), ("/api/admin/supabase/push", "Вивантаження бази в Supabase"),
                   ("/api/admin/supabase/test", "Перевірка звʼязку з Supabase"), ("/api/admin/supabase", "Ключі Supabase"),
-                  ("/api/admin/intro", "Налаштування заставки"), ("/api/admin/ui", "Звуки й кольори сайту"), ("/api/admin/dock", "Нижній док"), ("/api/admin/ai_", "Налаштування ШІ"), ("/api/admin/compare", "Вкладка «Порівняння»"), ("/api/admin/an/label", "Мітка відвідувача"), ("/api/admin/logs", "Журнал"),
+                  ("/api/admin/intro", "Налаштування заставки"), ("/api/admin/ui", "Звуки й кольори сайту"), ("/api/admin/dock", "Нижній док"), ("/api/admin/head", "Верхня шапка"), ("/api/admin/ai_", "Налаштування ШІ"), ("/api/admin/compare", "Вкладка «Порівняння»"), ("/api/admin/an/label", "Мітка відвідувача"), ("/api/admin/logs", "Журнал"),
                   ("/api/admin", "Дія в адмінці"), ("/api/job", "Запуск задачі"), ("/api/update", "Оновлення бази"),
                   ("/api/custom", "Магазин користувача"), ("/api/site", "Налаштування сайту"), ("/api/github", "Публікація на GitHub")]
 _SECRET_KEYS = re.compile(r"pass|key|token|secret|pw", re.I)
@@ -7124,7 +7186,7 @@ def api_site():
     st = load_admin()["site"]
     it = get_intro()
     mq = ui_cfg()["mq"]
-    return jsonify({"marquee_speed": st.get("marquee_speed", 25) if mq is None else mq, "ai_chat": bool(ai_key()), "ai_tab": ai_enabled(), "cmp_tab": compare.enabled(), "dock": dock_cfg(),
+    return jsonify({"marquee_speed": st.get("marquee_speed", 25) if mq is None else mq, "ai_chat": bool(ai_key()), "ai_tab": ai_enabled(), "cmp_tab": compare.enabled(), "dock": dock_cfg(), "head": head_cfg(),
                     "ai_free": ai_cfg().get("key") == "site" and bool(ai_key()), "ai": bool((st.get("ai_key") or "").strip()) and not PUBLIC,
                     "public": PUBLIC, "admin": is_admin(), "intro": it["on"], "intro_cfg": it["cfg"], "ui": ui_cfg(),
                     "db": db_version()})
