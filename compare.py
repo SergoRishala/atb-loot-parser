@@ -13,6 +13,7 @@ import hashlib
 import json
 import math
 import re
+import threading
 import time
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
@@ -21,7 +22,7 @@ from urllib.parse import quote
 from flask import jsonify, request
 
 SKIP_STORES = {"Sinsay", "JYSK"}                 # лише власні марки, порівнювати нема з чим
-BASE = "Сільпо"                                   # від товарів цього магазину шукаємо такі самі в інших
+BASE = "АТБ"                                      # від товарів цього магазину шукаємо такі самі в інших
 SKIP_NAME = re.compile(r"уцін|вітрин|пошкодж|б/в\b|тестер|tester|\bпробник", re.I)
 PER_PAGE = 24                                     # товарів за один запит сторінки
 MIN_WEIGHT = 9.0                                  # «Лимон 1 кг» замало, щоб казати «той самий товар», потрібна марка
@@ -56,7 +57,7 @@ _SOFT_SRC = """для та і й з зі із на в у від до по а а�
 універсальний преміум класичний звичайний вкриті вкритий оболонкою зовнішнього перорального орального внутрішнього застосування контейнер полімерний контейнері полімерному сонцезахисний етикетка купажований irish liqueur стакан стаканчик ванночка фольга тетра тетрапак дой пачка міс professional chew liner liners стерилізований начинка начинкою світлий світле природний природна мінеральна суха швидкорозчинний фруктовий рафінований дезодорований пастеризований ультрапастеризований подрібнений білизни соковитий ск спрей лікувальна столова лікувальностолова whisky whiskey vodka wine beer
 ол фас короб коробка коробці к металевій металевою подарунковій саше стіки пластиковий тубі туба тюбик помпою дозатором насадкою
 окздх азшв artwinery освітлене мін питний питне пастеризоване пастеризовані нефільтроване наповнювачем прозорий shower purina зерниста пач еколін спирт спиртний слабоалкогольний ведмедик
-байховий карибського фірмовий вершковій соковмісний pro prov сублімована питна men"""
+байховий карибського фірмовий вершковій соковмісний pro prov сублімована питна men nestle асортименті асорті"""
 
 # якщо в обох назвах є слова з однієї групи, але різні, — це різні товари
 _GROUPS_SRC = ("чоловічий чоловіків,жіночий жінок,дитячий дітей", "волосся,обличчя,тіла,рук,ніг,губ,очей,зубів,посуду,підлоги,прання", "жб,сб,пет,тетрапак",
@@ -109,7 +110,7 @@ _TO_CYR, _TO_LAT = str.maketrans(_LAT, _CYR), str.maketrans(_CYR, _LAT)
 def _one_alphabet(m):
     """Слово з двох абеток -> з однієї. Вирішує літера, що не має близнюка: «Vісhy» — латинка, «Нaпій» — кирилиця."""
     w = m[0]
-    if not re.search("[a-z]", w) or not re.search("[а-яіїєґ]", w):
+    if not re.search("[a-z]", w) or not re.search("[а-яіїєґ]", w) or re.search("[а-яіїєґ]{3}", w) and re.search("[^aceiopxyа-яіїєґ]", w) and re.search("[a-z]{3}", w):      # «Рябchick»
         return w
     lat = any("a" <= c <= "z" and c not in _LAT for c in w)
     return w.translate(_TO_LAT if lat else _TO_CYR)
@@ -309,6 +310,15 @@ def pairs(items, w):
 
 def build(rows):
     """Уся база -> групи однакових товарів: [{gid, title, image, size, cat, keys, n}]"""
+    # rows — база, потім знайдене пошуком (found=True); товар, який є і там, і там, беремо з бази, а об'єм — звідки є
+    base = {}
+    for r in rows:
+        o = base.get(r["key"])
+        if o is None:
+            base[r["key"]] = r
+        elif o.get("volume") in (None, "", "1 шт") and r.get("volume"):
+            base[r["key"]] = {**o, "volume": r["volume"]}
+    rows = list(base.values())
     vol = {}
     for r in rows:
         s = sku(r)
@@ -342,14 +352,14 @@ def build(rows):
         near[x].add(y)
         near[y].add(x)
     group = {}
-    order = sorted(links, key=lambda p: (-links[p], BASE not in (items[p[0]].store, items[p[1]].store), items[p[0]].price + items[p[1]].price, items[p[0]].r["key"], items[p[1]].r["key"]))
+    order = sorted(links, key=lambda p: (BASE not in (items[p[0]].store, items[p[1]].store), -links[p], len(items[p[0]].words ^ items[p[1]].words), items[p[0]].price + items[p[1]].price, items[p[0]].r["key"], items[p[1]].r["key"]))
     for x, y in order:
         gx, gy = group.get(x) or {x}, group.get(y) or {y}
         if gx is gy:
             continue
         if {items[i].store for i in gx} & {items[i].store for i in gy}:
             continue
-        # основа групи — товар Сільпо: досить, щоб інші збігалися з ним; без Сільпо — кожен з кожним
+        # основа групи — товар АТБ: досить, щоб інші збігалися з ним; без АТБ — кожен з кожним
         base = next((i for i in (*gx, *gy) if items[i].store == BASE), None)
         if any(b not in near[a] for a in gx for b in gy) and (base is None or any(i != base and i not in near[base] for i in (*gx, *gy))):
             continue
@@ -362,7 +372,8 @@ def build(rows):
         best = max(L, key=lambda i: (bool(i.r.get("image")), i.store in ("Сільпо", "Ева", "Varus"), i.r["key"]))
         keys = [i.r["key"] for i in L]
         out.append({"gid": hashlib.md5("\n".join(sorted(keys)).encode()).hexdigest()[:12], "title": best.r["name"], "image": best.r.get("image") or "",
-                    "size": size_text(L), "cat": cat_of(L), "keys": keys, "n": len(L)})
+                    "size": size_text(L), "cat": cat_of(L), "keys": keys, "n": len(L),
+                    "ext": [{k: v for k, v in i.r.items() if k != "found"} for i in L if i.r.get("found")]})
     out.sort(key=lambda g: g["gid"])
     return out
 
@@ -399,7 +410,7 @@ def cat_of(items):
 
 
 # ═════════════════════════ СЕРВЕР: рахуємо один раз після оновлення бази, віддаємо готове ═════════════════════════
-ALG = "2"                                         # змінились правила порівняння — збільш, і групи перерахуються
+ALG = "3"                                         # змінились правила порівняння — збільш, і групи перерахуються
 S = {}                                            # усе з server.py (див. init)
 _cfg = {"t": 0, "on": None}
 
@@ -428,7 +439,7 @@ def enabled():
 
 def _base_version():
     v = _meta("db")
-    return ALG + ":" + hashlib.md5(json.dumps([v.get("updated"), v.get("merged"), v.get("count")]).encode()).hexdigest()[:10]
+    return ALG + ":" + str(_meta("compare_seek").get("n") or 0) + ":" + hashlib.md5(json.dumps([v.get("updated"), v.get("merged"), v.get("count")]).encode()).hexdigest()[:10]
 
 
 def _read_all():
@@ -451,19 +462,182 @@ def rebuild(force=False):
         return {"skipped": True, **info}
     t0 = time.time()
     rows = _read_all()
-    groups = build(rows)
+    base = len(rows)
+    groups = build(rows + _read_found())
     if not groups:                                # порожня база або збій — старі групи не чіпаємо
         return {"skipped": True, **info}
+    by_store = {r["key"]: r["store"] for r in rows if r["store"] == BASE}
     run = f"{time.time():.0f}"
-    data = [{"gid": g["gid"], "title": g["title"], "image": g["image"], "size": g["size"], "cat": g["cat"], "keys": g["keys"], "run": run} for g in groups]
+    data = [{"gid": g["gid"], "title": g["title"], "image": g["image"], "size": g["size"], "cat": g["cat"], "keys": g["keys"], "ext": g["ext"], "run": run} for g in groups]
     for i in range(0, len(data), 500):
         S["supa_req"]("POST", "compare_groups?on_conflict=gid", data=json.dumps(data[i:i + 500], ensure_ascii=False).encode(),
                       headers={"Prefer": "resolution=merge-duplicates,return=minimal"})
     S["supa_req"]("DELETE", f"compare_groups?run=neq.{run}", headers={"Prefer": "return=minimal"})
-    info = {"v": v, "n": len(groups), "base": len(rows), "at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "s": round(time.time() - t0, 1)}
+    info = {"v": v, "n": len(groups), "base": base, "atb": sum(any(BASE == by_store.get(k) for k in g["keys"]) for g in groups), "at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "s": round(time.time() - t0, 1)}
     _meta_set("compare_info", info)
-    S["log_event"]("info", f"⚖️ Порівняння цін: {len(groups)} однакових товарів серед {len(rows)} ({info['s']} с)")
+    S["log_event"]("info", f"⚖️ Порівняння цін: {len(groups)} однакових товарів серед {base} ({info['s']} с)")
     return info
+
+
+# ── дошук: для кожного товару АТБ питаємо пошук інших магазинів (там є й товари без знижки, яких немає в нашій базі) ──
+SEEK = {"silpo": 3, "fora": 3, "varus": 3, "rukavychka": 2, "epicentr": 2, "auchan": 2}      # магазин -> запитів одночасно
+SEEK_EVERY = 24 * 3600                            # раз на добу ціни перевіряємо знову
+SEEK_KEEP = 3 * 24 * 3600                         # старішим знайденим цінам не віримо
+OWN = re.compile(r"сво[яa] л[іi]н[іi]я|розумний вибір|день у день|de luxe foods", re.I)     # власні марки АТБ, в інших магазинах їх немає
+FOUND_COLS = ("key", "store", "name", "new_price", "old_price", "discount", "image", "url", "volume", "unit_price", "unit_label")
+_NOISE = {"арт", "вак", "вир", "україна", "польща", "італія", "іспанія", "туреччина", "німеччина", "франція", "китай"}     # для пошуку зайве
+_BRAND = {"рошен": "roshen", "орео": "oreo", "мілка": "milka", "боржомі": "borjomi", "шабо": "shabo", "гетьман": "hetman", "азнаурі": "aznauri"}
+
+
+def queries(name, df):
+    """Що писати в пошук: чотири найрідкісніші слова назви, потім два, потім «вид товару + марка»."""
+    seen, ws = set(), []
+    for x in _split(name)[0]:
+        t = _SYN.get(_stem(x), _stem(x))
+        if len(x) > 2 and t not in _SOFT and t not in seen and x not in _NOISE and not re.match(r"\d", x):
+            seen.add(t)
+            ws.append((df.get(t, 0), x))
+    out = []
+    # марка: латинське слово або перше слово з великої літери всередині назви («Торт 1 кг Вацак»)
+    caps = {w.lower() for w in re.findall(r"(?<=[\s\"«(])[A-ZА-ЯІЇЄҐ][\w'’&]{2,}", name)}
+    brand = next((x for _, x in ws if x in caps or re.fullmatch(r"[a-z]{3,}", x)), None)
+    for top in ({x for _, x in sorted(ws, key=lambda z: z[0])[:4]}, {x for _, x in sorted(ws, key=lambda z: z[0])[:2]}, {brand, ws[0][1]} if brand else ()):
+        q = " ".join(_BRAND.get(x, x) for _, x in ws if x in top)
+        if q and q not in out:
+            out.append(q)
+    return out
+
+
+def search_page(k, q):
+    """Перша сторінка пошуку магазину -> товари."""
+    ad = S["ADAPTERS"][k]
+    url = ad["search"](q)
+    return (ad["api"](url) if ad.get("api") else S["page_rows"](ad, url))[1]
+
+
+def close(a, rows):
+    """Кандидати на «той самий товар»: до чотирьох найближчих. Остаточно вирішує build, коли збирає групи."""
+    out = {}
+    for r in rows:
+        i = parse(r)
+        if not i or i.digits != a.digits or not same_size(a, i) or not similar_price(a, i):
+            continue
+        x, y = _left(a.hard, i.hard, a.med or i.med)
+        if len(x) + len(y) <= 4 and len(x) < len(a.hard):
+            out[r["url"]] = (len(x) + len(y), i.price, r)
+    return sorted(out.values(), key=lambda z: z[:2])[:4]
+
+
+def seek_one(k, a, df):
+    best = []
+    for q in queries(a.r["name"], df):
+        best = close(a, [r for *_, r in best] + search_page(k, q))
+        if best and best[0][0] == 0:              # назви збіглися повністю — далі не шукаємо
+            break
+    return [{**{c: r.get(c) for c in FOUND_COLS}, "key": r["url"]} for *_, r in best]
+
+
+def _pages(path):
+    rows = []
+    while True:
+        part = S["_supa_read"](f"{path}&limit=1000&offset={len(rows)}").json()
+        rows += part
+        if len(part) < 1000:
+            return rows
+
+
+def _since(sec):
+    return quote(datetime.fromtimestamp(time.time() - sec, timezone.utc).isoformat(timespec="seconds"), safe="")
+
+
+def _read_found():
+    out = []
+    for f in _pages(f"compare_found?select=items&at=gt.{_since(SEEK_KEEP)}&items=neq.[]&order=atb_key.asc,store.asc"):
+        out += [{**r, "found": True} for r in f["items"]]
+    return out
+
+
+def _save_found(rows):
+    # помилка магазину (items=None): час оновлюємо, а знайдене раніше не чіпаємо
+    for part in ([r for r in rows if r["items"] is not None], [{k: v for k, v in r.items() if k != "items"} for r in rows if r["items"] is None]):
+        if part:
+            S["supa_req"]("POST", "compare_found?on_conflict=atb_key,store", data=json.dumps(part, ensure_ascii=False).encode(),
+                          headers={"Prefer": "resolution=merge-duplicates,return=minimal"})
+
+
+def seek(budget=40):
+    """Один крок дошуку (менше хвилини). Кроки запускає pg_cron щохвилини, доки є що шукати (cmp_left у supabase.sql)."""
+    st, t0 = _meta("compare_seek"), time.time()
+    if st.get("until", 0) > t0:
+        return {"busy": True}
+    _meta_set("compare_seek", {**st, "until": t0 + 75})
+    atb = _pages(f"products?select=key,store,name,new_price,volume,url&store=eq.{quote(BASE)}&order=key.asc")
+    done = {(f["atb_key"], f["store"]) for f in _pages(f"compare_found?select=atb_key,store&at=gt.{_since(SEEK_EVERY)}&order=atb_key.asc,store.asc")}
+    items = [(r, parse(r)) for r in atb]
+    df = Counter(t for _, i in items if i for t in i.words)
+    todo, out, lock = {}, [], threading.Lock()
+    row = lambda key, k, got: {"atb_key": key, "store": k, "items": got, "at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+    for k in SEEK:
+        L = [(r, i) for r, i in items if (r["key"], k) not in done]
+        out += [row(r["key"], k, []) for r, i in L if not i or OWN.search(r["name"].translate(_TO_CYR) + r["name"])]
+        todo[k] = [i for r, i in L if i and not OWN.search(r["name"].translate(_TO_CYR) + r["name"])]
+    left = sum(map(len, todo.values()))
+    if left == 0 and not st.get("dirty") and not out:
+        _meta_set("compare_seek", {**st, "until": 0, "left": 0})
+        return {"left": 0}
+    fresh = t0 - st.get("built", 0) < 900         # групи перебудовуємо не частіше ніж раз на 15 хвилин
+    if left == 0 and fresh:
+        _save_found(out)
+        _meta_set("compare_seek", {**st, "dirty": True, "until": 0, "left": 0})
+        return {"left": 0, "wait": True}
+    if left == 0 or st.get("dirty") and not fresh:                           # показуємо знайдене
+        _save_found(out)
+        n = (st.get("n") or 0) + 1
+        _meta_set("compare_seek", {"n": n, "built": t0, "until": time.time() + 45, "left": left})
+        info = refresh()
+        _meta_set("compare_seek", {"n": n, "built": time.time(), "until": 0, "left": left})
+        return {"left": left, "built": info.get("n")}
+    fails = Counter()
+
+    def lane(k):
+        while time.time() - t0 < budget and fails[k] < 6:
+            with lock:
+                if not todo[k]:
+                    return
+                i = todo[k].pop(0)
+            try:
+                got = seek_one(k, i, df)
+                fails[k] = 0
+            except Exception as e:
+                got = None
+                fails[k] += 1
+                errs[k] = type(e).__name__ + ": " + str(e)[:80]
+            with lock:
+                out.append(row(i.r["key"], k, got))
+    errs = {}
+    th = [threading.Thread(target=lane, args=(k,), daemon=True) for k, n in SEEK.items() for _ in range(n)]
+    for t in th:
+        t.start()
+    for t in th:
+        t.join(max(0, t0 + budget + 6 - time.time()))
+    with lock:
+        ready = out[:]
+    for n in range(0, len(ready), 500):
+        _save_found(ready[n:n + 500])
+    left = sum(map(len, todo.values()))
+    _meta_set("compare_seek", {**st, "dirty": True, "built": st.get("built") or t0, "until": 0, "left": left, "errs": errs})
+    return {"left": left, "saved": len(ready), "errs": errs}
+
+
+def api_cron_compare():
+    """Будить pg_cron. Адреса відкрита: повтори безпечні, одночасно працює лише один крок."""
+    if not S["supa_on"]() or not enabled():
+        return jsonify({"skipped": True})
+    try:
+        return jsonify(seek())
+    except Exception:
+        S["log_exc"]("Дошук цін для порівняння")
+        return jsonify({"error": "не вдалося"}), 500
 
 
 def refresh():
@@ -510,4 +684,5 @@ def api_admin_compare():
 def init(g):
     S.update(g)
     g["app"].add_url_rule("/api/compare", view_func=api_compare)
+    g["app"].add_url_rule("/api/cron/compare", view_func=api_cron_compare, methods=["GET", "POST"])
     g["app"].add_url_rule("/api/admin/compare", view_func=api_admin_compare, methods=["GET", "POST"])

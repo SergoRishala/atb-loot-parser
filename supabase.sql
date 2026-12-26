@@ -138,12 +138,31 @@ create table if not exists public.compare_groups (gid text primary key, title te
 alter table public.compare_groups enable row level security;
 revoke all on public.compare_groups from public, anon, authenticated;
 grant all on public.compare_groups to service_role;
+alter table public.compare_groups add column if not exists ext jsonb not null default '[]';
+-- що знайшов пошук інших магазинів для кожного товару АТБ (compare.py, seek); на сайт іде лише те, що пройшло перевірку в build
+create table if not exists public.compare_found (atb_key text not null, store text not null, items jsonb not null default '[]', at timestamptz not null default now(), primary key (atb_key, store));
+create index if not exists compare_found_at on public.compare_found (at);
+alter table public.compare_found enable row level security;
+revoke all on public.compare_found from public, anon, authenticated;
+grant all on public.compare_found to service_role;
+-- чи лишилось що дошукувати (6 — кількість магазинів у SEEK)
+create or replace function public.cmp_left() returns bigint language sql stable security definer set search_path = '' as $$
+ select case when exists (select 1 from public.meta where k = 'compare' and v->>'enabled' = 'false') then 0 else
+  (select count(*) * 6 from public.products where store = 'АТБ')
+  - (select count(*) from public.compare_found f join public.products p on p.key = f.atb_key where f.at > now() - interval '24 hours' and p.store = 'АТБ')
+  + (select count(*) from public.meta where k = 'compare_seek' and v->>'dirty' = 'true') end $$;
+revoke all on function public.cmp_left() from public, anon, authenticated;
+select cron.schedule('compare-seek', '* * * * *', $$select net.http_post('https://naradari.vercel.app/api/cron/compare', timeout_milliseconds := 58000) where public.cmp_left() > 0$$);
 -- сторінка готового списку; ціни беруться живі з products, зниклі товари самі випадають
 create or replace function public.compare_page(p_q text default '', p_cat text default '', p_store text default '', p_sort text default 'pct',
   p_off int default 0, p_lim int default 24) returns jsonb language sql stable set search_path = '' as $$
  with i as materialized (
   select g.gid, g.title, g.image, g.size, g.cat, p.key, p.store, p.name, p.new_price, p.old_price, p.url, p.image as img, p.volume, p.discount, p.unit_price, p.unit_label
-  from public.compare_groups g cross join lateral unnest(g.keys) k join public.products p on p.key = k where p.new_price > 0),
+  from public.compare_groups g cross join lateral unnest(g.keys) k join public.products p on p.key = k where p.new_price > 0
+  union all                                    -- знайдене пошуком у магазині, чого немає в нашій базі
+  select g.gid, g.title, g.image, g.size, g.cat, e.key, e.store, e.name, e.new_price, e.old_price, e.url, e.image, e.volume, e.discount, e.unit_price, e.unit_label
+  from public.compare_groups g cross join lateral jsonb_to_recordset(g.ext) as e(key text, store text, name text, new_price numeric, old_price numeric, url text, image text,
+   volume text, discount numeric, unit_price numeric, unit_label text) where not exists (select 1 from public.products p where p.key = e.key)),
  g as materialized (
   select gid, max(title) title, max(image) image, max(size) size, max(cat) cat, count(*) n, min(new_price) lo, max(new_price) hi,
    public.wn(string_agg(name, ' ')) txt, array_agg(store) stores,
