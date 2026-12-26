@@ -203,11 +203,11 @@ function showSec(id){["home","view","admin"].forEach(s=>$(s).classList.toggle("h
 // ── форма «які магазини і скільки товарів» (і в оновленні, і в адмінці) ──
 function limitsForm(st,prefix){
  const sel=new Set(st.stores||ready().map(s=>s.key)),lim=st.limits||{};
- return `<div class="mlabel">Магазини і ліміт товарів для кожного <a href="#" onclick="toggleAllStores(event,'${prefix}')">усі / жодного</a></div>
+ return `<div class="mlabel">Магазини і ліміт товарів (∞ — без ліміту) <a href="#" onclick="toggleAllStores(event,'${prefix}')">усі / жодного</a></div>
  <div class="lgrid">${ready().map(s=>`<label class="lrow" style="--c:${s.color}">
    <input type="checkbox" name="${prefix}st" value="${s.key}" ${sel.has(s.key)?"checked":""}>
    ${shopLogo(s.name)}<span class="lname">${esc(s.name)}</span>
-   <input type="number" class="lnum" data-k="${s.key}" min="1" step="100" placeholder="без ліміту" value="${lim[s.key]||""}">
+   <input type="number" class="lnum" data-k="${s.key}" min="1" step="100" placeholder="∞" title="Ліміт товарів. Порожньо: без ліміту" aria-label="Ліміт товарів: ${esc(s.name)}" value="${lim[s.key]||""}">
   </label>`).join("")}</div>
  <label class="ltotal"><span>Макс. товарів усього <small>(необов'язково)</small></span>
   <input type="number" id="${prefix}Total" min="1" step="500" placeholder="без обмежень" value="${st.total||""}"></label>`;
@@ -230,7 +230,7 @@ async function openUpdateDialog(){
   ${busy?'<p class="warn">Оновлення вже йде — можна відкрити його прогрес.</p>':`
   ${limitsForm(st,"u")}
   <p class="info small">Порожнє поле — без ліміту (скільки знайде). Коли магазин набере свій ліміт, програма перестає його парсити.</p>
-  <label class="chkline"><input type="checkbox" id="uDefault" checked> Зберегти як налаштування <b>щоденного оновлення о 00:01</b></label>
+  ${ad.public?"":`<label class="chkline"><input type="checkbox" id="uDefault" checked> Зберегти як налаштування <b>щоденного оновлення о 00:01</b></label>`}
   ${ad.public?`<div class="mlabel">Де виконати</div>
   <label class="opt"><input type="radio" name="where" value="mac" ${wk&&wk.online?"checked":""}><span><b>🖥 На Mac</b> ${wk&&wk.online?'<span class="okc">● онлайн</span>':wk&&wk.nokey?'<span class="badc">немає ключа Supabase</span>':`<span class="badc">● офлайн${wk&&wk.age!=null?` (востаннє ${fmtAgo(wk.age)})`:""}</span>`}<br><small>програма start.command на твоєму Mac візьме задачу з черги. Ева, Аврора й JYSK працюють тільки так</small></span></label>
   <label class="opt"><input type="radio" name="where" value="here" ${wk&&wk.online?"":"checked"}><span><b>☁️ Тут, на сервері Vercel</b><br><small>до ~4,5 хв на задачу; Ева, Аврора й JYSK звідси заблоковані</small></span></label>`:""}
