@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="icon" href="/icons/logo.svg?v=25.19" type="image/svg+xml"><link rel="alternate icon" href="/icons/favicon-32.png?v=25.19"><link rel="apple-touch-icon" href="/icons/icon-180.png?v=25.19"><link rel="manifest" href="/manifest.webmanifest"><meta name="apple-mobile-web-app-title" content="На радарі">
+<link rel="icon" href="/icons/logo.svg?v=25.20" type="image/svg+xml"><link rel="alternate icon" href="/icons/favicon-32.png?v=25.20"><link rel="apple-touch-icon" href="/icons/icon-180.png?v=25.20"><link rel="manifest" href="/manifest.webmanifest"><meta name="apple-mobile-web-app-title" content="На радарі">
 <title>На радарі: знижки з усіх магазинів</title>
 <meta name="description" content="Знижки з АТБ, Сільпо, Єви, аптек та інших магазинів в одному місці. Постав товар на радар і дізнайся першим, коли він подешевшає.">
 <meta property="og:title" content="На радарі: знижки з усіх магазинів"><meta property="og:image" content="https://naradari.vercel.app/icons/icon-512.png">
@@ -675,6 +675,15 @@ svg.fxbg path{fill:var(--bc)}
 .pp-em{position:absolute;right:10px;bottom:6px;font-size:44px;line-height:1;opacity:.9;filter:drop-shadow(0 2px 6px rgba(0,0,0,.2))}
 .pp-im:not(.noimg) .pp-em,.pp-im:not(.noimg) .pp-ph{display:none}
 .pp-im img{z-index:1}
+.onl{position:absolute;left:50%;bottom:2px;transform:translateX(-50%);z-index:2;background:#1557d6;color:#fff;font:700 10px/1 Inter,sans-serif;border-radius:20px;padding:4px 8px;white-space:nowrap;pointer-events:none}
+.listsec .grid .card.fc .onl{font-size:clamp(8px,5.2cqw,14px);padding:.4em .75em}
+.pd-pr{flex-wrap:wrap}.pd-pr b,.pd-pr s{white-space:nowrap}
+.pd-pr .onl{position:static;transform:none;font-size:13px;padding:6px 11px;align-self:center}
+.onlr{display:flex;width:100%;justify-content:space-between;align-items:center;gap:12px;text-align:left;padding:12px 2px;border:0;border-bottom:1px solid var(--line);background:none;font:inherit;color:inherit;cursor:pointer}
+.onlr b{display:block;font-size:16px;font-weight:600}.onlr small{display:block;font-size:13px;color:var(--mut);margin-top:3px}
+.onlr i{flex:none;width:50px;height:30px;border-radius:15px;background:#d5d7dc;position:relative;transition:background .2s}
+.onlr i::after{content:"";position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.25);transition:transform .2s}
+.onlr[aria-checked=true] i{background:#1557d6}.onlr[aria-checked=true] i::after{transform:translateX(20px)}
 .sp-hexr{display:flex;align-items:center;gap:8px;width:100%;margin-top:10px}
 .sp-hexr span{font-size:13px;color:#777;min-width:96px}
 .sp-hex{width:110px;height:38px;border-radius:10px;border:1.5px solid #e4e5e8;padding:0 10px;font:600 15px ui-monospace,monospace;text-transform:uppercase;background:#fafafa}
@@ -1162,7 +1171,7 @@ svg.fxbg path{fill:var(--bc)}
   <form class="sform" id="sform" action="javascript:void 0" onsubmit="event.preventDefault();doSearch();return false"><label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
    <input id="q" placeholder="Пошук товарів або брендів" autocomplete="off" enterkeyhint="search"><button type="button" class="clr hidden" id="qx" aria-label="Очистити">✕</button><button type="button" class="sgo ex hidden" id="qex">Точний</button><button type="submit" class="sgo" id="qgo">Пошук</button></label></form>
   <button class="round" onclick="openSort()" aria-label="Сортувати"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#222" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/></svg><span class="dot hidden" id="sortDot"></span></button>
-  <span class="sver" id="sver" title="Версія сайту">v 25.19</span>
+  <span class="sver" id="sver" title="Версія сайту">v 25.20</span>
  </div>
  <div id="dbView" class="dbv hidden"><div class="dbv-h"><b>🗄 База товарів</b><input id="dbq" placeholder="Пошук у базі: назва, магазин, акція…" oninput="dbRender(0)" autocomplete="off">
   <select id="dbs" onchange="dbRender(0)"></select><span id="dbn" class="dbn"></span><button class="xbtn" onclick="closeDbView()">✕</button></div>
@@ -1330,6 +1339,15 @@ const mem={};const LS={get:(k,d)=>{try{const v=localStorage.getItem("m_"+k);retu
  set:(k,v)=>{mem[k]=v;try{localStorage.setItem("m_"+k,JSON.stringify(v))}catch(e){}}};
 let CART=LS.get("cart",{}),FAV=LS.get("fav",{}),SEEN=LS.get("seen",{});
 GROUP=LS.get("group","");
+// ── товари «лише онлайн»: магазин сам позначає їх акцією «Тільки онлайн». Типово сховані, вмикаються у «Сортуванні» ──
+// ALL — усі товари бази, ROWS — ті, що зараз показуємо
+let ALL=[],ONL=LS.get("onl",false)===true;
+const isOnl=r=>/(тільки|лише) онлайн|знижки онлайн/i.test(r.promo||"");
+function setRows(L){ALL=L;ROWS=ONL?L:L.filter(r=>!isOnl(r))}
+const onlTag=r=>isOnl(r)?'<span class="onl">🌐 Онлайн</span>':"";
+function setOnl(v){ONL=v;LS.set("onl",v);setRows(ALL);renderAll();
+ const b=$("onlsw");if(b){b.setAttribute("aria-checked",v);const c=$("prcnt");if(c)c.textContent=VIEW.length.toLocaleString("uk");$("onln").textContent=onlTxt()}}
+const onlTxt=()=>{const n=ALL.filter(isOnl).length;return n?`${n.toLocaleString("uk")} у базі, ${ONL?"показуються":"зараз сховані"}`:"зараз таких немає"};
 
 function toast(t){const e=$("toast");e.textContent=t;e.classList.add("show");clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove("show"),1600)}
 // віброотклик: Android — navigator.vibrate; iPhone (iOS 18+) — «перемикач», що клацає з тактильним відгуком
@@ -1708,8 +1726,8 @@ function catLive(){
  if(CATLIVE&&CATLIVE.ac)CATLIVE.ac.abort();
  const terms=SUB!=null?[c.subs[SUB].q]:(c.subs.length?c.subs.slice(0,2).map(x=>x.q):[c.n.toLowerCase()]);
  const keys=SEARCH_KEYS.filter(k=>SBY[k]&&(!GROUP||SBY[k].g===GROUP));
- const dbn=new Set(ROWS.map(r=>r.store+"|"+normT(r.name)));
- const L=CATLIVE={id,rows:[],seen:new Set(ROWS.map(r=>r.key)),left:terms.length*keys.length,status:"running",ac:new AbortController()};
+ const dbn=new Set(ALL.map(r=>r.store+"|"+normT(r.name)));
+ const L=CATLIVE={id,rows:[],seen:new Set(ALL.map(r=>r.key)),left:terms.length*keys.length,status:"running",ac:new AbortController()};
  renderList(true);
  let last=0;
  terms.forEach(t=>keys.forEach(async k=>{
@@ -1733,9 +1751,9 @@ function renderCats(){return;
 }
 // ── вкладка «Акції»: магазин → банери його акцій (гортаються вбік), тап — товари цієї акції ──
 let PROMOF=null;const PROMOS={};          // PROMOF = {store, title, k}; PROMOS[ключ] = список акцій з сайту
-function promoCount(name,title){let n=0;for(const r of ROWS)if(r.store===name&&(r.promo||"").includes(title))n++;return n}
+function promoCount(name,title){let n=0;for(const r of ALL)if(r.store===name&&(r.promo||"").includes(title))n++;return n}
 function dbPromos(x){                     // акції, відомі з бази (на випадок, якщо сайт магазину не віддав банери)
- const c={};for(const r of ROWS)if(r.store===x.n&&r.promo)for(const t of r.promo.split(", "))if(t.length>2)c[t]=(c[t]||0)+1;
+ const c={};for(const r of ALL)if(r.store===x.n&&r.promo)for(const t of r.promo.split(", "))if(t.length>2)c[t]=(c[t]||0)+1;
  return Object.entries(c).sort((a,b)=>b[1]-a[1]).slice(0,30).map(([title])=>({title,image:"",url:""}))}
 function openPromos(){
  closeSheet&&$("sheet").classList.contains("show")&&closeSheet();
@@ -1957,7 +1975,7 @@ function setPrice(a,b,redraw){PRICE={a,b};clearTimeout(prT);
  prT=setTimeout(()=>{renderList(!!SEARCH);const c=$("prcnt");if(c)c.textContent=VIEW.length.toLocaleString("uk")},140);
  if(redraw){const f=document.querySelector(".prf");if(f){f.outerHTML=prHtml();prFill()}}}
 function openSort(){sheet(`<div class="sh-h"><h3>Сортування і ціна</h3><button class="xbtn" onclick="closeSheet()">✕</button></div>
- <div class="sh-b">${prHtml()}<div class="sortlist">${Object.entries(SORTS).map(([k,n])=>`<button class="${SORT===k?"on":""}" onclick="setSort('${k}')">${n}${SORT===k?"<span>✓</span>":""}</button>`).join("")}</div>
+ <div class="sh-b">${prHtml()}<button class="onlr" id="onlsw" role="switch" aria-checked="${ONL}" onclick="setOnl(!ONL)"><span><b>🌐 Показувати «лише онлайн»</b><small id="onln">${onlTxt()}</small></span><i></i></button><div class="sortlist">${Object.entries(SORTS).map(([k,n])=>`<button class="${SORT===k?"on":""}" onclick="setSort('${k}')">${n}${SORT===k?"<span>✓</span>":""}</button>`).join("")}</div>
  <button class="prgo" onclick="closeSheet()">Показати <b id="prcnt">${VIEW.length.toLocaleString("uk")}</b> товарів</button></div>`);prFill()}
 // ── розумний пошук: «.old spice» або "old spice" — слова мають стояти поруч ──
 const normT=s=>String(s||"").toLowerCase().replace(/ё/g,"е").replace(/[’ʼ`]/g,"'").replace(/[^\p{L}\p{N}']+/gu," ").trim();
@@ -2039,11 +2057,12 @@ function filtered(){
  if(SEARCH&&SEARCH.raw!==P.q)stopSearch();
  const sx=QV&&TAB==="home"&&!THEME?sxL():[];SCNT={};let pmin=Infinity,pmax=0;
  const sk=SEARCH?SEARCH.seen:null;            // знайдене на сайтах магазинів + те, що вже є в базі
- let base=SEARCH?SEARCH.rows.concat(ROWS.filter(r=>!sk.has(r.key))):ROWS;
+ const onl=ONL||TAB==="fav"||!!PROMOF,src=onl?ALL:ROWS;       // в «Обраному» і в самій акції магазину «лише онлайн» видно завжди
+ let base=SEARCH?SEARCH.rows.concat(src.filter(r=>!sk.has(r.key))):src;
  const cl=CAT!=null&&!SEARCH&&CATLIVE&&CATLIVE.id===CAT+":"+SUB?CATLIVE.rows:null;
  if(cl&&cl.length)base=base.concat(cl);
  let L=base.filter(r=>{const s=SBY[r.store];if(s&&SPREF.hide.length&&isHid(s.k)&&THEME!==s.k)return false;
-
+  if(!onl&&isOnl(r))return false;
   if(TAB==="fav"&&!FAV[r.key])return false;
   if(PROMOF&&(r.store!==PROMOF.store||!(r.promo||"").includes(PROMOF.title)))return false;
   if(CAT!=null&&!SEARCH&&!r._live){if(SUB!=null){if(!subHit(r,CATS[CAT].subs[SUB]))return false}else if(!catHit(r,CATS[CAT]))return false}
@@ -2069,7 +2088,7 @@ function card(r){
   <div class="ph">${r.image?imgT(r.image,'class="pi"'):'<div class="ni">🛍</div>'}
    ${r.discount?`<span class="disc">−${r.discount}%</span>`:""}
    <button class="fav${FAV[r.key]?" on":""}" data-fav aria-label="Обране"><svg width="20" height="20" viewBox="0 0 24 24" fill="${FAV[r.key]?"currentColor":"none"}" stroke="currentColor" stroke-width="2.2"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z"/></svg></button>
-   <span class="spill"><span class="slogo">${logoHtml(s)}</span>${esc(s.l||r.store)}</span>
+   ${onlTag(r)}<span class="spill"><span class="slogo">${logoHtml(s)}</span>${esc(s.l||r.store)}</span>
    ${c?`<div class="stepper"><button data-dec>−</button><b>${c.q}</b><button data-inc>+</button></div>`:""}</div>
   <div class="nm">${esc(r.name)}</div>
   <div class="meta">${esc(r.volume||"")}${r.unit_price!=null?` · ${money(r.unit_price)} ₴ ${esc((r.unit_label||"").replace("за ","/"))}`:""}</div>
@@ -2085,7 +2104,7 @@ function renderGroups(){
 function bcard(r,x){                       // картка в стрічці магазину (як у макеті)
  const c=CART[r.key];
  return `<div class="card bc" data-k="${esc(r.key)}" data-open><span class="btag">${esc(x.l)}</span>
-  <div class="bph">${r.image?imgT(r.image):'<span class="ni">🛍</span>'}</div>
+  <div class="bph">${r.image?imgT(r.image):'<span class="ni">🛍</span>'}${onlTag(r)}</div>
   <div class="bnm">${esc(r.name)}</div>
   <div class="bpr"><b>${money(r.new_price)} ₴</b>${r.discount?`<span class="bd">−${r.discount}%</span>`:""}
    <button class="bplus${c?" in":""}" data-inc aria-label="У кошик">${c?c.q:"+"}</button></div></div>`;
@@ -2098,7 +2117,7 @@ function fcard(r,lg){                    // lg — показати лого м�
  const c=CART[r.key],s=st(r),ul=(r.unit_label||"").replace(/^за\s*/i,"").trim();
  const row=(a,b,cls="")=>`<div class="rr"><span>${a}</span><span class="${cls}">${b}</span></div>`;
  return `<div class="card fc" data-k="${esc(r.key)}" style="--sc:${BC(s)}"><div class="rc" data-open>
-  <div class="fph">${r.image?imgT(r.image):'<span class="ni">🛍</span>'}</div>
+  <div class="fph">${r.image?imgT(r.image):'<span class="ni">🛍</span>'}${onlTag(r)}</div>
   <button class="fplus${c?" in":""}" data-inc aria-label="У кошик">${c?c.q:"+"}</button>
   ${lg?`<span class="flg${s.custom?(/^\/logos\//.test(s.logo||"")?" lg-own":" lg-custom"):""}" style="--c:${s.c}" title="${esc(s.l||r.store)}">${logoHtml(s)}</span>`:""}
   <div class="fnm">${esc(r.name)}</div>
@@ -2257,8 +2276,8 @@ function renderList(keepScroll){
   sc.classList.remove("hidden")}else{sc.innerHTML="";sc.classList.add("hidden")}
  alHere(q);
  $("listTitle").textContent=TAB==="fav"?"❤️ Обране":PROMOF&&!q?`🏷 ${PROMOF.title}`:q?`Пошук «${esc(parseQ(q).q)}»`:CAT!=null?`${CATS[CAT].e} ${SUB!=null?CATS[CAT].subs[SUB].n:CATS[CAT].n}`:STORE?`Акції ${SBY[STORE].l}`:"Усі акції";
- $("sortLbl").textContent=SORTS[SORT];$("sortDot").classList.toggle("hidden",SORT==="pop"&&!prOn());
- $("activeF").innerHTML=(prOn()?`<button class="chip on" onclick="setPrice(null,null)">₴ ${prFmt(PRICE.a??prLo())} — ${prFmt(PRICE.b??prHi())}<span class="x">✕</span></button>`:"")+(PROMOF?`<button class="chip on" onclick="openPromos()">← Усі акції<span class="x">✕</span></button>`:"")+(CAT!=null&&!q?`<button class="chip on" onclick="pickCat(null)">${CATS[CAT].e} ${esc(CATS[CAT].n)}<span class="x">✕</span></button>`:"")+(STORE&&!THEME?`<button class="chip on" onclick="setStore('${STORE}')"><img src="${SBY[STORE].logo||""}" alt="" ${SBY[STORE].logo?"":'style="display:none"'}>${esc(SBY[STORE].l)}<span class="x">✕</span></button>`:"");
+ $("sortLbl").textContent=SORTS[SORT];$("sortDot").classList.toggle("hidden",SORT==="pop"&&!prOn()&&!ONL);
+ $("activeF").innerHTML=(ONL?`<button class="chip on" onclick="setOnl(false)">🌐 З товарами лише онлайн<span class="x">✕</span></button>`:"")+(prOn()?`<button class="chip on" onclick="setPrice(null,null)">₴ ${prFmt(PRICE.a??prLo())} — ${prFmt(PRICE.b??prHi())}<span class="x">✕</span></button>`:"")+(PROMOF?`<button class="chip on" onclick="openPromos()">← Усі акції<span class="x">✕</span></button>`:"")+(CAT!=null&&!q?`<button class="chip on" onclick="pickCat(null)">${CATS[CAT].e} ${esc(CATS[CAT].n)}<span class="x">✕</span></button>`:"")+(STORE&&!THEME?`<button class="chip on" onclick="setStore('${STORE}')"><img src="${SBY[STORE].logo||""}" alt="" ${SBY[STORE].logo?"":'style="display:none"'}>${esc(SBY[STORE].l)}<span class="x">✕</span></button>`:"");
  $("count").textContent="";$("listTitle").insertAdjacentHTML("beforeend",VIEW.length?` <small>${VIEW.length.toLocaleString("uk")}</small>`:"");
  if(!VIEW.length){shown=0;$("grid").innerHTML=`<div class="empty" style="grid-column:1/-1"><div>${TAB==="fav"?"🤍":"🔍"}</div>${TAB==="fav"?"Тут з'являться товари, які ти позначиш сердечком":(SEARCH&&SEARCH.status==="running"?"Шукаю…":"Нічого не знайдено")}</div>`;return}
  if(catMode){                                // категорія: по 100 товарів на сторінку
@@ -2298,15 +2317,15 @@ function renderEmpty(){const on=SRC==="db"&&!ROWS.length;document.body.classList
 // ── адмін: уся база списком з пошуком ──
 let DBP=0,DBS={k:"discount",d:-1};
 function openDbView(){
- const st=[...new Set(ROWS.map(r=>r.store))].sort();
- $("dbs").innerHTML=`<option value="">Усі магазини (${ROWS.length.toLocaleString("uk")})</option>`+st.map(x=>`<option>${esc(x)}</option>`).join("");
+ const st=[...new Set(ALL.map(r=>r.store))].sort();
+ $("dbs").innerHTML=`<option value="">Усі магазини (${ALL.length.toLocaleString("uk")})</option>`+st.map(x=>`<option>${esc(x)}</option>`).join("");
  $("dbView").classList.remove("hidden");document.body.style.overflow="hidden";dbRender(0);setTimeout(()=>$("dbq").focus(),50);
  $("dbView").querySelector("thead").onclick=e=>{const th=e.target.closest("[data-s]");if(!th)return;DBS=DBS.k===th.dataset.s?{k:DBS.k,d:-DBS.d}:{k:th.dataset.s,d:th.dataset.s==="name"||th.dataset.s==="store"?1:-1};dbRender(0)};
 }
 function closeDbView(){$("dbView").classList.add("hidden");document.body.style.overflow=""}
 function dbRender(p){
  DBP=p;const q=normT($("dbq").value||"").trim().split(" ").filter(Boolean),sf=$("dbs").value;
- let L=ROWS.filter(r=>(!sf||r.store===sf)&&(!q.length||(n=>q.every(w=>n.includes(w)))(normT(r.name+" "+r.store+" "+(r.promo||"")))));
+ let L=ALL.filter(r=>(!sf||r.store===sf)&&(!q.length||(n=>q.every(w=>n.includes(w)))(normT(r.name+" "+r.store+" "+(r.promo||"")))));
  const k=DBS.k,d=DBS.d;L.sort((a,b)=>{const x=a[k],y=b[k];if(x==null||x==="")return 1;if(y==null||y==="")return -1;return (typeof x==="string"?x.localeCompare(y,"uk"):x-y)*d});
  const n=Math.ceil(L.length/100);$("dbn").textContent=L.length.toLocaleString("uk")+" товарів";
  $("dbtb").innerHTML=L.slice(p*100,p*100+100).map(r=>`<tr><td>${r.image?`<img src="${esc(r.image)}" loading="lazy" alt="">`:""}</td><td><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.name)}</a></td><td>${esc(r.store)}</td>
@@ -2390,7 +2409,7 @@ function openProduct(k){
  const same=ROWS.filter(x=>x!==r&&x.store!==r.store&&norm(x.name)===norm(r.name)).sort((a,b)=>a.new_price-b.new_price).slice(0,5);
  sheet(`<div class="sh-h"><div class="pd-st"><div class="slogo" style="--c:${s.c}">${logoHtml(s)}</div>${esc(s.l||r.store)}</div><button class="xbtn" onclick="closeSheet()">✕</button></div>
  <div class="sh-b"><div class="pd-ph">${r.image?`<img src="${esc(r.image)}" alt="">`:'<div class="ni" style="font-size:80px;opacity:.3">🛍</div>'}</div>
-  <div class="pd-pr"><b class="${r.old_price?"sale":""}">${money(r.new_price)} ₴</b>${r.old_price?`<s>${money(r.old_price)} ₴</s>`:""}${r.discount?`<span class="disc">−${r.discount}%</span>`:""}</div>
+  <div class="pd-pr"><b class="${r.old_price?"sale":""}">${money(r.new_price)} ₴</b>${r.old_price?`<s>${money(r.old_price)} ₴</s>`:""}${r.discount?`<span class="disc">−${r.discount}%</span>`:""}${onlTag(r)}</div>
   <div class="pd-nm">${esc(r.name)}</div>
   <div class="pd-rows">${r.volume?`<div><span>Вага / об'єм</span><b>${esc(r.volume)}</b></div>`:""}
    ${r.unit_price!=null?`<div><span>Ціна ${esc(r.unit_label||"")}</span><b>${money(r.unit_price)} ₴</b></div>`:""}
@@ -2567,7 +2586,7 @@ let ALF={q:"",live:[],run:0,n:12,added:new Set(),id:0};
 const BRN={пепсі:"pepsi",кока:"coca",кола:"cola",спрайт:"sprite",фанта:"fanta",нескафе:"nescafe",якобс:"jacobs",лавацца:"lavazza",фейрі:"fairy",тайд:"tide",аріель:"ariel",персил:"persil",памперс:"pampers",хагіс:"huggies",колгейт:"colgate",нівея:"nivea",рошен:"roshen",мілка:"milka",орео:"oreo",снікерс:"snickers",твікс:"twix",баунті:"bounty",кіндер:"kinder",лейс:"lay",прінглс:"pringles",фініш:"finish",ленор:"lenor",лего:"lego",самсунг:"samsung",філіпс:"philips",бош:"bosch",віскас:"whiskas"},BRR=Object.fromEntries(Object.entries(BRN).map(([a,b])=>[b,a]));
 function alFind(q){const ws=normT(q).split(" ").filter(Boolean).slice(0,8).map(w=>[w.length>4?w.replace(/[аеиіоуюяєїйь]+$/,""):w,BRN[w]||BRR[w]].filter(Boolean));if(!ws.length||!ws.some(w=>w[0].length>2))return null;
  const my=(ALD&&ALD.stores)||[],seen=new Set(),hit=r=>{if(seen.has(r.key)||my.length&&!my.includes(r.store))return false;const t=" "+normT(r.name);if(!ws.every(w=>w.some(x=>t.includes(" "+x))))return false;seen.add(r.key);return true};
- const cmp=(a,b)=>((b.discount||0)>0)-((a.discount||0)>0)||(a.name.length-b.name.length),A=ROWS.filter(hit).sort(cmp),N=ALF.live.filter(hit).sort(cmp);ALF.new=N.length;return N.concat(A)}   // щойно знайдене на сайтах — зверху
+ const cmp=(a,b)=>((b.discount||0)>0)-((a.discount||0)>0)||(a.name.length-b.name.length),A=ALL.filter(hit).sort(cmp),N=ALF.live.filter(hit).sort(cmp);ALF.new=N.length;return N.concat(A)}   // щойно знайдене на сайтах — зверху
 function alType(){const q=$("alQ").value.trim();if(q!==ALF.q)Object.assign(ALF,{q,live:[],run:0,n:12,id:ALF.id+1});clearTimeout(alType.t);clearTimeout(alType.l);
  alType.t=setTimeout(()=>{alDraw();const L=alFind(q);if(L&&L.length<5)alType.l=setTimeout(alLive,900)},200)}
 async function alLive(){clearTimeout(alType.l);const q=$("alQ")?$("alQ").value.trim():"";if(q.length<3||ALF.run&&ALF.q===q)return;if(ALF.q!==q)Object.assign(ALF,{q,live:[],n:12});const id=++ALF.id,my=(ALD&&ALD.stores)||[];
@@ -2659,12 +2678,12 @@ async function load(){
    if(inf.count>(st2.count||0))r=null}catch(e){}}                    // на сервері вже свіжіша (напр., щойно оновили в адмінці)
   if(!r||!r.ok)r=await fetch("/api/db",{cache:"no-store"});if(!r.ok)throw 0;
   const d=await r.json();
-  ROWS=d.products.map((p,i)=>({...p,key:p.key||p.url||p.store+p.name,pop:i}));SRC="db";
- }catch(e){if(DBV||/^https?:/.test(location.protocol)){ROWS=[];SRC="db"}else{ROWS=SAMPLE;SRC="sample"}}
+  setRows(d.products.map((p,i)=>({...p,key:p.key||p.url||p.store+p.name,pop:i})));SRC="db";
+ }catch(e){if(DBV||/^https?:/.test(location.protocol)){setRows([]);SRC="db"}else{setRows(SAMPLE);SRC="sample"}}
  afterLoad();
 }
 async function afterLoad(){
- indexRows(ROWS);if(SRC==="db"&&!DBV)cartSync(ROWS);
+ indexRows(ALL);if(SRC==="db"&&!DBV)cartSync(ALL);
  await Promise.race([loadShops(),new Promise(r=>setTimeout(r,2500))]);
  if(SRC==="db"){try{(await (await fetch("/api/stores",{cache:"no-store"})).json()).filter(s=>s.custom).forEach(addCustomStore)}catch(e){}}
  renderAll();
@@ -2678,9 +2697,9 @@ const sbRow=r=>{for(const k in r)if(r[k]==null&&k!=="old_price"&&k!=="unit_price
 async function loadShowcase(){
  // вітрина (по 30 товарів магазину) — швидко; якщо база «холодна» і запит не встиг — пробуємо ще, а далі вантажимо повну
  for(let t=0;t<3;t++){try{const L=(await dbGet("showcase")).rows.map(sbRow).sort((a,b)=>a.pop-b.pop);
-   ROWS=L;SRC="db";if(L.length){loadFull();return true}}catch(e){}
+   setRows(L);SRC="db";if(L.length){loadFull();return true}}catch(e){}
   await new Promise(r=>setTimeout(r,600*(t+1)))}
- ROWS=[];SRC="db";loadFull();return false}
+ setRows([]);SRC="db";loadFull();return false}
 async function dbTry(path){for(let t=0;t<3;t++){try{return await dbGet(path)}catch(e){await new Promise(r=>setTimeout(r,800*(t+1)))}}return null}
 async function loadFull(){
  try{const inf=await dbTry("parts");
@@ -2688,9 +2707,9 @@ async function loadFull(){
   const ks=inf?inf.parts:[""],out=new Array(ks.length);let i=0;
   if(inf)await Promise.all(Array.from({length:4},async()=>{while(i<ks.length){const j=i++;
    const d=await dbTry("page?a="+encodeURIComponent(ks[j])+"&b="+encodeURIComponent(ks[j+1]||""));if(d)out[j]=d.rows}}));
-  if(Array.from(out).some(x=>!x)){if(!ROWS.length&&!loadFull.retry){loadFull.retry=1;setTimeout(loadFull,1500)}return}
+  if(Array.from(out).some(x=>!x)){if(!ALL.length&&!loadFull.retry){loadFull.retry=1;setTimeout(loadFull,1500)}return}
   const seen=new Set();                                     // база могла змінитися між частинами — той самий товар двічі не показуємо
-  ROWS=out.flat().filter(r=>!seen.has(r.key)&&seen.add(r.key)).sort((a,b)=>(a.pop??1e9)-(b.pop??1e9)).map(sbRow);FULL=true;indexRows(ROWS);mvCart();cartSync(ROWS);
+  setRows(out.flat().filter(r=>!seen.has(r.key)&&seen.add(r.key)).sort((a,b)=>(a.pop??1e9)-(b.pop??1e9)).map(sbRow));FULL=true;indexRows(ALL);mvCart();cartSync(ALL);
   const y=scrollY,typing=document.activeElement===$("q");
   if(!typing){renderAll();requestAnimationFrame(()=>scrollTo(0,y))}else renderList(true);
  }catch(e){}}
