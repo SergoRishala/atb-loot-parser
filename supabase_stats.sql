@@ -183,3 +183,23 @@ select cron.schedule('admin-day', '0,5,20 21,22 * * *', $$select net.http_post('
   where extract(hour from now() at time zone 'Europe/Kyiv')=0$$);
 select cron.schedule('admin-live', '*/5 * * * *', $$select net.http_post('https://naradari.vercel.app/api/cron/admin?k=live', timeout_milliseconds := 55000) where public.adm_live() >= 10$$);
 select cron.schedule('cron-clean', '30 3 * * *', $$delete from cron.job_run_details where end_time < now()-interval '3 days'$$);
+
+-- Денний ліміт запитів до ШІ на ключі сайту: who='*' — усі разом, інакше одна людина
+create table if not exists ai_quota (day date not null, who text not null, n int not null default 0, primary key (day, who));
+alter table ai_quota enable row level security;
+revoke all on ai_quota from public, anon, authenticated;
+grant select, insert, update, delete on ai_quota to service_role;
+
+create or replace function ai_take(p_who text, p_one integer, p_all integer) returns text language plpgsql as $$
+declare d date := (now() at time zone 'Europe/Kyiv')::date; a int; b int;
+begin
+ delete from ai_quota where day < d - 40;
+ select n into b from ai_quota where day = d and who = '*';
+ if coalesce(b, 0) >= p_all then return 'all'; end if;
+ insert into ai_quota as q values (d, p_who, 1) on conflict (day, who) do update set n = q.n + 1 where q.n < p_one returning n into a;
+ if a is null then return 'one'; end if;
+ insert into ai_quota as q values (d, '*', 1) on conflict (day, who) do update set n = q.n + 1;
+ return 'ok';
+end $$;
+revoke all on function ai_take(text, integer, integer) from public, anon, authenticated;
+grant execute on function ai_take(text, integer, integer) to service_role;

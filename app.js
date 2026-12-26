@@ -250,7 +250,7 @@ function startUpdate(){
  const settings=readLimits("u");
  if(!settings.stores.length){alert("Обери хоча б один магазин");return}
  const target=(document.querySelector('input[name="tgt"]:checked')||{}).value||"main";
- const save_default=$("uDefault").checked;
+ const save_default=!!($("uDefault")||{}).checked;
  const where=(document.querySelector('input[name="where"]:checked')||{}).value||"here";
  const names=settings.stores.map(k=>storeBy(k).name).join(", ");
  if(where==="mac"){if(target==="new"){alert("На Mac можна оновити або доповнити основну базу");return}

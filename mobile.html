@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="icon" href="/icons/logo.svg?v=25.32" type="image/svg+xml"><link rel="alternate icon" href="/icons/favicon-32.png?v=25.32"><link rel="apple-touch-icon" href="/icons/icon-180.png?v=25.32"><link rel="manifest" href="/manifest.webmanifest"><meta name="apple-mobile-web-app-title" content="На радарі">
+<link rel="icon" href="/icons/logo.svg?v=25.33" type="image/svg+xml"><link rel="alternate icon" href="/icons/favicon-32.png?v=25.33"><link rel="apple-touch-icon" href="/icons/icon-180.png?v=25.33"><link rel="manifest" href="/manifest.webmanifest"><meta name="apple-mobile-web-app-title" content="На радарі">
 <title>На радарі: знижки з усіх магазинів</title>
 <meta name="description" content="Знижки з АТБ, Сільпо, Єви, аптек та інших магазинів в одному місці. Постав товар на радар і дізнайся першим, коли він подешевшає.">
 <meta property="og:title" content="На радарі: знижки з усіх магазинів"><meta property="og:image" content="https://naradari.vercel.app/icons/icon-512.png">
@@ -1203,14 +1203,14 @@ svg.fxbg path{fill:var(--bc)}
 <link rel="preconnect" href="https://wsrv.nl">
 <body>
 <div id="intro" hidden aria-label="Заставка, натисни, щоб пропустити"><div class="ih" id="introH"><small>Понад</small><span class="n" id="introN">0</span><span class="t">товарів<br>в одному місці</span></div></div>
-<script>try{if(!/[?&]intro=1/.test(location.search)&&(sessionStorage.getItem("introSeen")||localStorage.getItem("introOff")==="1"||location.hash.startsWith("#p=")||/[?&]preview=1/.test(location.search)||matchMedia("(prefers-reduced-motion: reduce)").matches)){}else document.getElementById("intro").hidden=false}catch(e){}</script>
+<script>try{if(!/[?&]intro=1/.test(location.search)&&(sessionStorage.getItem("introSeen")||localStorage.getItem("introOff")==="1"||location.hash.startsWith("#p=")||/[?&](preview|heat)=1/.test(location.search)||matchMedia("(prefers-reduced-motion: reduce)").matches)){}else document.getElementById("intro").hidden=false}catch(e){}</script>
 <script>if(/[?&]preview=1/.test(location.search))document.documentElement.style.scrollbarWidth="none"</script>
 <div class="app" id="app">
  <div class="top">
   <form class="sform" id="sform" action="javascript:void 0" onsubmit="event.preventDefault();doSearch();return false"><label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
    <input id="q" placeholder="Пошук товарів або брендів" autocomplete="off" enterkeyhint="search"><button type="button" class="clr hidden" id="qx" aria-label="Очистити">✕</button><button type="button" class="sgo ex hidden" id="qex">Точний</button><button type="submit" class="sgo" id="qgo">Пошук</button></label></form>
   <button class="round" onclick="openSort()" aria-label="Сортувати"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#222" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/></svg><span class="dot hidden" id="sortDot"></span></button>
-  <span class="sver" id="sver" title="Версія сайту">v 25.32</span>
+  <span class="sver" id="sver" title="Версія сайту">v 25.33</span>
  </div>
  <div id="dbView" class="dbv hidden"><div class="dbv-h"><b>🗄 База товарів</b><input id="dbq" placeholder="Пошук у базі: назва, магазин, акція…" oninput="dbRender(0)" autocomplete="off">
   <select id="dbs" onchange="dbRender(0)"></select><span id="dbn" class="dbn"></span><button class="xbtn" onclick="closeDbView()">✕</button></div>
@@ -3334,7 +3334,55 @@ function spCatDel(k){const n=STORES.filter(s=>s.g===k).length;if(n){toast(`Сп�
   if(u.host!==location.host)track("out_click",{...(typeof findRow==="function"&&findRow(a.getAttribute("href"))?nm(a.getAttribute("href")):{}),...src(),url:u.href.slice(0,300),host:u.host,text:(a.textContent||"").trim().slice(0,80)})},true);
  const _open=window.open;window.open=function(u,...r){try{track("out_click",{url:String(u).slice(0,300),host:new URL(u,location.href).host})}catch(e){}return _open.call(this,u,...r)};
 })();
+// ── теплова карта: кожне натискання на кнопку чи картку → таблиця taps (показує heat.js на /admin/heatmap) ──
+// key — що натиснули, zone — де на сторінці. Набраний текст і розмови з ШІ сюди не потрапляють.
+const HM=(()=>{
+ const SEL="button,a[href],summary,select,input,textarea,label,[role=button],[data-open],[onclick],.sp-av,.aipc,.rd-b";
+ const ARGS=/^(setGroup|pickCat|setCat|setSub|setSort|goPage|setStore|setPrice|setOnl|cmpSet|setBandV)$/;
+ const sn=k=>(SBY[k]||{}).n||k,sq=s=>String(s||"").replace(/\s+/g," ").trim();
+ // що саме натиснули; лого магазину в смузі лежить під стрічкою карток, тож ловимо його за координатами
+ function hit(t,x,y){if(!t||!t.closest)return null;
+  if(t.matches(".srail")){const lg=t.parentElement.querySelector(".biglogo"),r=lg&&lg.getBoundingClientRect();return r&&+lg.style.opacity!==0&&x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom?lg:null}
+  let b=t.closest(SEL);if(!b&&getComputedStyle(t).cursor==="pointer"){b=t;while(b.parentElement&&getComputedStyle(b.parentElement).cursor==="pointer")b=b.parentElement}
+  if(b&&b.matches("label"))b=b.querySelector("input,select,textarea")||b;
+  return b&&!b.disabled&&b.getAttribute("aria-disabled")!=="true"?b:null}
+ function key(b){
+  if(b.matches(".st"))return "st:"+(b.dataset.radar?"radar":b.dataset.tg?"tg":b.dataset.add?"add":sn(b.dataset.st));
+  if(b.matches(".biglogo,.allc"))return (b.matches(".allc")?"all:":"logo:")+sn((b.closest(".sband")||{dataset:{}}).dataset.k);
+  if(b.matches(".sp-av"))return "shop:"+sn(b.dataset.k);
+  if(b.matches(".rd-b")){const a=b.getAttribute("aria-label")||"";if(b.matches(".pr"))return "rdp:"+a.replace(/, [\d\s.,]+ гривень.*$/,"");
+   const l=a.replace(/^Відкрити магазин /,"").replace(/: [\d\s]+товарів.*$/,""),s=STORES.find(s=>(s.t||s.l)===l);return "rd:"+(s?s.n:l)}
+  const c=b.closest(".card[data-k],.aipc[data-k],.sv-tile[data-k]");
+  if(c)return "card:"+c.dataset.k+(b.matches("[data-inc],.add,.tadd")?"/+":b.matches("[data-dec]")?"/-":b.matches("[data-fav]")?"/fav":"");
+  if(b.id)return "#"+b.id;
+  const o=(b.getAttribute("onclick")||"").replace(/event\.\w+\(\);/g,"").trim(),m=/^([\w$]+)\((.*?)\)(?:;|$)/.exec(o);
+  if(m){const [,f,a]=m,q=(/^'([^']*)'/.exec(a)||[])[1];
+   if(f==="pickPromo")return "pp:"+sn(q)+"|"+(a.split(",")[1]||"0");
+   if(f==="openProduct"&&q)return "card:"+q;
+   if(f==="addCart"&&q)return "card:"+q+(/,\s*-1/.test(a)?"/-":"/+");
+   if(f==="enterStore"&&q)return "logo:"+sn(q);
+   return "on:"+f+(ARGS.test(f)?"("+a.replace(/'|,\s*this/g,"")+")":"")}
+  if(o)return "on:"+o.split(/[=(]/)[0].slice(0,30);
+  if(b.matches("a[href]"))return "a:"+(b.host&&b.host!==location.host?b.host:b.pathname);
+  for(const d of ["a","g","s"])if(b.dataset[d])return "data-"+d+":"+b.dataset[d].slice(0,40);
+  return b.tagName.toLowerCase()+"."+(b.classList[0]||"")}
+ function zone(b){const S=[[".sband",e=>"band:"+sn(e.dataset.k)],[".top","top"],["#stories","stories"],["#groups","groups"],[".tabs","dock"],["#hero","hero"],["#promoPage","promo"],["#cmp","cmp"],["#aip","ai"],["#rdp","radar"],["#shopsPage","shops"],["#sheet","sheet"],["#sv","story"],["#smenu","menu"]];
+  for(const [q,z] of S){const e=b.closest(q);if(e)return typeof z==="string"?z:z(e)}
+  return b.closest(".listsec")?(STORE?"store:"+sn(STORE):"list"):"other"}
+ function label(b){if(b.closest("#aiMsgs"))return "";
+  const c=b.closest(".card[data-k],.aipc[data-k],.sv-tile[data-k]"),r=c&&typeof findRow==="function"&&findRow(c.dataset.k);if(r)return sq(r.name).slice(0,80);
+  const own=sq([...b.childNodes].filter(n=>n.nodeType===3).map(n=>n.data).join(" "));
+  return sq(b.getAttribute("aria-label")||own||b.placeholder||b.title||(b.matches("input,textarea,select")?"":b.textContent)).slice(0,80)}
+ let dn=null,up=0;
+ const send=d=>track("tap",d),at=(b,x,y)=>{const r=b.getBoundingClientRect(),q=v=>Math.round(Math.max(0,Math.min(1,v))*100)/100;return{k:key(b).slice(0,300),z:zone(b).slice(0,60),l:label(b),x:r.width?q((x-r.left)/r.width):.5,y:r.height?q((y-r.top)/r.height):.5,w:innerWidth}};
+ // запам'ятовуємо на дотик (після нього сторінка може перемалюватись), рахуємо на відпускання; гортання не рахується
+ addEventListener("pointerdown",e=>{dn=null;if(!e.isPrimary||e.button)return;try{const b=hit(e.target,e.clientX,e.clientY);if(b)dn={x:e.clientX,y:e.clientY,d:at(b,e.clientX,e.clientY)}}catch(x){}},true);
+ addEventListener("pointercancel",()=>{dn=null},true);
+ addEventListener("pointerup",e=>{if(!e.isPrimary)return;up=performance.now();if(dn&&Math.hypot(e.clientX-dn.x,e.clientY-dn.y)<10)send(dn.d);dn=null},true);
+ addEventListener("click",e=>{if(!e.isTrusted||e.detail||e.pointerType||performance.now()-up<700)return;try{const b=hit(e.target,-1,-1);if(b){const r=b.getBoundingClientRect();send(at(b,r.left+r.width/2,r.top+r.height/2))}}catch(x){}},true);      // Enter / пробіл
+ return {SEL,key,zone,label}})();
 load();
+if(/[?&]heat=1/.test(location.search)){const s=document.createElement("script");s.src="/admin/heat.js";s.onerror=()=>location.replace("/admin/heatmap");document.body.appendChild(s)}
 </script>
 <script>/* qrcode-generator 1.4.4 (c) Kazuhiko Arase, MIT */
 // Copyright (c) 2009 Kazuhiko Arase
