@@ -2,7 +2,8 @@
 <html lang="uk">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#F3F4F6">
 <link rel="icon" href="/icons/logo.svg" type="image/svg+xml">
 <title>Аналітика — Акції</title>
 <style>
@@ -141,8 +142,35 @@ input.s:focus,textarea.s:focus{outline:none;border-color:#111}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px rgba(22,163,74,.18);margin-right:6px;animation:pulse 1.6s infinite}
 @keyframes pulse{50%{box-shadow:0 0 0 7px rgba(22,163,74,.05)}}
 .menu-btn{display:none}
-@media(max-width:900px){.app{grid-template-columns:1fr}aside{position:fixed;z-index:40;left:0;width:250px;transform:translateX(-100%);transition:.2s}aside.open{transform:none}
- .menu-btn{display:inline-block}main{padding:14px}.g2,.g3{--m:300px}.fs{grid-template-columns:100px 1fr 44px;gap:8px}.dv.pc{width:88px;height:62px}.dv.pc img{height:34px}.os{padding:6px 4px}.kv{grid-template-columns:110px 1fr}.g4{--m:150px}}
+.card input:not([class]):not([type=checkbox]),.card textarea:not([class]){border:1.5px solid var(--line);border-radius:11px;padding:8px 11px;font:inherit;background:#fff}.nav .badge:empty{display:none}.dock,.shade,.more{display:none}
+@media(min-width:1400px){.g2 .dv.pc{width:168px;height:112px}.g2 .dv.pc img{height:62px}.g2 .dv.ph{width:84px;height:148px}.g2 .dv.ph img{height:50px}}
+@media(max-width:900px){.app{display:block}main{padding:12px 12px calc(104px + env(safe-area-inset-bottom))}.g2,.g3{--m:300px}.g4{--m:140px}.menu-btn{display:none}
+ .fs{grid-template-columns:100px 1fr 44px;gap:8px}.dv.pc{width:88px;height:62px}.dv.pc img{height:34px}.os{padding:6px 4px}.kv{grid-template-columns:110px 1fr}
+ /* шапка: назва відпливає вгору, вибір періоду лишається під рукою */
+ .top{position:sticky;top:-52px;z-index:20;gap:8px;margin:-12px -12px 12px;padding:calc(12px + env(safe-area-inset-top)) 12px 8px;background:linear-gradient(var(--bg) 88%,transparent)}.top h2{font-size:23px;min-width:0;line-height:36px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .top .seg{order:5;flex:1 0 100%}.top .seg button{flex:1 0 auto;padding:9px 6px}.top .chk{padding:0 11px;height:36px;white-space:nowrap}.top .rl{width:36px;height:36px;padding:0;font-size:17px}.rl span{display:none}
+ /* розділи: нижній док і шторка з усіма розділами */
+ .dock{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom));z-index:30;display:flex;width:min(440px,calc(100% - 20px));padding:6px;border-radius:26px;background:rgba(17,19,23,.93);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 10px 30px rgba(0,0,0,.28)}
+ .dock button{position:relative;flex:1 1 0;min-width:0;border:0;background:none;color:#aeb3bd;border-radius:20px;height:52px;padding:0 2px;font-size:11px;font-weight:600;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;-webkit-tap-highlight-color:transparent}.dock button span{font-size:20px;line-height:1.2}.dock button em{font-style:normal;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dock button.on{background:#fff;color:#111}.dock .badge{position:absolute;top:3px;left:54%;background:var(--acc);color:#fff;border-radius:99px;font-size:10.5px;padding:0 6px}.dock .badge:empty{display:none}
+ .shade{position:fixed;inset:0;z-index:40;background:rgba(10,12,16,.5)}aside.open+.shade{display:block}
+ aside{position:fixed;z-index:41;left:0;right:0;top:auto;bottom:0;height:auto;max-height:88dvh;padding:10px 14px calc(18px + env(safe-area-inset-bottom));border-radius:24px 24px 0 0;transform:translateY(102%);visibility:hidden;transition:transform .24s,visibility .24s;overscroll-behavior:contain}aside.open{transform:none;visibility:visible}aside:before{content:"";display:block;width:40px;height:4px;border-radius:9px;background:#4a4f59;margin:0 auto 10px}aside h1{margin:0 6px 4px}
+ .nav{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.nav .sep{grid-column:1/-1;margin:10px 6px 0}.nav button{position:relative;flex-direction:column;justify-content:center;gap:4px;text-align:center;min-height:74px;padding:8px 4px;background:#1d2026;border-radius:16px;font-size:12px;line-height:1.2}.nav button span:first-child{font-size:23px;line-height:1.1}.nav .badge{position:absolute;top:6px;right:8px;margin:0}aside .foot{margin:16px 6px 0;font-size:14px}aside .foot a{display:inline-block;padding:8px 4px}
+ .toast{bottom:calc(92px + env(safe-area-inset-bottom))}
+ /* 16px, щоб iPhone не наближав сторінку, коли торкаєшся поля */
+ input:not([type=checkbox]),select,textarea{font-size:16px!important}input[type=checkbox]{width:18px;height:18px;margin:0}.top h2.long{font-size:18px}}
+@media(max-width:640px){.grid{gap:10px}.card{padding:14px}.kpi .v{font-size:23px;white-space:nowrap}.kpi .ki{font-size:17px}
+ .card h3{flex-wrap:wrap;gap:2px 8px}.card h3 .fsb,.card h3 .ftool{order:2;margin-left:auto!important}.card h3 .fsb{width:36px;height:36px}.card h3 .r{order:3;flex:1 0 100%;margin:0;line-height:1.35}.card h3 .r input{width:100%!important;margin:4px 0}.card h3:has(.fsb){margin-top:-4px}
+ .card h3:has(.fsb){display:grid;grid-template-columns:1fr auto;align-items:center}.card h3:has(.fsb) .r{grid-column:1/-1}.full h3:has(.ftool){grid-template-columns:1fr auto}.full h3 .r{display:none}
+ .rt .lnk,.feed .lnk{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.rk{padding:8px}
+ .feed .it{grid-template-columns:24px 1fr auto;gap:8px;padding:10px 0}.feed .it>div:nth-child(1){order:3;text-align:right}.feed a{display:inline-block;padding:3px 0}
+ .feed.cut:not(.all) .it:nth-child(n+16),.tw.cut:not(.all) tbody tr:nth-child(n+9){display:none}.more{display:block;width:100%;margin-top:10px;border:0;border-radius:12px;background:#f0f1f4;color:inherit;font-weight:700;padding:12px}.all+.more{display:none}
+ /* таблиця на телефоні: кожен рядок — картка з підписаними числами, заголовки — кнопки сортування */
+ .tw{max-height:none;overflow:visible}.tw table,.tw tbody{display:block}.tw thead{display:none}.tw.cut thead{display:block;margin:0 -14px 4px;overflow-x:auto;scrollbar-width:none}.tw.cut thead tr{display:flex;gap:6px;padding:0 14px;width:max-content}.tw.cut th{position:static;border:0;background:#f0f1f4;border-radius:99px;padding:8px 12px;font-size:12.5px;text-transform:none;letter-spacing:0;color:#555}.tw th.so{background:#111;color:#fff}
+ .tw tbody tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 10px;padding:12px 0;border-bottom:1px solid var(--line)}.tw tbody tr:last-child{border-bottom:0}.tw td{display:block;border:0;padding:0;text-align:left;white-space:normal;overflow-wrap:anywhere;min-width:0}.tw td:before{content:attr(data-h);display:block;font-size:11px;line-height:1.3;color:var(--mut);font-weight:500}.tw td:empty{display:none!important}.tw td .bar{min-width:24px}.tw td:has(.bar)>*{white-space:nowrap}.tw td:first-child,.tw td.t{grid-column:1/-1}.tw td:first-child{font-weight:600}.tw td:first-child:before{display:none}.tw .num{display:inline-block;padding:4px 10px 4px 6px;margin:-1px -6px}tr.click:hover td{background:none}
+ .heat.ph7{grid-template-columns:36px repeat(7,minmax(0,1fr));gap:4px;font-size:12px}.heat.ph7 i{aspect-ratio:auto;height:22px;border-radius:6px}.heat.ph7 span{line-height:22px;text-align:center}
+ .fills{gap:4px}.fl{padding:8px 6px}.fl>svg{height:96px}.donut>svg{width:180px}.rec{padding:12px}.legend{gap:6px 14px}
+ .drawer .pane{top:calc(14px + env(safe-area-inset-top));width:100%;border-radius:20px 20px 0 0;padding:0 12px calc(40px + env(safe-area-inset-bottom));overscroll-behavior:contain}.dbar{top:0;margin:0 -12px 8px;padding:10px 12px}.dbar .btn{min-width:44px;height:40px}
+ .prod .ph1{width:100%;height:190px}.per{padding:10px 8px}.card.full{padding:calc(10px + env(safe-area-inset-top)) 12px calc(10px + env(safe-area-inset-bottom))}.full .mnote{display:none}}
 </style>
 </head>
 <body>
@@ -151,18 +179,18 @@ input.s:focus,textarea.s:focus{outline:none;border-color:#111}
  <h1>📊 Аналітика <small id="ver"></small></h1>
  <div class="nav" id="nav"></div>
  <div class="foot"><a href="/admin">← Адмін-панель</a> · <a href="/" target="_blank">Сайт ↗</a></div>
-</aside>
+</aside><div class="shade" onclick="sheet(false)"></div>
 <main>
  <div class="top">
-  <button class="btn menu-btn" onclick="side.classList.toggle('open')">☰</button>
   <h2 id="title">Огляд</h2>
   <span class="seg" id="period"></span>
   <label class="chk" title="Не рахувати візити з браузерів, де ти увійшов як адмін, і відвідувачів з позначкою «ігнорувати»"><input type="checkbox" id="excl" checked> без мене</label>
-  <button class="btn" onclick="reload()">⟳ Оновити</button>
+  <button class="btn rl" onclick="reload()" aria-label="Оновити">⟳<span> Оновити</span></button>
  </div>
  <div id="view"></div>
 </main>
 </div>
+<div class="dock" id="dock"></div>
 <div class="drawer" id="drawer" onclick="if(event.target===this)closeDrawer()"><div class="pane" id="pane"></div></div>
 <div class="toast" id="toast"></div>
 <script>
@@ -240,12 +268,12 @@ function hbars(list,key,valKey,{max=12,color="#2563eb",fmtv=fmt,click=null,w=nul
 function table(cols,rows,{id,click,empty="Немає даних",max=1000}={}){
  if(!rows.length)return`<div class="empty">${empty}</div>`;
  const tid=id||("t"+Math.random().toString(36).slice(2,7));TBL[tid]={cols,rows,click};
- return `<div class="tw"><table id="${tid}"><thead><tr>${cols.map((c,i)=>`<th class="${c.n?"n":""}" onclick="sortT('${tid}',${i})">${esc(c.h)}</th>`).join("")}</tr></thead><tbody>${rowsHtml(tid,rows.slice(0,max))}</tbody></table></div>`}
+ const n=Math.min(rows.length,max);return `<div class="tw${n>8?" cut":""}"><table id="${tid}"><thead><tr>${cols.map((c,i)=>`<th class="${c.n?"n":""}" onclick="sortT('${tid}',${i})">${esc(c.h)}</th>`).join("")}</tr></thead><tbody>${rowsHtml(tid,rows.slice(0,max))}</tbody></table></div>${n>8?`<button class="more" onclick="this.previousElementSibling.classList.add('all')">Показати всі ${fmt(n)}</button>`:""}`}
 const TBL={};
-function rowsHtml(tid,rows){const {cols,click}=TBL[tid];return rows.map((r,i)=>`<tr class="${click?"click":""}" ${click?`onclick="${click(r)}"`:""}>${cols.map(c=>`<td class="${c.n?"n":""}${c.t?" t":""}">${c.w?num(r[c.k],c.w(r),c.nf||fmt):c.f?c.f(r):esc(r[c.k])}</td>`).join("")}</tr>`).join("")}
+function rowsHtml(tid,rows){const {cols,click}=TBL[tid];return rows.map((r,i)=>`<tr class="${click?"click":""}" ${click?`onclick="${click(r)}"`:""}>${cols.map(c=>`<td data-h="${esc(c.h)}" class="${c.n?"n":""}${c.t?" t":""}">${c.w?num(r[c.k],c.w(r),c.nf||fmt):c.f?c.f(r):esc(r[c.k])}</td>`).join("")}</tr>`).join("")}
 function sortT(tid,i){const T=TBL[tid];const c=T.cols[i];const k=c.s||c.k;T.dir=T.col===i?-T.dir:(c.n?-1:1);T.col=i;
  T.rows.sort((a,b)=>{const x=typeof k==="function"?k(a):a[k],y=typeof k==="function"?k(b):b[k];return (x>y?1:x<y?-1:0)*T.dir});
- document.querySelector("#"+tid+" tbody").innerHTML=rowsHtml(tid,T.rows)}
+ document.querySelector("#"+tid+" tbody").innerHTML=rowsHtml(tid,T.rows);document.querySelectorAll("#"+tid+" th").forEach((h,k)=>h.classList.toggle("so",k===i))}
 function csv(name,cols,rows){const q=v=>`"${String(v??"").replace(/"/g,'""')}"`;
  const txt="\ufeff"+[cols.map(c=>q(c.h)).join(";"),...rows.map(r=>cols.map(c=>q(typeof c.k==="function"?c.k(r):r[c.k])).join(";"))].join("\n");
  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([txt],{type:"text/csv"}));a.download=name+".csv";a.click()}
@@ -271,19 +299,27 @@ const SECTIONS=[
  ["sep","Система"],["db","🗄","База даних"],["jobs","⚙️","Оновлення й черга"],["errors","🧯","Помилки"],["admin","🛡","Дії адміна"],["ident","🪪","Як впізнаємо гостей"]];
 function nav(){$("nav").innerHTML=SECTIONS.map(s=>s[0]==="sep"?`<div class="sep">${s[1]}</div>`:`<button class="${S.sec===s[0]?"on":""}" onclick="go('${s[0]}')"><span>${s[1]}</span>${s[2]}${s[0]==="live"?'<span class="badge" id="liveBadge"></span>':""}</button>`).join("");
  $("period").innerHTML=[[1,"24 години"],[7,"7 днів"],[30,"30 днів"],[90,"90 днів"],[365,"Рік"]].map(([d,t])=>`<button class="${S.days===d?"on":""}" onclick="setDays(${d})">${t}</button>`).join("")}
-function go(sec){S.sec=sec;location.hash=sec;$("side").classList.remove("open");render();scrollTo(0,0)}
+// телефон: чотири головні розділи внизу, решта — у шторці «Ще»
+const SHORT={sources:"Джерела",devices:"Пристрої",ai:"ШІ",recs:"Рекоменд.",jobs:"Оновлення",ident:"Про гостей"},DOCK=["overview","live","visitors","products"];
+function dock(){const cur=SECTIONS.find(s=>s[0]===S.sec),ext=!DOCK.includes(S.sec)&&cur;$("dock").innerHTML=DOCK.map(k=>{const s=SECTIONS.find(x=>x[0]===k);return `<button class="${S.sec===k?"on":""}" onclick="go('${k}')"><span>${s[1]}</span><em>${s[2]}</em>${k==="live"?'<b class="badge"></b>':""}</button>`}).join("")+`<button class="${ext?"on":""}" onclick="sheet(true)" aria-label="Усі розділи"><span>${ext?cur[1]:"▦"}</span><em>${ext?SHORT[cur[0]]||cur[2]:"Ще"}</em></button>`}
+function sheet(v){$("side").classList.toggle("open",v);document.body.style.overflow=v?"hidden":"";if(v)mark()}
+// «назад» на телефоні спершу закриває відкрите вікно, а не всю сторінку
+let CUR=!!(history.state&&history.state.ov);
+function mark(){if(innerWidth>900||CUR)return;history.pushState({ov:1},"");CUR=true}
+addEventListener("popstate",e=>{const was=CUR;CUR=!!(e.state&&e.state.ov);if(DR.length){if(DR.length>1)drawerBack();else closeDrawer();if(DR.length||FULL)mark()}else if(FULL)closeFull();else if($("side").classList.contains("open"))sheet(false);else if(!was&&CUR){CUR=false;history.back()}else if(was&&!CUR&&!e.state)history.back()});
+function go(sec){S.sec=sec;if(location.hash.slice(1)!==sec){location.hash=sec;CUR=false}if($("side").classList.contains("open"))sheet(false);render();scrollTo(0,0)}
 function setDays(d){S.days=d;LS.set("days",d);reload()}
 $("excl").checked=S.excl;$("excl").onchange=e=>{S.excl=e.target.checked;LS.set("excl",S.excl);reload()};
-addEventListener("hashchange",()=>{const h=location.hash.slice(1);if(h&&h!==S.sec){S.sec=h;render()}});
+addEventListener("hashchange",()=>{const h=location.hash.slice(1)||"overview";if(h!==S.sec){S.sec=h;render()}});
 
 let RN=0;
-async function render(){closeFull();nav();const my=++RN,sec=SECTIONS.find(s=>s[0]===S.sec)||SECTIONS[1];$("title").textContent=sec[2];
+async function render(){closeFull();nav();dock();const my=++RN,sec=SECTIONS.find(s=>s[0]===S.sec)||SECTIONS[1];$("title").textContent=sec[2];$("title").className=sec[2].length>14?"long":"";
  const v=$("view");v.classList.add("loading");if(!v.innerHTML)v.innerHTML='<div class="empty">Завантажую…</div>';let h;
  try{h=await (VIEWS[S.sec]||VIEWS.overview)()}catch(e){h=`<div class="err">⚠ ${esc(e.message||e)}</div>`}
  if(my!==RN)return;v.innerHTML=h;layout();
- v.classList.remove("loading");if(S.R&&S.R.live)$("liveBadge")&&($("liveBadge").textContent=S.R.live.now5||"")}
+ v.classList.remove("loading");if(S.R&&S.R.live)document.querySelectorAll(".badge").forEach(b=>b.textContent=S.R.live.now5||"")}
 // ділимо картки на рівні ряди: 8 карток → 4+4, 6 → 3+3, а не 7+1
-function fit(){document.querySelectorAll(".grid").forEach(g=>{const W=g.clientWidth,gap=16,m=parseFloat(getComputedStyle(g).getPropertyValue("--m"))||300;if(!W)return;
+function fit(){document.querySelectorAll(".grid").forEach(g=>{const W=g.clientWidth,gap=parseFloat(getComputedStyle(g).columnGap)||16,m=parseFloat(getComputedStyle(g).getPropertyValue("--m"))||300;if(!W)return;
  const cols=Math.min(parseInt(getComputedStyle(g).getPropertyValue("--c"))||99,Math.max(1,Math.floor((W+gap)/(m+gap))));let seg=[];
  const put=()=>{const n=seg.length,rows=Math.ceil(n/cols);let i=0;for(let r=0;r<rows;r++){const c=Math.floor(n/rows)+(r<n%rows?1:0);for(let k=0;k<c;k++)seg[i++].style.flexBasis=Math.floor((W-gap*(c-1))/c)-1+"px"}seg=[]};
  [...g.children].forEach(c=>{if(c.hasAttribute("data-full"))put();else seg.push(c)});put()})}
@@ -415,7 +451,7 @@ function liveMap(el,G,rings,B,by){
 // ── картка на весь екран: карта стає великою, решту графіків можна збільшувати й рухати ──
 let FULL=null;
 function addFull(){document.querySelectorAll("#view .grid>.card:not(.kpi)>h3").forEach(h=>{if(h.querySelector(".fsb"))return;const b=document.createElement("button");b.className="fsb";b.title="На весь екран";b.setAttribute("aria-label","На весь екран");b.innerHTML='<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg>';b.onclick=()=>openFull(h.parentNode);h.append(b)})}
-function openFull(c){if(FULL)return;const map=c.querySelector(".lm"),gap=document.createElement("div");gap.style.cssText=`flex:0 0 ${c.offsetWidth}px;height:${c.offsetHeight}px`;const w0=c.clientWidth-36;FULL={c,gap,map};c.before(gap);c.classList.add("full");document.documentElement.classList.add("lock");
+function openFull(c){if(FULL)return;mark();const map=c.querySelector(".lm"),gap=document.createElement("div");gap.style.cssText=`flex:0 0 ${c.offsetWidth}px;height:${c.offsetHeight}px`;const w0=c.clientWidth-36;FULL={c,gap,map};c.before(gap);c.classList.add("full");document.documentElement.classList.add("lock");
  const t=document.createElement("div");t.className="ftool";t.innerHTML=(map?"":'<button data-f="-" aria-label="Зменшити">−</button><button data-f="+" aria-label="Збільшити">+</button>')+'<button data-f="x" aria-label="Закрити">✕</button>';c.querySelector("h3").append(t);
  if(!map){const box=document.createElement("div"),inn=document.createElement("div");box.className="fbox";inn.className="finn";[...c.children].slice(1).forEach(e=>inn.append(e));box.append(inn);c.append(box);inn.style.width=Math.min(w0+16,box.clientWidth)+"px";
   const set=z=>{const cx=(box.scrollLeft+box.clientWidth/2)/(box.scrollWidth||1),cy=(box.scrollTop+box.clientHeight/2)/(box.scrollHeight||1);FULL.z=Math.max(1,Math.min(8,z));inn.style.zoom=FULL.z;box.scrollLeft=cx*box.scrollWidth-box.clientWidth/2;box.scrollTop=cy*box.scrollHeight-box.clientHeight/2};FULL.set=set;FULL.inn=inn;FULL.box=box;drawCharts();set(Math.min(box.clientWidth/inn.offsetWidth,Math.max(box.clientHeight/inn.offsetHeight,Math.min(1.6,box.clientWidth/inn.offsetWidth))));box.scrollTop=0;
@@ -468,7 +504,7 @@ async ai(){const [L,C]=await Promise.all([api(`/api/admin/ai_chats?days=${Math.m
    <label>Максимум пошукових запитів<br><input id="cf_max_queries" type="number" value="${c.max_queries||8}" style="width:100%;padding:8px"></label></div>
   ${[["ask_prompt","1) Варіанти товару (кнопки з емодзі)"],["plan_prompt","2) Розуміння запиту й пошукові запити (в кінці додається список магазинів)"],["pick_prompt","3) Відбір товарів і відповідь (обов'язково {goal} і {last})"]].map(([k,t])=>`<label style="display:block;margin-top:12px"><b>${t}</b> <small style="color:#888">порожньо — вбудований промт</small><br>
    <textarea id="cf_${k}" rows="8" style="width:100%;font:12.5px/1.45 ui-monospace,monospace;padding:8px;border:1px solid #ddd;border-radius:8px" placeholder="${esc((C.defaults||{})[k]||"")}">${esc(c[k]||"")}</textarea>
-   <button onclick="$('cf_${k}').value=S.aicfg.defaults['${k}']" style="margin-top:4px">Вставити вбудований для редагування</button></label>`).join("")}
+   <button class="btn sm" onclick="$('cf_${k}').value=S.aicfg.defaults['${k}']" style="margin-top:4px">Вставити вбудований для редагування</button></label>`).join("")}
   <div style="margin-top:12px"><button onclick="saveAiCfg()" style="background:#111;color:#fff;border:0;border-radius:10px;padding:10px 18px;font-weight:700">Зберегти</button> <span id="cfMsg"></span></div></div>`},
 // ═══ ОГЛЯД ═══
 async overview(){const [R,M]=await Promise.all([loadReport(),loadMore(),loadGeo()]),k=R.kpi||{},p=R.kpi_prev||{},bd=R.by_day||[];
@@ -497,7 +533,7 @@ async overview(){const [R,M]=await Promise.all([loadReport(),loadMore(),loadGeo(
   <div class="card" data-full><h3>🕘 Останні дії<span class="r"><a href="#live">наживо →</a></span></h3>${feed((R.recent||[]).slice(0,15))}</div>
  </div>`},
 // ═══ НАЖИВО ═══
-async live(){const R=await loadReport(true),L=R.live||{};clearTimeout(S.lt);S.lt=setTimeout(()=>{if(S.sec==="live")render()},15000);
+async live(){const R=await loadReport(true),L=R.live||{};clearTimeout(S.lt);S.lt=setTimeout(()=>{if(S.sec==="live"&&!FULL&&!document.querySelector("#view .feed.all"))render()},15000);
  return `<div class="grid g4">${kpi('<span class="dot"></span>Зараз на сайті',L.now5,null,{hint:"активні за 5 хвилин",js:who("Зараз на сайті",{mins:5})})}${kpi("За 30 хвилин",L.now30,null,{js:who("За 30 хвилин",{mins:30})})}${kpi("За годину",L.hour,null,{js:who("За годину",{mins:60})})}
   <div class="card kpi"><div class="l">Оновлюється</div><div class="v" style="font-size:20px">кожні 15 с</div><div class="h">остання: ${new Date().toLocaleTimeString("uk")}</div></div></div>
  <div class="card" style="margin-top:16px"><h3>Стрічка подій<span class="r">натисни на гостя, щоб побачити все, що він робив</span></h3>${feed(R.recent||[],true)}</div>`},
@@ -669,11 +705,13 @@ async ident(){return `<div class="grid g2"><div class="card"><h3>🪪 Як ми 
 };
 
 function group(list,key){const m={};list.forEach(x=>m[x[key]||"?"]=(m[x[key]||"?"]||0)+x.n);return Object.entries(m).map(([k,n])=>({k,n})).sort((a,b)=>b.n-a.n)}
-function heatHtml(H){const m=Math.max(1,...H.map(x=>x.n)),days=["Пн","Вт","Ср","Чт","Пт","Сб","Нд"];let g='<div class="heat"><span></span>'+Array.from({length:24},(_,h)=>`<span style="text-align:center">${h%3?"":h}</span>`).join("");
- for(let d=1;d<=7;d++){g+=`<span>${days[d-1]}</span>`;for(let h=0;h<24;h++){const v=(H.find(x=>x.dow===d&&x.h===h)||{n:0}).n;g+=`<i title="${days[d-1]} ${h}:00 — ${v}" ${v?`onclick="${who(`Заходили: ${days[d-1]}, ${h}:00–${h}:59`,{dow:d,h})}"`:""} style="background:${v?`rgba(37,99,235,${.15+.85*v/m})`:"#eef0f3"}"></i>`}}return g+"</div>"}
+function heatHtml(H){const m=Math.max(1,...H.map(x=>x.n)),days=["Пн","Вт","Ср","Чт","Пт","Сб","Нд"];const cell=(d,h)=>{const v=(H.find(x=>x.dow===d&&x.h===h)||{n:0}).n;return `<i title="${days[d-1]} ${h}:00 — ${v}" ${v?`onclick="${who(`Заходили: ${days[d-1]}, ${h}:00–${h}:59`,{dow:d,h})}"`:""} style="background:${v?`rgba(37,99,235,${.15+.85*v/m})`:"#eef0f3"}"></i>`};
+ if(innerWidth<=640)return `<div class="heat ph7"><span></span>${days.map(d=>`<span>${d}</span>`).join("")}${Array.from({length:24},(_,h)=>`<span>${h}</span>${days.map((_,d)=>cell(d+1,h)).join("")}`).join("")}</div>`;
+ let g='<div class="heat"><span></span>'+Array.from({length:24},(_,h)=>`<span style="text-align:center">${h%3?"":h}</span>`).join("");
+ for(let d=1;d<=7;d++){g+=`<span>${days[d-1]}</span>`;for(let h=0;h<24;h++)g+=cell(d,h)}return g+"</div>"}
 function feed(L,full){if(!L.length)return'<div class="empty">Тиша…</div>';
- return `<div class="feed">${L.map(e=>`<div class="it"><div class="tm">${tm(e.t)}<div class="sm">${ago(e.t)}</div></div><div>${evIco(e.type)}</div><div><b>${esc(evName(e.type))}</b> ${evText(e)}
-  <div class="sm mut"><a href="javascript:openVisitor('${e.vid}')">${e.label?esc(e.label):"гість "+esc(String(e.vid).slice(0,6))}</a> · ${esc(e.device||"")} ${esc(e.city||"")}</div></div></div>`).join("")}</div>`}
+ return `<div class="feed${L.length>15?" cut":""}">${L.map(e=>`<div class="it"><div class="tm">${tm(e.t)}<div class="sm">${ago(e.t)}</div></div><div>${evIco(e.type)}</div><div><b>${esc(evName(e.type))}</b> ${evText(e)}
+  <div class="sm mut"><a href="javascript:openVisitor('${e.vid}')">${e.label?esc(e.label):"гість "+esc(String(e.vid).slice(0,6))}</a> · ${esc(e.device||"")} ${esc(e.city||"")}</div></div></div>`).join("")}</div>${L.length>15?`<button class="more" onclick="this.previousElementSibling.classList.add('all')">Показати всі ${fmt(L.length)}</button>`:""}`}
 
 // ── картка гостя ──
 async function saveAiCfg(){const b={};["min_found","min_show","max_queries"].forEach(k=>b[k]=+$("cf_"+k).value);["ask_prompt","plan_prompt","pick_prompt"].forEach(k=>b[k]=$("cf_"+k).value);
@@ -687,7 +725,7 @@ function openAiChat(id){return drawer(async()=>{const d=await api("/api/admin/ai
      ${(m.products||[]).length?`<div style="display:flex;gap:8px;overflow-x:auto;margin-top:8px">${m.products.map(r=>`<a href="${esc(r.url||"#")}" target="_blank" style="flex:none;width:120px;background:#fff;border-radius:10px;padding:6px;text-decoration:none;color:#111;font-size:11.5px">${r.image?`<img src="${esc(r.image)}" style="width:100%;aspect-ratio:1;object-fit:contain">`:""}<div style="color:#888">${esc(r.store)}</div><div style="height:30px;overflow:hidden">${esc(r.name)}</div><b>${r.new_price} ₴</b>${r.discount?` <span style="color:#E30713">-${r.discount}%</span>`:""}</a>`).join("")}</div>`:""}</div>`).join("")})}
 // ── бічна панель: можна заходити глибше (цифра → людина → товар) і вертатися назад ──
 const DR=[];let DN=0;
-function drawer(fn){DR.push(fn);return repaint()}
+function drawer(fn){DR.push(fn);mark();return repaint()}
 async function repaint(){const my=++DN,fn=DR[DR.length-1],P=$("pane");if(!fn)return;$("drawer").classList.add("show");document.body.style.overflow="hidden";
  const bar=`<div class="dbar">${DR.length>1?'<button class="btn" onclick="drawerBack()">← Назад</button>':"<span></span>"}<button class="btn" onclick="closeDrawer()" aria-label="Закрити">✕</button></div>`;
  P.innerHTML=bar+'<div class="empty">Завантажую…</div>';P.scrollTop=0;let h;try{h=await fn()}catch(e){h=`<div class="err">⚠ ${esc(e.message||e)}</div>`}
@@ -733,7 +771,7 @@ function visitorHtml(vid,d){const I=d.info||{},L=d.label||{},E=d.events||[],sim=
   <div class="mut sm">id ${esc(vid)}${I.admin?' · <span class="pill violet">адмін</span>':""}${L.ignore?' · <span class="pill">ігнорується</span>':""}</div></div></div>
  <div class="grid g4" style="--m:130px">${kpi("Сеансів",I.sessions)}${kpi("Дій",I.events,null,mine("Усі дії"))}${kpi("Пошуків",cnt("search"),null,mine("Пошуків","search"))}${kpi("Товарів",cnt("product_open"),null,mine("Товарів","product_open"))}${kpi("У магазин",cnt("out_click"),null,mine("У магазин","out_click"))}${kpi("Кошик",cnt("cart_add"),null,mine("Кошик","cart_add"))}</div>
  <div class="card" style="margin-top:14px"><h3>✏️ Мітка</h3>
-  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><input class="s" id="lbName" placeholder="Імʼя (напр. Мама, Сусід Андрій)" value="${esc(L.name||"")}"><input class="s" id="lbTags" placeholder="Теги через кому: друг, тестер" value="${esc((L.tags||[]).join(", "))}"></div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:8px"><input class="s" id="lbName" placeholder="Імʼя (напр. Мама, Сусід Андрій)" value="${esc(L.name||"")}"><input class="s" id="lbTags" placeholder="Теги через кому: друг, тестер" value="${esc((L.tags||[]).join(", "))}"></div>
   <textarea class="s" id="lbNote" placeholder="Нотатка" style="width:100%;margin-top:8px;min-height:54px">${esc(L.note||"")}</textarea>
   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px"><label class="chk" style="box-shadow:none;background:#f3f4f6"><input type="checkbox" id="lbIgn" ${L.ignore?"checked":""}> ігнорувати в статистиці</label>
    <button class="btn dark" onclick="saveLabel(['${vid}'])">Зберегти</button>${sim.length?`<button class="btn" onclick="saveLabel(['${vid}',${sim.map(s=>`'${s.vid}'`).join(",")}])">Зберегти для всіх схожих (${sim.length+1})</button>`:""}</div></div>
