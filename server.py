@@ -4389,18 +4389,25 @@ def api_admin_ui():
 # Самі кнопки (іконка, назва, дія) лежать у mobile.html, <nav class="tabs">: id = "t" + ключ. Тут — порядок, видимість і «Бета».
 DOCK = ("home", "promo", "ai", "cmp", "cats", "cart", "radar", "fav", "shops")
 DOCK_ON = ("home", "promo", "ai", "cmp", "cats", "cart")
-DOCK_MAX = 6                             # більше кнопок на вузькому телефоні не вміщається
+DOCK_MAX = len(DOCK)                     # на екрані 4 кнопки з половиною, решта гортається
+DOCK_NUM = {"size": (80, 130, 100), "up": (0, 10, 2)}   # розмір у %, висота над краєм у % екрана: від, до, типово
 DOCK_POS, DOCK_COL = ("tr", "tl", "b"), ("violet", "red", "orange", "green", "blue", "black")
 _dock_c = {"t": 0, "v": None}
 
 
 def clean_dock(v):
     v = v if isinstance(v, dict) else {}
+    num = {}
+    for k, (lo, hi, d) in DOCK_NUM.items():
+        try:
+            num[k] = min(hi, max(lo, round(float(v.get(k, d)))))
+        except (TypeError, ValueError, OverflowError):
+            num[k] = d
     order = [k for k in dict.fromkeys(x for x in (v.get("order") if isinstance(v.get("order"), list) else []) if isinstance(x, str)) if k in DOCK]
     pick = lambda name, d: [k for k in DOCK if k in (v[name] if isinstance(v.get(name), list) else d)]
     return {"order": order + [k for k in DOCK if k not in order], "on": list(dict.fromkeys(["home"] + pick("on", DOCK_ON))),
             "beta": pick("beta", ("ai", "cmp")), "pos": v.get("pos") if v.get("pos") in DOCK_POS else "tr",
-            "color": v.get("color") if v.get("color") in DOCK_COL else "violet"}
+            "color": v.get("color") if v.get("color") in DOCK_COL else "violet", **num}
 
 
 def _dock_read():

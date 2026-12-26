@@ -114,28 +114,36 @@ AFTER.dock=async()=>{try{DB0=await getJ("/api/admin/dock")}catch(e){$("admin").i
  if(CUR!=="dock")return;D=DB0.dock;DOCKDIRTY=false;
  $("admin").innerHTML=`<div class="dockp"><div class="card phc"><div class="phone" id="phone"><iframe id="phf" src="/?preview=1&notrack=1" title="Сайт" tabindex="-1" aria-hidden="true"></iframe>
    <div class="dk" id="dk" aria-label="Копія нижнього дока"></div></div><p class="mut c">Потягни кнопку, щоб переставити. Щоб прибрати, витягни її з дока вниз.</p>
+   <div class="dkscr" id="dkscr"><button class="gray" onclick="dkScr(-1)" aria-label="Гортати док ліворуч">‹</button><span>Гортати док</span><button class="gray" onclick="dkScr(1)" aria-label="Гортати док праворуч">›</button></div>
    <div class="tray" id="tray"></div></div>
   <div class="dcol">${card("🔘 Кнопки",'<div id="dkl"></div>',{r:'<span id="dkn"></span>'})}
+   ${card("📐 Розмір і місце",`${dkRange("size","Розмір дока",80,130,5)}${dkRange("up","Висота над краєм екрана",0,10,1)}`)}
    ${card('🏷 Вигляд слова «Бета»',`<div class="bpos" id="bpos"></div><div class="cols" id="bcol"></div>`)}
    <div class="savebar" id="sbar"><span id="sbt"></span><button class="gray" onclick="dkReset()">Як було спочатку</button><button id="dksave" onclick="dkSave()">💾 Зберегти на сайт</button></div></div></div>`;
  const f=$("phf");f.onload=()=>{try{const s=f.contentDocument.createElement("style");s.textContent=".tabs{visibility:hidden!important}html{scrollbar-width:none}::-webkit-scrollbar{display:none}";f.contentDocument.head.appendChild(s)}catch(e){}};
  dkFit();dkDraw()};
+const dkRange=(k,t,lo,hi,st)=>`<label class="rng"><span>${t}<b id="rv_${k}"></b></span><input type="range" id="r_${k}" min="${lo}" max="${hi}" step="${st}" oninput="dkSet('${k}',+this.value)"></label>`;
+function dkScr(d){$("dk").scrollBy({left:d*140,behavior:"smooth"})}
+// ті самі розрахунки, що в dockFit у mobile.html, для телефона завширшки 390
+function dkSize(n){const s=D.size/100,base=362,w=Math.min(378,base*s),inn=w-2-12*s,v=Math.max(2.5,Math.round(inn*4.5/((base-14)*s)-.5)+.5),u=n<v?inn/n:(inn+6*s)/v,st=$("phone").style;
+ for(const [k,x] of [["--dw",w+"px"],["--ds",s],["--bu",u+"px"],["--bf",Math.min(12.5*s,u/6.3)+"px"],["--up",D.up]])st.setProperty(k,x);$("dkscr").classList.toggle("off",n<v)}
 function dkFit(){const p=$("phone");if(!p)return;const w=Math.min(340,p.parentNode.clientWidth-36);p.style.setProperty("--k",w/390);p.style.width=w+"px"}
 addEventListener("resize",dkFit);
-const dkBtn=k=>{const b=DB0.buttons[k];return `${k==="ai"?`<span class="aic">${b.svg}</span>`:b.svg}${esc(b.n)}<span class="beta">Бета</span>`};
-function dkDraw(all=true){const L=dv(),dk=$("dk"),n=L.length;
+const dkBtn=k=>{const b=DB0.buttons[k];return `${b.svg}${esc(b.n)}<span class="beta">Бета</span>`};
+function dkDraw(all=true){const L=dv(),dk=$("dk"),n=L.length,sx=dk.scrollLeft;dkSize(n);
  // кнопки не створюємо заново, а переставляємо — тоді видно, як вони їдуть на нове місце
  const was={};dk.querySelectorAll("button").forEach(b=>was[b.dataset.k]=b.getBoundingClientRect().left);
  dk.querySelectorAll("button").forEach(b=>{if(!L.includes(b.dataset.k))b.remove()});
- L.forEach(k=>{let b=dk.querySelector(`[data-k="${k}"]`);if(!b){b=document.createElement("button");b.dataset.k=k;b.className=k==="ai"?"aib":"";b.innerHTML=dkBtn(k);b.type="button";b.setAttribute("aria-label",DB0.buttons[k].n)}
+ L.forEach(k=>{let b=dk.querySelector(`[data-k="${k}"]`);if(!b){b=document.createElement("button");b.dataset.k=k;b.innerHTML=dkBtn(k);b.type="button";b.setAttribute("aria-label",DB0.buttons[k].n)}
   b.classList.toggle("bt",D.beta.includes(k));b.classList.toggle("on",k==="home");b.classList.toggle("held",DRAG&&DRAG.k===k);dk.appendChild(b)});
- dk.dataset.n=n;dk.className=`dk ${D.pos==="tl"?"b-tl":D.pos==="b"?"b-b":""}`;$("phone").style.setProperty("--beta",BCOL[D.color]);
+ dk.scrollLeft=sx;dk.className=`dk ${D.pos==="tl"?"b-tl":D.pos==="b"?"b-b":""}`;$("phone").style.setProperty("--beta",BCOL[D.color]);
  const K=dk.getBoundingClientRect().width/dk.offsetWidth||1;
  dk.querySelectorAll("button").forEach(b=>{const o=was[b.dataset.k],x=b.getBoundingClientRect().left;if(o!=null&&Math.abs(o-x)>1)b.animate([{transform:`translateX(${(o-x)/K}px)`},{transform:"none"}],{duration:180,easing:"ease-out"})});
  const off=D.order.filter(k=>!D.on.includes(k));
  $("tray").innerHTML=off.length?off.map(k=>`<button type="button" class="tr ${DRAG&&DRAG.k===k?"held":""}" data-k="${k}">${DB0.buttons[k].svg}${esc(DB0.buttons[k].n)}</button>`).join(""):'<span class="mut">Усі кнопки в доку</span>';
  if(!all)return;
- $("dkn").textContent=`${n} з ${DB0.max}`;
+ $("dkn").textContent=n>4?`${n} кнопок, гортається`:`${n} на екрані`;
+ for(const k of ["size","up"]){$("r_"+k).value=D[k];$("rv_"+k).textContent=D[k]+"%"}
  $("dkl").innerHTML=[...L,...off].map((k,i)=>{const on=D.on.includes(k),b=DB0.buttons[k];return `<div class="dr ${on?"":"off"}"><span class="di">${b.svg}</span><b>${esc(b.n)}</b>
    <button class="bb ${D.beta.includes(k)?"on":""}" style="--beta:${BCOL[D.color]}" aria-pressed="${D.beta.includes(k)}" onclick="dkBeta('${k}')" title="Слово «Бета» на кнопці">Бета</button>
    <span class="mv"><button class="gray" ${on&&i>0?"":"disabled"} onclick="dkMove('${k}',-1)" aria-label="${esc(b.n)}: ліворуч">←</button><button class="gray" ${on&&i<n-1?"":"disabled"} onclick="dkMove('${k}',1)" aria-label="${esc(b.n)}: праворуч">→</button></span>
@@ -147,10 +155,9 @@ const dkCh=()=>{DOCKDIRTY=true;dkDraw()};
 function dkSet(k,v){D[k]=v;dkCh()}
 function dkBeta(k){D.beta=D.beta.includes(k)?D.beta.filter(x=>x!==k):[...D.beta,k];dkCh()}
 function dkPut(L){D.on=L;D.order=[...L,...D.order.filter(k=>!L.includes(k))]}
-function dkMove(k,d){const L=dv(),i=L.indexOf(k);L.splice(i,1);L.splice(i+d,0,k);dkPut(L);dkCh()}
-const dkFull=()=>{toast(`У доку вміщається ${DB0.max} кнопок. Спершу прибери якусь іншу`,true)};
-function dkOn(k,on){const L=dv();if(on&&L.length>=DB0.max){dkFull();dkDraw();return}
- if(!on&&L.length<3){toast("Залиш у доку хоча б дві кнопки",true);dkDraw();return}dkPut(on?[...L,k]:L.filter(x=>x!==k));dkCh()}
+function dkMove(k,d){const L=dv(),i=L.indexOf(k);L.splice(i,1);L.splice(i+d,0,k);dkPut(L);dkCh();dkSee(k)}
+function dkSee(k){const b=$("dk").querySelector(`[data-k="${k}"]`);if(b)$("dk").scrollTo({left:b.offsetLeft-($("dk").clientWidth-b.offsetWidth)/2,behavior:"smooth"})}
+function dkOn(k,on){const L=dv(); if(!on&&L.length<3){toast("Залиш у доку хоча б дві кнопки",true);dkDraw();return}dkPut(on?[...L,k]:L.filter(x=>x!==k));dkCh();if(on)dkSee(k)}
 function dkReset(){D=JSON.parse(JSON.stringify(DB0.def));dkCh()}
 async function dkSave(){const b=$("dksave");b.disabled=true;const d=await post("/api/admin/dock",D,"Док збережено, на сайті зміниться за хвилину");if(d){DB0=d;D=d.dock;DOCKDIRTY=false}if(CUR==="dock")dkDraw()}
 // перетягування пальцем або мишкою: у доку — переставити, витягти вниз — прибрати, з полички в док — додати
@@ -159,17 +166,19 @@ document.addEventListener("pointerdown",e=>{const b=e.target.closest("#dk button
  const r=b.getBoundingClientRect();DRAG={k:b.dataset.k,id:e.pointerId,x:e.clientX,y:e.clientY,was:[...dv()],moved:false,src:b,r}});
 document.addEventListener("pointermove",e=>{if(!DRAG||e.pointerId!==DRAG.id)return;
  if(!DRAG.moved){if(Math.hypot(e.clientX-DRAG.x,e.clientY-DRAG.y)<6)return;DRAG.moved=true;
-  const g=DRAG.g=document.createElement("div"),b=DB0.buttons[DRAG.k];g.className="ghost";g.innerHTML=`${b.svg}${esc(b.n)}`;document.body.appendChild(g);dkDraw(false)}
- DRAG.g.style.transform=`translate(${e.clientX}px,${e.clientY}px) translate(-50%,-70%)`;
- const dk=$("dk"),R=dk.getBoundingClientRect(),near=e.clientY>R.top-90&&e.clientY<R.bottom+22;
- let L=dv().filter(k=>k!==DRAG.k);
- if(near){if(L.length>=DB0.max){DRAG.full=true}else{let i=0;const bs=[...dk.querySelectorAll("button")].filter(b=>b.dataset.k!==DRAG.k),w=R.width/(L.length+1);i=Math.max(0,Math.min(L.length,Math.floor((e.clientX-R.left)/w)));L.splice(i,0,DRAG.k)}}
+  const g=DRAG.g=document.createElement("div"),b=DB0.buttons[DRAG.k];g.className="ghost";g.innerHTML=`${b.svg}${esc(b.n)}`;document.body.appendChild(g);dkDraw(false);requestAnimationFrame(dkEdge)}
+ DRAG.x=e.clientX;DRAG.y=e.clientY;DRAG.g.style.transform=`translate(${e.clientX}px,${e.clientY}px) translate(-50%,-70%)`;dkPlace()});
+const dkNear=R=>DRAG.y>R.top-90&&DRAG.y<R.bottom+22;
+function dkPlace(){const dk=$("dk"),R=dk.getBoundingClientRect(),K=R.width/dk.offsetWidth||1;let L=dv().filter(k=>k!==DRAG.k);
+ if(dkNear(R)){const i=L.filter(k=>{const b=dk.querySelector(`[data-k="${k}"]`);return b&&R.left+(b.offsetLeft+b.offsetWidth/2-dk.scrollLeft)*K<DRAG.x}).length;L.splice(i,0,DRAG.k)}
  else if(DRAG.k==="home"||L.length<2)L=DRAG.was;
- if(L.join()!==dv().join()){dkPut(L);dkDraw(false)}});
+ if(L.join()!==dv().join()){dkPut(L);dkDraw(false)}}
+// тримаєш кнопку біля краю дока — він гортається сам
+function dkEdge(){if(!DRAG||!DRAG.moved||!$("dk"))return;const dk=$("dk"),R=dk.getBoundingClientRect(),was=dk.scrollLeft;
+ if(dkNear(R)){if(DRAG.x<R.left+36)dk.scrollLeft-=5;else if(DRAG.x>R.right-36)dk.scrollLeft+=5;if(dk.scrollLeft!==was)dkPlace()}requestAnimationFrame(dkEdge)}
 function dkDrop(e){if(!DRAG||e.pointerId!==DRAG.id)return;const d=DRAG;DRAG=null;if(d.g)d.g.remove();
  if(e.type==="pointercancel"){dkPut(d.was);dkDraw();return}
  if(!d.moved){if(d.src.closest("#tray"))dkOn(d.k,true);return}
- if(d.full&&!D.on.includes(d.k))dkFull();
  if(d.was.join()!==dv().join())DOCKDIRTY=true;dkDraw()}
 document.addEventListener("pointerup",dkDrop);document.addEventListener("pointercancel",dkDrop);
 
