@@ -8,7 +8,7 @@ const taps=n=>`${fmt(n)} ${pl(n,"натискання","натискання","�
 const ago=t=>{const s=(Date.now()-new Date(t))/1000;return s<60?"щойно":s<3600?Math.round(s/60)+" хв тому":s<86400?Math.round(s/3600)+" год тому":Math.round(s/86400)+" дн тому"};
 const store={get:(k,d)=>{try{const v=JSON.parse(localStorage.getItem("heat_"+k));return v??d}catch(e){return d}},set:(k,v)=>{try{localStorage.setItem("heat_"+k,JSON.stringify(v))}catch(e){}}};
 const C={days:store.get("days",30),dev:store.get("dev",""),excl:store.get("excl",true),mode:store.get("mode","btn")};
-const PER=[[1,"24 год"],[7,"7 днів"],[30,"30 днів"],[90,"90 днів"],[365,"Рік"]];
+const PER=[[0,"Сьогодні"],[1,"24 год"],[7,"7 днів"],[30,"30 днів"],[90,"90 днів"],[365,"Рік"]];
 const I=(p,s=20)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
 const IC={fire:'<path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-2 1-3.500 2-4.500 0 2 1 3 2 3 1.500-2 .5-6 2-9.500z"/>',tap:'<path d="M9 11V5.500a1.750 1.750 0 0 1 3.500 0V11l5 1.300a2 2 0 0 1 1.500 2.300L18.200 19a2.500 2.500 0 0 1-2.500 2H12a3 3 0 0 1-2.500-1.300L6 15.200a1.600 1.600 0 0 1 2.400-2L9 13.800"/>',
  zone:'<rect x="3.500" y="3.500" width="17" height="6" rx="2"/><rect x="3.500" y="13" width="7.500" height="7.500" rx="2"/><rect x="14.500" y="13" width="6" height="7.500" rx="2"/>',ph:'<rect x="7" y="2.500" width="10" height="19" rx="2.500"/><path d="M11 18.500h2"/>',pc:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8.500 20h7M12 16v4"/>',
@@ -140,7 +140,7 @@ let VIEW="",FROM=false,WQ=0;
 function show(title,sub,html,back){HD.innerHTML=`${back?`<button class="ib" data-back aria-label="Назад">${I(IC.back)}</button>`:""}<h2>${esc(title)}${sub?`<small>${esc(sub)}</small>`:""}</h2><button class="ib" data-x aria-label="Закрити">${I(IC.x)}</button>`;BD.innerHTML=html;PN.classList.add("on");BG.classList.add("on")}
 function close(){VIEW="";WQ++;PN.classList.remove("on");BG.classList.remove("on")}
 BG.onclick=close;addEventListener("keydown",e=>{if(e.key==="Escape"&&VIEW){e.stopPropagation();close()}},true);
-const period=()=>({1:"за 24 години",7:"за 7 днів",30:"за 30 днів",90:"за 90 днів",365:"за рік"})[C.days]||"";
+const period=()=>({0:"за сьогодні",1:"за 24 години",7:"за 7 днів",30:"за 30 днів",90:"за 90 днів",365:"за рік"})[C.days]||"";
 const row=([k,z,n,p,l])=>{const [bg,fg]=heat(n);return `<button class="r" data-k="${esc(k)}" data-z="${esc(z||"")}"><span class="q" style="background:${bg};color:${fg}">${short(n)}</span><span class="m"><b>${esc(kname(k,l))}</b><span>${esc(z?zname(z):"До точного запису")} · ${ppl(p)}</span></span><span class="g">${I(IC.go,18)}</span></button>`};
 const dt=t=>new Date(t).toLocaleString("uk-UA",{timeZone:"Europe/Kyiv",day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"});
 function top_(){const y=VIEW==="top"?BD.scrollTop:0;VIEW="top";

@@ -5083,8 +5083,8 @@ def api_admin_ai_chats():
         if cid:
             r = supa_req("GET", f"ai_chats?id=eq.{quote(cid)}&select=*").json()
             return jsonify({"item": r[0] if r else None})
-        days = max(1, min(400, int(request.args.get("days") or 30)))
-        since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+        days = min(400, _an_days(30))
+        since = (datetime.now(timezone.utc) - timedelta(days=days) if days else datetime.now(ZoneInfo("Europe/Kyiv")).replace(hour=0, minute=0, second=0, microsecond=0)).isoformat()
         f = f"ai_chats?updated=gte.{quote(since)}&select=id,vid,q,created,updated,turns,n_found,n_kept,ms,own_key&order=updated.desc&limit=300"
         q = (request.args.get("q") or "").strip()
         if q:
@@ -5918,9 +5918,15 @@ def _rpc(fn, **args):
     return supa_req("POST", "rpc/" + fn, data=json.dumps(args, ensure_ascii=False).encode()).json()
 
 
+def _an_days(default=7):
+    """Період аналітики в днях; 0 — «сьогодні», від 00:00 за Києвом (рахує an_t0 у базі)."""
+    d = request.args.get("days", default, type=int)
+    return max(0, min(3650, default if d is None else d))
+
+
 @app.route("/api/admin/an/report")
 def api_an_report():
-    days = max(1, min(3650, int(request.args.get("days", 7) or 7)))
+    days = _an_days(7)
     try:
         return jsonify(_rpc("an_report", p_days=days, p_excl=request.args.get("excl", "1") != "0") or {})
     except Exception as e:
@@ -5930,7 +5936,7 @@ def api_an_report():
 @app.route("/api/admin/an/more")
 def api_an_more():
     """Товари, рекомендації (за кількістю людей), магазини й радар."""
-    days = max(1, min(3650, int(request.args.get("days", 7) or 7)))
+    days = _an_days(7)
     try:
         return jsonify(_rpc("an_more", p_days=days, p_excl=request.args.get("excl", "1") != "0") or {})
     except Exception as e:
@@ -5940,7 +5946,7 @@ def api_an_more():
 @app.route("/api/admin/an/screens")
 def api_an_screens():
     """Розміри екранів і видима частина сторінки на кожному."""
-    days = max(1, min(3650, int(request.args.get("days", 7) or 7)))
+    days = _an_days(7)
     try:
         return jsonify({"items": _rpc("an_screens", p_days=days, p_excl=request.args.get("excl", "1") != "0") or []})
     except Exception as e:
@@ -5985,7 +5991,7 @@ def _who_filter(raw):
 @app.route("/api/admin/an/who")
 def api_an_who():
     """Хто саме стоїть за цифрою в аналітиці: люди та їхні дії."""
-    days = max(1, min(3650, int(request.args.get("days", 7) or 7)))
+    days = _an_days(7)
     try:
         return jsonify(_rpc("an_who", p_days=days, p_excl=request.args.get("excl", "1") != "0", p_f=_who_filter(request.args.get("f"))) or {})
     except Exception as e:
@@ -5994,7 +6000,7 @@ def api_an_who():
 
 def _heat_args():
     a = request.args
-    return {"p_days": max(1, min(3650, a.get("days", 30, type=int) or 30)), "p_excl": a.get("excl", "1") != "0",
+    return {"p_days": _an_days(30), "p_excl": a.get("excl", "1") != "0",
             "p_dev": a.get("dev") if a.get("dev") in ("pc", "ph") else ""}
 
 
@@ -6054,7 +6060,7 @@ def api_an_items():
 
 @app.route("/api/admin/an/visitors")
 def api_an_visitors():
-    days = max(1, min(3650, int(request.args.get("days", 30) or 30)))
+    days = _an_days(30)
     try:
         return jsonify({"items": _rpc("an_visitors", p_days=days, p_q=(request.args.get("q") or "").strip()[:80], p_lim=500) or []})
     except Exception as e:
@@ -6066,6 +6072,31 @@ def api_an_visitor():
     vid = re.sub(r"[^a-z0-9]", "", request.args.get("vid", ""))[:24]
     try:
         return jsonify(_rpc("an_visitor", p_vid=vid) or {})
+    except Exception as e:
+        return jsonify({"error": str(e)[:300]}), 502
+
+
+@app.route("/api/admin/an/visitor_more")
+def api_an_visitor_more():
+    """Інфографіка в профілі гостя: міста, пристрої, години, дні, запити, магазини, товари."""
+    vid = re.sub(r"[^a-z0-9]", "", request.args.get("vid", ""))[:24]
+    try:
+        return jsonify(_rpc("an_visitor_more", p_vid=vid) or {})
+    except Exception as e:
+        return jsonify({"error": str(e)[:300]}), 502
+
+
+@app.route("/api/admin/an/pin", methods=["POST"])
+def api_an_pin():
+    """Закріпити цікавого гостя (решта мітки — ім'я, нотатка — не змінюється)."""
+    d = request.get_json(silent=True) or {}
+    vid = re.sub(r"[^a-z0-9]", "", str(d.get("vid") or ""))[:24]
+    if not vid:
+        return jsonify({"error": "Немає відвідувача"}), 400
+    try:
+        supa_req("POST", "visitor_labels?on_conflict=vid", data=json.dumps([{"vid": vid, "pinned": bool(d.get("on"))}]).encode(),
+                 headers={"Prefer": "resolution=merge-duplicates,return=minimal"})
+        return jsonify({"ok": True})
     except Exception as e:
         return jsonify({"error": str(e)[:300]}), 502
 
@@ -6098,7 +6129,7 @@ def api_an_db():
 
 @app.route("/api/admin/an/admin")
 def api_an_admin():
-    days = max(1, min(3650, int(request.args.get("days", 30) or 30)))
+    days = _an_days(30)
     try:
         return jsonify(_rpc("an_admin", p_days=days) or {})
     except Exception as e:
@@ -6109,7 +6140,7 @@ def api_an_admin():
 _ADMIN_ACTIONS = [("/api/admin/login", "Вхід в адмінку"), ("/admin/logout", "Вихід з адмінки"), ("/api/admin/db/clear", "Очищення бази"),
                   ("/api/admin/shops", "Зміна магазинів і категорій"), ("/api/admin/supabase/push", "Вивантаження бази в Supabase"),
                   ("/api/admin/supabase/test", "Перевірка звʼязку з Supabase"), ("/api/admin/supabase", "Ключі Supabase"),
-                  ("/api/admin/intro", "Налаштування заставки"), ("/api/admin/ui", "Звуки й кольори сайту"), ("/api/admin/dock", "Нижній док"), ("/api/admin/head", "Верхня шапка"), ("/api/admin/contacts", "Контакти на сайті"), ("/api/admin/feedback", "Відгуки гостей"), ("/api/admin/app", "Підказка «На головний екран»"), ("/api/admin/ai_", "Налаштування ШІ"), ("/api/admin/compare", "Вкладка «Порівняння»"), ("/api/admin/an/label", "Мітка відвідувача"), ("/api/admin/logs", "Журнал"),
+                  ("/api/admin/intro", "Налаштування заставки"), ("/api/admin/ui", "Звуки й кольори сайту"), ("/api/admin/dock", "Нижній док"), ("/api/admin/head", "Верхня шапка"), ("/api/admin/contacts", "Контакти на сайті"), ("/api/admin/feedback", "Відгуки гостей"), ("/api/admin/app", "Підказка «На головний екран»"), ("/api/admin/ai_", "Налаштування ШІ"), ("/api/admin/compare", "Вкладка «Порівняння»"), ("/api/admin/an/pin", "Закріплення гостя"), ("/api/admin/an/label", "Мітка відвідувача"), ("/api/admin/logs", "Журнал"),
                   ("/api/admin", "Дія в адмінці"), ("/api/job", "Запуск задачі"), ("/api/update", "Оновлення бази"),
                   ("/api/custom", "Магазин користувача"), ("/api/site", "Налаштування сайту"), ("/api/github", "Публікація на GitHub")]
 _SECRET_KEYS = re.compile(r"pass|key|token|secret|pw", re.I)
@@ -6464,7 +6495,7 @@ UI_SCALE = 1.15
 def _ui_rem(css):
     def rule(m):
         sel, body = m.groups()
-        if re.search(r"\.(phone|dk)\b", sel):
+        if re.search(r"\.(phone|dk|mb)\b", sel):      # у .mb (підписи на карті аналітики) ширину рахує JS у px
             return m.group(0)
         return sel + "{" + re.sub(r"(?<![\w.#-])(-?\d*\.?\d+)px\b", lambda n: n.group(0) if abs(float(n[1])) < 3 else f"{float(n[1]) / 16:.5g}rem", body) + "}"
     css = re.sub(r"([^{}]*)\{([^{}]*)\}", rule, css)
@@ -6478,6 +6509,9 @@ def _static(name):
         text = (HERE / name).read_text(encoding="utf-8")
         if name == "style.css":
             text = _ui_rem(text)
+        elif name == "analytics.html":                   # той самий розмір, що й у решти адмінки
+            a, b = text.index("<style>") + 7, text.index("</style>")
+            text = text[:a] + "@media(min-width:1200px){html{font-size:115%}}" + _ui_rem(text[a:b]) + text[b:]
         r = Response(text, mimetype=STATIC[name])
         r.headers["Cache-Control"] = "no-cache"
         return r

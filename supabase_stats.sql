@@ -231,3 +231,65 @@ create index if not exists feedback_at on feedback (at desc);
 alter table feedback enable row level security;
 revoke all on feedback from public, anon, authenticated;
 grant select, insert, update, delete on feedback to service_role;
+
+-- ── «Сьогодні» (p_days = 0 — від 00:00 за Києвом), закріплені гості, більше про гостя ──
+create or replace function an_t0(p_days int) returns timestamptz language sql stable set search_path = '' as $$
+ select case when p_days<=0 then date_trunc('day', now() at time zone 'Europe/Kyiv') at time zone 'Europe/Kyiv' else now()-make_interval(days=>p_days) end $$;
+
+-- функції, що рахують за період, беруть початок з an_t0; an_report ще порівнює «сьогодні» з учора до цієї ж години і дає by_hour
+do $do$ declare r record; d text; begin
+ for r in select p.oid, p.proname from pg_proc p where p.pronamespace='public'::regnamespace and p.proname in ('an_ev','an_who','an_report','heat_ev') loop
+  d := pg_get_functiondef(r.oid);
+  if d like '%an_t0(%' then continue; end if;
+  d := regexp_replace(d, 'now\(\)\s*-\s*make_interval\(days=>p_days\)', 'public.an_t0(p_days)', 'g');
+  if r.proname='an_report' then
+   d := regexp_replace(d, 'now\(\)\s*-\s*make_interval\(days=>2\*p_days\) tp', 'case when p_days<=0 then public.an_t0(0)-interval ''1 day'' else now()-make_interval(days=>2*p_days) end tp');
+   d := replace(d, '(select tp from prm),(select t0 from prm),p_excl', '(select tp from prm),(select tp+(t1-t0) from prm),p_excl');
+   d := regexp_replace(d, '''heat'',\s*\(', $x$'by_hour', (select coalesce(jsonb_agg(x order by h),'[]') from (select extract(hour from t at time zone 'Europe/Kyiv')::int h, count(distinct vid) visitors, count(distinct sid) sessions,
+     count(*) filter (where type='search') searches, count(*) filter (where type='product_open') opens, count(*) filter (where type='out_click') outs from ev group by 1) x),
+ 'heat', ($x$);
+  end if;
+  execute d;
+ end loop; end $do$;
+
+alter table visitor_labels add column if not exists pinned boolean not null default false;
+
+create or replace function an_visitors(p_days int, p_q text default '', p_lim int default 300) returns jsonb language sql stable as $$
+with ev as (select * from events where t >= an_t0(p_days)),
+v as (select vid, min(t) first, max(t) last, count(distinct sid) sessions, count(*) events,
+  count(*) filter (where type='search') searches, count(*) filter (where type='product_open') opens, count(*) filter (where type='out_click') outs,
+  count(*) filter (where type='cart_add') carts, max(coalesce(visits,1)) visits, bool_or(coalesce(is_admin,false)) admin,
+  (array_agg(device order by t desc))[1] device, (array_agg(os order by t desc))[1] os, (array_agg(browser order by t desc))[1] browser,
+  (array_agg(city order by t desc) filter (where city is not null))[1] city, (array_agg(country order by t desc) filter (where country is not null))[1] country,
+  (array_agg(fp order by t desc) filter (where fp is not null))[1] fp, (array_agg(ip_hash order by t desc) filter (where ip_hash is not null))[1] ip,
+  (array_agg(screen order by t desc))[1] screen, (array_agg(coalesce(ref_host,'напряму') order by t))[1] src,
+  (array_agg(data->>'q' order by t desc) filter (where type='search'))[1:3] last_q, count(*) filter (where t >= an_t0(0)) today,
+  max(least(coalesce(an_num(data->>'secs'),0),14400)) filter (where type='leave') max_secs
+  from ev group by vid)
+select coalesce(jsonb_agg(x order by x.last desc),'[]') from (
+ select v.*, (select min(t) from events e where e.vid=v.vid) first_ever, l.name, l.note, l.tags, coalesce(l.ignore,false) ignore, coalesce(l.pinned,false) pinned,
+  (select count(distinct e.vid) from events e where v.fp is not null and e.fp=v.fp and e.vid<>v.vid) same_fp,
+  (select count(distinct e.vid) from events e where v.ip is not null and e.ip_hash=v.ip and e.vid<>v.vid) same_ip
+ from v left join visitor_labels l using(vid)
+ where p_q='' or concat_ws(' ',v.vid,l.name,l.note,array_to_string(l.tags,' '),v.city,v.device,v.os,v.browser) ilike '%'||p_q||'%'
+   or exists (select 1 from ev e where e.vid=v.vid and e.type='search' and e.data->>'q' ilike '%'||p_q||'%')
+ order by coalesce(l.pinned,false) desc, v.last desc limit p_lim) x $$;
+
+-- усе для інфографіки в профілі гостя: за весь час, без обмеження кількості подій
+create or replace function an_visitor_more(p_vid text) returns jsonb language sql stable set search_path = public as $$
+with ev as materialized (select * from events where vid=p_vid)
+select jsonb_build_object(
+ 'types',(select coalesce(jsonb_object_agg(type,n),'{}') from (select type, count(*) n from ev group by 1) x),
+ 'places',(select coalesce(jsonb_agg(x order by n desc),'[]') from (select city, country, count(*) n, max(t) last from ev where city is not null or country is not null group by 1,2) x),
+ 'devices',(select coalesce(jsonb_agg(x order by last desc),'[]') from (select device, os, browser, (array_agg(screen order by t desc) filter (where screen<>''))[1] screen, bool_or(coalesce(standalone,false)) pwa,
+    count(*) n, max(t) last from ev group by 1,2,3) x),
+ 'hours',(select coalesce(jsonb_agg(jsonb_build_array(h,n)),'[]') from (select extract(hour from t at time zone 'Europe/Kyiv')::int h, count(*) n from ev group by 1) x),
+ 'days',(select coalesce(jsonb_agg(x order by d),'[]') from (select (t at time zone 'Europe/Kyiv')::date d, count(*) n, count(distinct sid) sessions from ev group by 1) x),
+ 'searches',(select coalesce(jsonb_agg(x order by n desc, last desc),'[]') from (select lower(btrim(regexp_replace(data->>'q','^\.',''))) q, count(*) n, max(t) last from ev where type='search' and coalesce(data->>'q','')<>'' group by 1 order by 2 desc limit 30) x),
+ 'stores',(select coalesce(jsonb_agg(x order by n desc),'[]') from (select data->>'store' store, count(*) n from ev where type in ('store_open','story_open','radar_store','product_open','out_click','cart_add') and data ? 'store' group by 1) x),
+ 'products',(select coalesce(jsonb_agg(x order by adds desc, outs desc, opens desc, last desc),'[]') from (select data->>'key' key, max(data->>'name') as name, max(data->>'store') store, count(*) filter (where type='product_open') opens,
+    count(*) filter (where type='cart_add') adds, count(*) filter (where type='cart_remove') rems, count(*) filter (where type='out_click') outs, max(t) last
+    from ev where type in ('product_open','cart_add','cart_remove','out_click') and data ? 'key' group by 1 order by 5 desc, 7 desc, 4 desc, 8 desc limit 12) x)) $$;
+
+revoke all on function an_t0(int), an_visitors(int,text,int), an_visitor_more(text) from public, anon, authenticated;
+grant execute on function an_t0(int), an_visitors(int,text,int), an_visitor_more(text) to service_role;
