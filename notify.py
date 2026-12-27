@@ -136,6 +136,8 @@ def on_admin(r):
             what = "У бота додано нового адміна"
         elif p == "/api/admin/tg" and d.get("action") == "broadcast":
             what = "Надіслано розсилку всім людям у боті"
+        elif p == "/api/admin/cast" and d.get("act") == "send":
+            what = "Надіслано розсилку гостям сайту"
         if what:
             tell("danger", f"⚠️ <b>{H(what)}</b>\n\n" + ("🤖 Зроблено через бота або сервер" if r.get("os") == "?" else where(r)),
                  f"act:{int(time.time() // 10)}:{hashlib.md5(what.encode()).hexdigest()[:8]}", an_kb())
@@ -164,7 +166,7 @@ def on_feedback(r):
         return 0
     head = {"wish": "✨ Побажання", "bug": "🐞 Щось не працює"}.get(r["kind"], "💬 Відгук")
     h = hashlib.md5(f"{r['ip_hash']}|{r['text']}".encode()).hexdigest()[:12]
-    kb = [("📥 Усі відгуки", R.site_url() + "/admin#fb")]
+    kb = [("📥 Усі відгуки", R.site_url() + "/admin#cast")]
     if r["vid"]:
         kb.append(("👤 Хто це", R.site_url() + "/admin/analytics#v=" + r["vid"]))
     return tell("fb", f"<b>{head}</b>\n\n{H(r['text'])}" + (f"\n\n↩️ Відповісти: {H(r['contact'])}" if r["contact"] else "") + f"\n\n<i>{H(r['device'])}</i>",

@@ -306,7 +306,7 @@ function reload(){S.Z=null;S.R=S.M=S.V=S.ALL=S.DB=S.AD=null;render()}
 const SECTIONS=[
  ["sep","Відвідувачі"],["overview","🏠","Огляд"],["live","🟢","Наживо"],["visitors","👥","Гості"],["retention","🔁","Утримання"],["sources","🌐","Звідки приходять"],["devices","📱","Пристрої й місця"],
  ["sep","Поведінка"],["search","🔎","Пошук"],["ai","🤖","ШІ-помічник"],["stores","🏪","Магазини"],["products","🛍","Товари"],["recs","⭐","Рекомендації"],["radar","📡","Радар"],["nav","🧭","Навігація"],["heatmap","🔥","Карта натискань"],["funnel","🪜","Воронка"],
- ["sep","Система"],["db","🗄","База даних"],["jobs","⚙️","Оновлення й черга"],["errors","🧯","Помилки"],["admin","🛡","Дії адміна"],["ident","🪪","Як впізнаємо гостей"]];
+ ["sep","Система"],["db","🗄","База даних"],["jobs","⚙️","Оновлення й черга"],["errors","🧯","Помилки"],["admin","🛡","Дії адміна"],["ident","🪪","Як впізнаємо гостей"],["cast","📣","Розсилка"]];
 function nav(){$("nav").innerHTML=SECTIONS.map(s=>s[0]==="sep"?`<div class="sep">${s[1]}</div>`:`<button class="${S.sec===s[0]?"on":""}" onclick="go('${s[0]}')"><span>${s[1]}</span>${s[2]}${s[0]==="live"?'<span class="badge" id="liveBadge"></span>':""}</button>`).join("");
  $("period").innerHTML=[[0,"Сьогодні, "+dm(kyivNow())],[1,"24 год<i>ини</i>"],[7,"7 дн<i>ів</i>"],[30,"30 дн<i>ів</i>"],[90,"90 дн<i>ів</i>"],[365,"Рік"]].map(([d,t])=>`<button class="${S.days===d?"on":""}" ${d?"":'title="Від 00:00 за Києвом"'} onclick="setDays(${d})">${t}</button>`).join("")}
 // телефон: чотири головні розділи внизу, решта — у шторці «Ще»
@@ -317,7 +317,8 @@ function sheet(v){$("side").classList.toggle("open",v);document.body.style.overf
 let CUR=!!(history.state&&history.state.ov);
 function mark(){if(innerWidth>900||CUR)return;history.pushState({ov:1},"");CUR=true}
 addEventListener("popstate",e=>{const was=CUR;CUR=!!(e.state&&e.state.ov);if(DR.length){if(DR.length>1)drawerBack();else closeDrawer();if(DR.length||FULL)mark()}else if(FULL)closeFull();else if($("side").classList.contains("open"))sheet(false);else if(!was&&CUR){CUR=false;history.back()}else if(was&&!CUR&&!e.state)history.back()});
-function go(sec){if(sec==="heatmap"){location.href="/admin/heatmap";return}      // справжня головна з цифрами на кнопках (heat.js)
+function go(sec){if(sec==="cast"){location.href="/admin#cast";return}
+ if(sec==="heatmap"){location.href="/admin/heatmap";return}      // справжня головна з цифрами на кнопках (heat.js)
  S.sec=sec;if(location.hash.slice(1)!==sec){location.hash=sec;CUR=false}if($("side").classList.contains("open"))sheet(false);render();scrollTo(0,0)}
 function setDays(d){S.days=d;try{sessionStorage.setItem("an_days",d)}catch(e){}reload()}
 $("excl").checked=S.excl;$("excl").onchange=e=>{S.excl=e.target.checked;LS.set("excl",S.excl);reload()};

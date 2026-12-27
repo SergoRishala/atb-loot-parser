@@ -5541,7 +5541,7 @@ def api_suggest():
         pass
     if supa_on():
         try:
-            supa_req("POST", "store_ideas", data=json.dumps({"name": name, "text": text}, ensure_ascii=False).encode(), headers={"Prefer": "return=minimal"})
+            supa_req("POST", "store_ideas", data=json.dumps({"name": name, "text": text, "vid": guest._vid(d.get("vid")) or None}, ensure_ascii=False).encode(), headers={"Prefer": "return=minimal"})
             saved = True
         except Exception:
             log_exc("Пропозиція магазину")
@@ -6169,7 +6169,7 @@ def api_an_admin():
 _ADMIN_ACTIONS = [("/api/admin/login", "Вхід в адмінку"), ("/admin/logout", "Вихід з адмінки"), ("/api/admin/db/clear", "Очищення бази"),
                   ("/api/admin/shops", "Зміна магазинів і категорій"), ("/api/admin/supabase/push", "Вивантаження бази в Supabase"),
                   ("/api/admin/supabase/test", "Перевірка звʼязку з Supabase"), ("/api/admin/supabase", "Ключі Supabase"),
-                  ("/api/admin/intro", "Налаштування заставки"), ("/api/admin/ui", "Звуки й кольори сайту"), ("/api/admin/dock", "Нижній док"), ("/api/admin/head", "Верхня шапка"), ("/api/admin/contacts", "Контакти на сайті"), ("/api/admin/feedback", "Відгуки гостей"), ("/api/admin/app", "Підказка «На головний екран»"), ("/api/admin/ai_", "Налаштування ШІ"), ("/api/admin/compare", "Вкладка «Порівняння»"), ("/api/admin/an/pin", "Закріплення гостя"), ("/api/admin/an/label", "Мітка відвідувача"), ("/api/admin/guest", "Повідомлення гостю"), ("/api/admin/logs", "Журнал"),
+                  ("/api/admin/intro", "Налаштування заставки"), ("/api/admin/ui", "Звуки й кольори сайту"), ("/api/admin/dock", "Нижній док"), ("/api/admin/head", "Верхня шапка"), ("/api/admin/contacts", "Контакти на сайті"), ("/api/admin/feedback", "Відгуки гостей"), ("/api/admin/app", "Підказка «На головний екран»"), ("/api/admin/ai_", "Налаштування ШІ"), ("/api/admin/compare", "Вкладка «Порівняння»"), ("/api/admin/an/pin", "Закріплення гостя"), ("/api/admin/an/label", "Мітка відвідувача"), ("/api/admin/guest", "Повідомлення гостю"), ("/api/admin/cast", "Розсилка гостям"), ("/api/admin/logs", "Журнал"),
                   ("/api/admin", "Дія в адмінці"), ("/api/job", "Запуск задачі"), ("/api/update", "Оновлення бази"),
                   ("/api/custom", "Магазин користувача"), ("/api/site", "Налаштування сайту"), ("/api/github", "Публікація на GitHub")]
 _SECRET_KEYS = re.compile(r"pass|key|token|secret|pw", re.I)
@@ -6186,7 +6186,7 @@ def _admin_action(path):
 def _log_admin(resp):
     try:
         p, m = request.path, request.method
-        if not ((m in ("POST", "PUT", "DELETE", "PATCH") and p.startswith("/api/") and p not in ("/api/track", "/api/suggest", "/api/feedback", "/api/guest"))
+        if not ((m in ("POST", "PUT", "DELETE", "PATCH") and p.startswith("/api/") and p not in ("/api/track", "/api/suggest", "/api/feedback", "/api/guest", "/api/push"))
                 or p == "/admin/logout"):
             return resp
         if p != "/api/admin/login" and not is_admin():
@@ -6194,6 +6194,8 @@ def _log_admin(resp):
         if not supa_on():
             return resp
         body = request.get_json(silent=True) if request.is_json else None
+        if p == "/api/admin/cast" and isinstance(body, dict) and body.get("act") in ("who", "push", "read"):   # підрахунок людей і службові кроки — не дії
+            return resp
         detail = {}
         if isinstance(body, dict):
             for k, v in list(body.items())[:15]:
@@ -6513,6 +6515,7 @@ def api_refresh():
 HERE = Path(__file__).resolve().parent
 STATIC = {"admin.js": "application/javascript; charset=utf-8", "index.html": "text/html", "style.css": "text/css", "app.js": "application/javascript", "mobile.html": "text/html",
           "analytics.html": "text/html", "heat.js": "application/javascript", "shopedit.js": "application/javascript; charset=utf-8",
+          "cast.js": "application/javascript; charset=utf-8", "sw.js": "application/javascript; charset=utf-8",
           "guest.js": "application/javascript; charset=utf-8", "guest-admin.js": "application/javascript; charset=utf-8"}
 
 
@@ -6598,6 +6601,18 @@ def guest_admin_js():
     return _static("guest-admin.js")
 
 
+@app.route("/admin/cast.js")
+def cast_js():
+    """Вкладка «Розсилка» в адмінці (cast.py)."""
+    return _static("cast.js")
+
+
+@app.route("/sw.js")
+def sw_js():
+    """Сповіщення застосунку: приймає їх, коли сайт закритий."""
+    return _static("sw.js")
+
+
 @app.route("/style.css")
 def style_css():
     return _static("style.css")
@@ -6621,7 +6636,7 @@ def mobile_page():
 
 # ═════════════════════════ БАЗА ТОВАРІВ tovars.json ═════════════════════════
 DB_FILE = DATA / "tovars.json"
-_PUBLIC_OK = ("/", "/m", "/api/stores", "/api/db", "/api/db/info", "/api/db/showcase", "/api/db/parts", "/api/db/page", "/api/recs", "/api/compare", "/api/site", "/favicon.ico", "/api/search1", "/api/promos", "/api/suggest", "/api/probe", "/api/shops", "/guest.js", "/api/ai/history", "/manifest.webmanifest")
+_PUBLIC_OK = ("/", "/m", "/api/stores", "/api/db", "/api/db/info", "/api/db/showcase", "/api/db/parts", "/api/db/page", "/api/recs", "/api/compare", "/api/site", "/favicon.ico", "/api/search1", "/api/promos", "/api/suggest", "/api/probe", "/api/shops", "/guest.js", "/sw.js", "/api/push", "/api/ai/history", "/manifest.webmanifest")
 
 # ─────────── пароль адміністратора ───────────
 # У коді пароля немає (навіть хеша: репозиторій відкритий). Він береться лише зі змінної середовища ADMIN_PASSWORD:
@@ -6799,7 +6814,7 @@ def _guard():
         return None
     if request.method in ("GET", "HEAD") and (p in _PUBLIC_OK or p.startswith(("/logos/", "/static/", "/icons/", "/sounds/"))):
         return None
-    if request.method == "POST" and p in ("/api/suggest", "/api/feedback", "/api/track", "/api/guest", "/api/ai/chat", "/api/ai/plan", "/api/ai/pick", "/api/ai/ask", "/api/ai/check", "/api/ai/log"):   # пропозиція магазину і статистика — від будь-кого
+    if request.method == "POST" and p in ("/api/suggest", "/api/feedback", "/api/track", "/api/guest", "/api/push", "/api/ai/chat", "/api/ai/plan", "/api/ai/pick", "/api/ai/ask", "/api/ai/check", "/api/ai/log"):   # пропозиція магазину і статистика — від будь-кого
         return None
     return jsonify({"error": "Це дія для адміністратора — увійди на /admin"}), 403
 AUTO_UPDATE_AT = (0, 1)                 # щодня о 00:01
@@ -7739,6 +7754,8 @@ import notify  # noqa: E402  — миттєві сповіщення адмін�
 notify.init(app)
 import guest  # noqa: E402  — повідомлення гостям, блокування, спільний кошик
 guest.init(app)
+import cast  # noqa: E402  — розсилка гостям, «Вхідні», сповіщення застосунку
+cast.init(app)
 import autoupd  # noqa: E402  — оновлення бази за розкладом
 autoupd.init(globals())
 import contacts  # noqa: E402  — кружечок «Контакти» і відгуки гостей

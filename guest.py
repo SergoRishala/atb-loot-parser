@@ -95,6 +95,8 @@ def api_guest():
             R.rpc("guest_leave", p_vid=vid)
         else:
             r = R.rpc("guest_state", p_vid=vid) or {}
+            if r.get("open") and not r.get("block") and R.rpc("cast_pull", p_vid=vid):   # розсилка «і тим, хто підійде пізніше»
+                r = R.rpc("guest_state", p_vid=vid) or {}
             if r.get("block") and R.S["is_admin"]():      # адмін заблокував власний браузер — показуємо, де це зняти
                 r["block"]["admin"] = 1
             return jsonify(r)
@@ -106,7 +108,14 @@ def api_guest():
 
 @notify.safe
 def _tell(vid, mid, answer, res):
-    m = (R.db("GET", f"guest_msgs?id=eq.{mid}&select=kind,text") or [{}])[0]
+    m = (R.db("GET", f"guest_msgs?id=eq.{mid}&select=kind,text,bc") or [{}])[0]
+    if m.get("bc"):                                          # розсилка: не окреме повідомлення на кожного, а 1-ша, 10-та, 50-та… відповідь
+        n = R.count(f"guest_msgs?select=id&bc=eq.{m['bc']}&answered=not.is.null")
+        step = max((s for s in (1, 10, 50, 100, 250, 500, 1000, 5000) if n >= s), default=0)
+        if step:
+            notify.tell("guest", f"📣 <b>На розсилку відповідають</b>\n\n<i>{H((m.get('text') or '')[:300])}</i>\n\nВідповідей: <b>{R.num(n)}</b>", f"cast:{m['bc']}:{step}",
+                        R.ik([("📥 Прочитати", R.site_url() + "/admin#cast")]), R.quiet())
+        return
     nm = (R.db("GET", f"visitor_labels?vid=eq.{vid}&select=name") or [{}])[0].get("name") or "Гість " + vid[:6]
     if m.get("kind") == "link":
         t = {"joined": "Обидва пристрої підтвердили, кошики обʼєднано ✅", "wait": "Каже, що другий акаунт теж його. Чекаємо на підтвердження з другого пристрою."}.get(

@@ -15,7 +15,7 @@
  document.head.appendChild(css);
  const post=async b=>{const r=await fetch("/api/guest",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({vid:TRK.vid,...b})}),d=await r.json();if(!r.ok||d.error)throw new Error(d.error||"Не вийшло");return d};
  const later=(()=>{try{return new Set(JSON.parse(sessionStorage.getItem("gLater")||"[]"))}catch(e){return new Set()}})();
- let Q=[],open=null,last=0,blocked=false;
+ let Q=[],open=null,last=0,blocked=false,shown=0;
 
  // ── повідомлення й запитання: показуємо по одному, після заставки ──
  function dlg(html){const w=document.createElement("div");w.className="gm";w.innerHTML=`<div class="gm-c" role="dialog" aria-modal="true" aria-labelledby="gmH" tabindex="-1">${html}</div>`;document.body.appendChild(w);
@@ -24,8 +24,8 @@
    if(e.shiftKey&&(a===F[0]||a===box)){e.preventDefault();F[F.length-1].focus()}else if(!e.shiftKey&&a===F[F.length-1]){e.preventDefault();F[0].focus()}});
   return {w,close(){w.remove();open=null;try{was&&was.focus({preventScroll:true})}catch(e){}setTimeout(next,250)}}}
  function next(){if(open||!Q.length)return;if((document.getElementById("intro")||{hidden:true}).hidden===false){setTimeout(next,400);return}
-  const m=Q.shift(),link=m.kind==="link",yn=link||m.yn,ask=m.kind!=="msg";
-  open=dlg(`<p class="gm-f">На радарі</p><h2 id="gmH">${link?"Це теж були ви?":ask?"Запитання до вас":"Повідомлення для вас"}</h2>
+  const m=Q.shift();shown=m.id;const link=m.kind==="link",yn=link||m.yn,ask=m.kind!=="msg";
+  open=dlg(`<p class="gm-f">На радарі</p><h2 id="gmH">${link?"Це теж були ви?":m.re?"Відповідь на ваше повідомлення":ask?"Запитання до вас":"Повідомлення для вас"}</h2>
    <p class="gm-t">${link?"Схоже, ви заходили на сайт ще з одного пристрою або браузера. Якщо це так, можемо зробити кошик і обране спільними: їх буде видно на обох пристроях.\n\nДля цього треба натиснути «Так, це я» на обох. Якщо сумніваєтесь, натисніть «Ні»: тоді нічого не зміниться.":esc(m.text)}</p>
    ${ask&&!yn?'<textarea aria-label="Ваша відповідь" placeholder="Ваша відповідь" maxlength="1000"></textarea>':""}<p class="gm-e" role="alert"></p>
    <div class="gm-b">${yn?`<button class="lt" data-v="no">${link?"Ні, не я":"Ні"}</button><button data-v="yes">${link?"Так, це я":"Так"}</button>`:ask?'<button data-v="">Надіслати</button>':"<button data-ok>Зрозуміло</button>"}</div>${ask?'<button class="gm-l">Пізніше</button>':""}`);
@@ -34,6 +34,7 @@
   const seen=()=>{later.add(m.id);post({act:"seen",id:m.id}).catch(()=>{});o.close()};
   W.addEventListener("keydown",e=>{if(e.key==="Escape"){e.stopPropagation();ask?skip():seen()}});
   if(!ask){W.querySelector("[data-ok]").onclick=seen;return}
+  post({act:"seen",id:m.id}).catch(()=>{});                                // запитання прочитано, щойно його показали; відповіді чекаємо далі
   W.querySelector(".gm-l").onclick=skip;
   W.querySelectorAll("[data-v]").forEach(b=>b.onclick=async()=>{const v=b.dataset.v||W.querySelector("textarea").value.trim();if(!v){err("Напишіть відповідь");W.querySelector("textarea").focus();return}
    const B=W.querySelectorAll("button");B.forEach(x=>x.disabled=true);err("");
@@ -82,10 +83,34 @@
  const cv=window.cartView;window.cartView=function(...a){const r=cv.apply(this,a);const b=G&&document.querySelector("#sheetIn .sh-b");
   if(b){const x=document.createElement("div");x.className="gshare";x.innerHTML='<span>Кошик спільний з іншим вашим пристроєм</span><button>Роз\'єднати</button>';x.lastChild.onclick=leave;b.appendChild(x)}return r};
 
+ let late=false;
  async function check(force){if(!force&&Date.now()-last<60000)return;last=Date.now();
   try{const d=await post({act:"get"});if(!d.msgs)return;block(d.block);group(d.group);
-   Q=d.msgs.filter(m=>!later.has(m.id));next()}catch(e){}}
+   Q=d.msgs.filter(m=>!later.has(m.id)&&m.id!==shown);next();
+   if(d.open&&!late){late=true;setTimeout(()=>check(true),25000)}}catch(e){}}   // є розсилка для нових гостей: статистика першого візиту ще могла не записатись
  try{const b=JSON.parse(localStorage.getItem("gblk")||"null");if(b)block(b)}catch(e){}
+ // ── сповіщення застосунку: лише коли сайт відкрито як застосунок і людина сама погодилась (сервер: cast.py, приймає sw.js) ──
+ const canPush=()=>inApp()&&"serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window,pushIs=()=>Notification.permission==="granted"&&!LS.get("pushOff",0);
+ const pushPost=async b=>{const r=await fetch("/api/push",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({vid:TRK.vid,...b})}),d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||"Не вийшло")};
+ async function pushSub(){const reg=await navigator.serviceWorker.register("/sw.js");await navigator.serviceWorker.ready;
+  const k=await (await fetch("/api/push")).json();if(!k.key)throw new Error(k.error||"Не вийшло");
+  const key=Uint8Array.from(atob(k.key.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-k.key.length%4)%4)),c=>c.charCodeAt(0));
+  let s=await reg.pushManager.getSubscription();const old=s&&s.options&&s.options.applicationServerKey;
+  if(old&&String(new Uint8Array(old))!==String(key)){await s.unsubscribe();s=null}
+  s=s||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});await pushPost({sub:s.toJSON()})}
+ window.pushTurn=async on=>{try{
+   if(on){if(await Notification.requestPermission()!=="granted"){toast("Сповіщення не дозволено");a2hDraw();return false}LS.set("pushOff",0);await pushSub();toast("Сповіщення ввімкнено")}
+   else{LS.set("pushOff",1);await pushPost({off:1});const r=await navigator.serviceWorker.getRegistration(),s=r&&await r.pushManager.getSubscription();if(s)await s.unsubscribe();toast("Сповіщення вимкнено")}
+   a2hDraw();return true}catch(e){if(on)LS.set("pushOff",1);toast("Не вийшло, спробуй ще раз");a2hDraw();return false}};
+ // рядок у картці застосунку (a2hCard у mobile.html)
+ window.pushRow=()=>!canPush()?"":Notification.permission==="denied"?'<div class="gshare"><span>Сповіщення заборонено в налаштуваннях телефону</span></div>'
+  :`<div class="gshare"><span>Сповіщення від «На радарі»</span><button onclick="pushTurn(${!pushIs()})">${pushIs()?"Вимкнути":"Увімкнути"}</button></div>`;
+ function pushAsk(){if(!canPush()||Notification.permission!=="default"||LS.get("pushAsk",0)||blocked)return;
+  if(open||Q.length||(document.getElementById("intro")||{hidden:true}).hidden===false){setTimeout(pushAsk,3000);return}
+  LS.set("pushAsk",1);open=dlg(`<p class="gm-f">На радарі</p><h2 id="gmH">Увімкнути сповіщення?</h2><p class="gm-t">Повідомлення від «На радарі» приходитимуть, навіть коли застосунок закрито. Вимкнути можна будь-коли у вкладці Telegram.</p><div class="gm-b"><button class="lt">Не зараз</button><button>Увімкнути</button></div>`);
+  const o=open,[no,yes]=o.w.querySelectorAll("button");no.onclick=()=>o.close();yes.onclick=async()=>{yes.disabled=true;await pushTurn(true);o.close()};
+  o.w.addEventListener("keydown",e=>{if(e.key==="Escape"){e.stopPropagation();o.close()}})}
+ if(canPush()){navigator.serviceWorker.addEventListener("message",()=>check(true));if(pushIs())pushSub().catch(()=>{});setTimeout(pushAsk,4000)}
  check(true);
  addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")check()});
 })();

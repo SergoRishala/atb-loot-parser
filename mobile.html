@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="icon" href="/icons/logo.svg?v=25.48" type="image/svg+xml"><link rel="alternate icon" href="/icons/favicon-32.png?v=25.48"><link rel="apple-touch-icon" href="/icons/icon-180.png?v=25.48"><link rel="manifest" href="/manifest.webmanifest"><meta name="apple-mobile-web-app-title" content="На радарі">
+<link rel="icon" href="/icons/logo.svg?v=25.49" type="image/svg+xml"><link rel="alternate icon" href="/icons/favicon-32.png?v=25.49"><link rel="apple-touch-icon" href="/icons/icon-180.png?v=25.49"><link rel="manifest" href="/manifest.webmanifest"><meta name="apple-mobile-web-app-title" content="На радарі">
 <title>На радарі: знижки з усіх магазинів</title>
 <meta name="description" content="Знижки з АТБ, Сільпо, Єви, аптек та інших магазинів в одному місці. Постав товар на радар і дізнайся першим, коли він подешевшає.">
 <meta property="og:title" content="На радарі: знижки з усіх магазинів"><meta property="og:image" content="https://naradari.vercel.app/icons/icon-512.png">
@@ -1253,7 +1253,7 @@ body.shopson .shade{z-index:701}body.shopson .sheet{z-index:702}body.shopson .to
   <form class="sform" id="sform" action="javascript:void 0" onsubmit="event.preventDefault();doSearch();return false"><label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
    <input id="q" placeholder="Пошук товарів або брендів" autocomplete="off" enterkeyhint="search"><button type="button" class="clr hidden" id="qx" aria-label="Очистити">✕</button><button type="button" class="sgo ex hidden" id="qex">Точний</button><button type="submit" class="sgo" id="qgo">Пошук</button></label></form>
   <button class="round" onclick="openSort()" aria-label="Сортувати"><svg id="sortIc" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#222" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/></svg><span class="dot hidden" id="sortDot"></span></button>
-  <span class="sver" id="sver" title="Версія сайту">v 25.48</span>
+  <span class="sver" id="sver" title="Версія сайту">v 25.49</span>
  </div>
  <div id="dbView" class="dbv hidden"><div class="dbv-h"><b>🗄 База товарів</b><input id="dbq" placeholder="Пошук у базі: назва, магазин, акція…" oninput="dbRender(0)" autocomplete="off">
   <select id="dbs" onchange="dbRender(0)"></select><span id="dbn" class="dbn"></span><button class="xbtn" onclick="closeDbView()">✕</button></div>
@@ -2025,7 +2025,7 @@ async function sendSuggest(){
  const name=$("sgName").value.trim(),text=$("sgText").value.trim();
  if(name.length<2){toast("Впиши назву магазину");$("sgName").focus();return}
  $("sgGo").disabled=true;$("sgGo").textContent="Надсилаю…";
- try{const r=await fetch("/api/suggest",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name,text})});
+ try{const r=await fetch("/api/suggest",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name,text,vid:TRK.vid})});
   const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||"помилка");
   $("sugb").innerHTML=`<div class="sgok"><div>💌</div><b>Дякуємо за пропозицію!</b><p>Мій бос прочитає й на свій розсуд вирішить, додавати «${esc(name)}» чи ні. Але дякуємо, що підказав!</p><button class="btn" onclick="closeSheet()">Гаразд</button></div>`}
  catch(e){toast("Не вдалося надіслати: "+e.message);$("sgGo").disabled=false;$("sgGo").textContent="Надіслати пропозицію"}
@@ -2050,7 +2050,7 @@ function openContacts(){track("contacts_open",{});FBC="review";
 function dataInfo(){sheet(`<div class="sh-h"><h3>Які дані збирає сайт</h3><button class="xbtn" onclick="closeSheet()" aria-label="Закрити">✕</button></div>
  <div class="sh-b dlist"><p><b>Що робиш на сайті:</b> пошуки, відкриті магазини й товари, кошик, натискання.</p><p><b>Пристрій:</b> модель, система, браузер, розмір екрана, мова, часовий пояс, світла чи темна тема, тип з'єднання, чи дозволено сповіщення.</p>
  <p><b>Заряд батареї:</b> лише поки сайт відкритий, і лише якщо браузер його показує.</p><p><b>Місто:</b> приблизно, за адресою мережі. Точного місця не визначаємо.</p><p><b>Щоб упізнати повторний візит,</b> у браузері лежить випадковий номер, а на сервері короткий код пристрою й мережі.</p>
- <p>Контакт для відповіді й Telegram бачимо, лише якщо ти їх сам залишиш. Дані потрібні, щоб покращувати сайт і писати гостям на ньому.</p></div>`)}
+ <p><b>Повідомлення від сайту:</b> чи прочитано їх і що ти відповів. Якщо ввімкнеш сповіщення застосунку, зберігаємо адресу, на яку їх доставляти.</p><p>Контакт для відповіді й Telegram бачимо, лише якщо ти їх сам залишиш. Дані потрібні, щоб покращувати сайт і писати гостям на ньому.</p></div>`)}
 function fbKind(k){FBC=k;$("fbk").querySelectorAll("button").forEach(b=>{const on=b.dataset.k===k;b.classList.toggle("on",on);b.setAttribute("aria-pressed",on)});$("fbText").placeholder=FBK[k][1]}
 async function fbSend(){const text=$("fbText").value.trim(),b=$("fbGo");if(text.length<3){toast("Напиши хоча б кілька слів");$("fbText").focus();return}
  b.disabled=true;b.textContent="Надсилаю…";
@@ -2611,7 +2611,7 @@ addEventListener("beforeinstallprompt",e=>{e.preventDefault();A2H=e;a2hSet(false
 if(!inApp()&&navigator.getInstalledRelatedApps)navigator.getInstalledRelatedApps().then(L=>{if(L.length)a2hSet(true)}).catch(()=>{});
 const a2hBtn=()=>a2hOk()?"":`<button class="a2h" onclick="openA2H()"><img src="/icons/icon-180.png" alt=""><span><b>На головний екран</b>Відкривай «На радарі» як застосунок</span></button>`;
 // картка у вкладці Telegram: стан і кнопка
-const a2hCard=()=>{const ok=a2hOk();return `<div class="a2c${ok?" ok":""}"><img src="/icons/icon-180.png" alt=""><div><h4>Застосунок «На радарі»</h4><p>${inApp()?"✅ Установлено, ти зараз у ньому":ok?"✅ Уже встановлено на цьому пристрої":"Ще не встановлено"}</p></div>${ok?"":'<button class="go" onclick="openA2H()">Установити</button>'}</div>`};
+const a2hCard=()=>{const ok=a2hOk();return `<div class="a2c${ok?" ok":""}"><img src="/icons/icon-180.png" alt=""><div><h4>Застосунок «На радарі»</h4><p>${inApp()?"✅ Установлено, ти зараз у ньому":ok?"✅ Уже встановлено на цьому пристрої":"Ще не встановлено"}</p></div>${ok?"":'<button class="go" onclick="openA2H()">Установити</button>'}</div>${window.pushRow?pushRow():""}`};
 function a2hDraw(){const e=document.getElementById("a2C");if(e)e.innerHTML=a2hCard()}
 const A2I={dots:'<circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/>',share:'<path d="M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2"/>',more:'<path d="m5 9 7 7 7-7"/>',plus:'<rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M12 8v8M8 12h8"/>',ok:'<path d="m4 12.5 5.5 5.5L20 7"/>',menu:'<circle cx="12" cy="5" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="19" r="1.6" fill="currentColor"/>',open:'<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/>'};
 const a2s=L=>`<ol class="a2s">${L.map(([i,t,n])=>`<li><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${A2I[i]}</svg><span>${t}${n?`<small>${n}</small>`:""}</span></li>`).join("")}</ol>`;
