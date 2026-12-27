@@ -3421,6 +3421,9 @@ const HM=(()=>{
  addEventListener("click",e=>{if(!e.isTrusted||e.detail||e.pointerType||performance.now()-up<700)return;try{const b=hit(e.target,-1,-1);if(b){const r=b.getBoundingClientRect();send(at(b,r.left+r.width/2,r.top+r.height/2))}}catch(x){}},true);      // Enter / пробіл
  return {SEL,key,zone,label}})();
 load();
+</script>
+<script src="/guest.js" defer></script>
+<script>
 if(EDSHOPS){const s=document.createElement("script");s.src="/admin/shopedit.js";document.body.appendChild(s)}
 if(/[?&]heat=1/.test(location.search)){const s=document.createElement("script");s.src="/admin/heat.js";s.onerror=()=>location.replace("/admin/heatmap");document.body.appendChild(s)}
 </script>

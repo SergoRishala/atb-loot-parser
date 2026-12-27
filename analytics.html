@@ -199,6 +199,7 @@ input.s:focus,textarea.s:focus{outline:none;border-color:#111}
 <div class="dock" id="dock"></div>
 <div class="drawer" id="drawer" onclick="if(event.target===this)closeDrawer()"><div class="pane" id="pane"></div></div>
 <div class="toast" id="toast"></div>
+<script src="/admin/guest.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -825,6 +826,7 @@ function visitorHtml(vid,d){const I=d.info||{},L=d.label||{},E=d.events||[],sim=
   <textarea class="s" id="lbNote" placeholder="Нотатка" style="width:100%;margin-top:8px;min-height:54px">${esc(L.note||"")}</textarea>
   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px"><label class="chk" style="box-shadow:none;background:#f3f4f6"><input type="checkbox" id="lbIgn" ${L.ignore?"checked":""}> ігнорувати в статистиці</label>
    <button class="btn dark" onclick="saveLabel(['${vid}'])">Зберегти</button>${sim.length?`<button class="btn" onclick="saveLabel(['${vid}',${sim.map(s=>`'${s.vid}'`).join(",")}])">Зберегти для всіх схожих (${sim.length+1})</button>`:""}</div></div>
+ ${window.guestTools?guestTools(vid,d):""}
  ${sim.length?`<div class="card" style="margin-top:14px"><h3>🔗 Ймовірно та сама людина<span class="r">збіг пристрою або мережі</span></h3>${table([{h:"Гість",k:"vid",f:s=>`<a href="javascript:openVisitor('${s.vid}')">${s.name?esc(s.name):esc(s.vid)}</a>`},{h:"Збіг",k:"by_fp",f:s=>(s.by_fp?'<span class="pill amber">пристрій</span>':"")+(s.by_ip?'<span class="pill blue">мережа</span>':"")},{h:"Дій",k:"events",n:1},{h:"Останній раз",k:"last",f:s=>ago(s.last)}],sim)}</div>`:""}
  <details class="card" style="margin-top:14px"><summary style="cursor:pointer;font-weight:700">🪪 Технічні подробиці</summary><div class="kv" style="margin-top:12px"><div>Екрани</div><div>${esc((I.screens||[]).filter(Boolean).join(", ")||"—")}</div><div>Мова / пояс</div><div>${esc((I.langs||[]).filter(Boolean).join(", "))} · ${esc((I.tz||[]).filter(Boolean).join(", "))}</div>
   <div>Відбиток</div><div><code>${esc(I.fp||"—")}</code></div><div>Браузер (UA)</div><div class="sm mut" style="word-break:break-all">${esc(I.ua||"")}</div></div></details>
