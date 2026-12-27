@@ -145,6 +145,19 @@ create index if not exists compare_found_at on public.compare_found (at);
 alter table public.compare_found enable row level security;
 revoke all on public.compare_found from public, anon, authenticated;
 grant all on public.compare_found to service_role;
+-- той самий товар в інших магазинах, для картки товару (товар може бути і знайденим пошуком, тобто лише в ext)
+create or replace function public.compare_of(p_key text) returns jsonb language sql stable set search_path = '' as $$
+ with g as materialized (select keys, ext from public.compare_groups where keys @> array[p_key] or ext @> jsonb_build_array(jsonb_build_object('key', p_key)) limit 1),
+ i as (
+  select p.key, p.store, p.name, p.new_price, p.old_price, p.url, p.image, p.volume, p.discount, p.unit_price, p.unit_label
+  from g cross join lateral unnest(g.keys) k join public.products p on p.key = k where p.new_price > 0
+  union all
+  select e.key, e.store, e.name, e.new_price, e.old_price, e.url, e.image, e.volume, e.discount, e.unit_price, e.unit_label
+  from g cross join lateral jsonb_to_recordset(g.ext) as e(key text, store text, name text, new_price numeric, old_price numeric, url text, image text,
+   volume text, discount numeric, unit_price numeric, unit_label text) where (select 1 from public.products p where p.key = e.key limit 1) is null)
+ select coalesce(jsonb_agg(to_jsonb(i) order by new_price, store), '[]'::jsonb) from i $$;
+revoke all on function public.compare_of(text) from public, anon, authenticated;
+grant execute on function public.compare_of(text) to service_role;
 -- чи лишилось що дошукувати (6 — кількість магазинів у SEEK)
 create or replace function public.cmp_left() returns bigint language sql stable security definer set search_path = '' as $$
  select case when exists (select 1 from public.meta where k = 'compare' and v->>'enabled' = 'false') then 0 else

@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="icon" href="/icons/logo.svg?v=25.47" type="image/svg+xml"><link rel="alternate icon" href="/icons/favicon-32.png?v=25.47"><link rel="apple-touch-icon" href="/icons/icon-180.png?v=25.47"><link rel="manifest" href="/manifest.webmanifest"><meta name="apple-mobile-web-app-title" content="На радарі">
+<link rel="icon" href="/icons/logo.svg?v=25.48" type="image/svg+xml"><link rel="alternate icon" href="/icons/favicon-32.png?v=25.48"><link rel="apple-touch-icon" href="/icons/icon-180.png?v=25.48"><link rel="manifest" href="/manifest.webmanifest"><meta name="apple-mobile-web-app-title" content="На радарі">
 <title>На радарі: знижки з усіх магазинів</title>
 <meta name="description" content="Знижки з АТБ, Сільпо, Єви, аптек та інших магазинів в одному місці. Постав товар на радар і дізнайся першим, коли він подешевшає.">
 <meta property="og:title" content="На радарі: знижки з усіх магазинів"><meta property="og:image" content="https://naradari.vercel.app/icons/icon-512.png">
@@ -192,7 +192,7 @@ details.aisteps summary{list-style:none;cursor:pointer;font-weight:600;color:#3c
 .pd-rows{margin:14px 0;border-radius:16px;background:#f7f7f8;padding:4px 14px}
 .pd-rows div{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid #ececee;font-size:14.5px}
 .pd-rows div:last-child{border:0}.pd-rows span{color:var(--mut)}.pd-rows b{text-align:right;font-weight:600}
-.cmp{margin:4px 0 14px}
+.cmp{margin:4px 0 14px;overflow:hidden}.cmp:empty{margin:0}
 .cmp h4{margin:0 0 8px;font-size:15px}
 .cmp a{display:flex;align-items:center;gap:10px;padding:8px 0;color:inherit;text-decoration:none;border-bottom:1px solid var(--line);font-size:14px}
 .cmp a .slogo{position:static;width:30px;height:30px;border:0;flex-shrink:0}
@@ -1253,7 +1253,7 @@ body.shopson .shade{z-index:701}body.shopson .sheet{z-index:702}body.shopson .to
   <form class="sform" id="sform" action="javascript:void 0" onsubmit="event.preventDefault();doSearch();return false"><label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
    <input id="q" placeholder="Пошук товарів або брендів" autocomplete="off" enterkeyhint="search"><button type="button" class="clr hidden" id="qx" aria-label="Очистити">✕</button><button type="button" class="sgo ex hidden" id="qex">Точний</button><button type="submit" class="sgo" id="qgo">Пошук</button></label></form>
   <button class="round" onclick="openSort()" aria-label="Сортувати"><svg id="sortIc" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#222" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/></svg><span class="dot hidden" id="sortDot"></span></button>
-  <span class="sver" id="sver" title="Версія сайту">v 25.47</span>
+  <span class="sver" id="sver" title="Версія сайту">v 25.48</span>
  </div>
  <div id="dbView" class="dbv hidden"><div class="dbv-h"><b>🗄 База товарів</b><input id="dbq" placeholder="Пошук у базі: назва, магазин, акція…" oninput="dbRender(0)" autocomplete="off">
   <select id="dbs" onchange="dbRender(0)"></select><span id="dbn" class="dbn"></span><button class="xbtn" onclick="closeDbView()">✕</button></div>
@@ -2645,10 +2645,14 @@ function shareCart(){
 // категорії магазинів змінюють в адмінці, тому дивимось і на вбудовану, і на назву теперішньої
 const isPh=s=>SHOP_BASE.some(b=>b.k===s.k&&b.g==="pharma")||GROUPS.some(g=>g.k&&g.k===s.g&&/аптек/i.test(g.n));
 const PHWARN=`<div class="pd-warn" role="note"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5M12 17.4v.1"/></svg><div><b>В аптеці ціна може бути вищою</b>Вона залежить від адреси аптеки. Щоб купити за ціною зі знижкою, спершу вибери свою аптеку на сайті, перевір ціну та забронюй товар.</div></div>`;
+// ціни того самого товару в інших магазинах: ті самі готові групи, що й у вкладці «Порівняння», один маленький запит на картку
+const pdSame=(r,L)=>{L=L.filter(x=>x.store!==r.store);return L.length?`<h4>Цей товар в інших магазинах</h4>${L.map(x=>{const t=st(x);return `<a href="#" onclick="event.preventDefault();openProduct('${esc(x.key)}')"><div class="slogo" style="--c:${t.c}">${logoHtml(t)}</div><span>${esc(t.l)}</span><b style="${x.new_price<r.new_price?"color:var(--ok)":""}">${money(x.new_price)} ₴</b></a>`}).join("")}`:""};
+async function pdCmp(r){try{const q=await fetch("/api/compare?"+new URLSearchParams({of:r.key,v:DBV||""}));if(!q.ok)return;const L=(await q.json()).items||[],e=$("pdCmp");
+  L.forEach(x=>{if(!BYK.has(x.key))BYK.set(x.key,x)});if(!e||e.dataset.k!==r.key||!L.length)return;
+  e.innerHTML=pdSame(r,L);if(!RM&&e.animate&&e.offsetHeight)e.animate([{height:0,opacity:0},{height:e.offsetHeight+"px",opacity:1}],{duration:260,easing:"ease-out"})}catch(x){}}
 function openProduct(k){
  const r=findRow(k);if(!r)return;const s=st(r),c=CART[k];
- const norm=x=>x.toLowerCase().replace(/[^a-zа-яіїєґ0-9]+/gi," ").trim().split(" ").slice(0,4).join(" ");
- const same=ROWS.filter(x=>x!==r&&x.store!==r.store&&norm(x.name)===norm(r.name)).sort((a,b)=>a.new_price-b.new_price).slice(0,5);
+ const cg=CMP.L.find(g=>g.items.some(x=>x.key===k));        // група вже завантажена у вкладці «Порівняння»
  sheet(`<div class="sh-h"><div class="pd-st"><div class="slogo" style="--c:${s.c}">${logoHtml(s)}</div>${esc(s.l||r.store)}</div><button class="xbtn" onclick="closeSheet()">✕</button></div>
  <div class="sh-b"><div class="pd"><div class="pd-ph">${r.image?`<img src="${esc(r.image)}" alt="">`:'<div class="ni" style="font-size:80px;opacity:.3">🛍</div>'}</div>
   <div class="pd-i"><div class="pd-pr"><b class="${r.old_price?"sale":""}">${money(r.new_price)} ₴</b>${r.old_price?`<s>${money(r.old_price)} ₴</s>`:""}${r.discount?`<span class="disc">−${r.discount}%</span>`:""}${onlTag(r)}</div>
@@ -2657,10 +2661,11 @@ function openProduct(k){
    ${r.unit_price!=null?`<div><span>Ціна ${esc(r.unit_label||"")}</span><b>${money(r.unit_price)} ₴</b></div>`:""}
    ${r.old_price?`<div><span>Економія</span><b style="color:var(--ok)">${money(r.old_price-r.new_price)} ₴</b></div>`:""}
    ${r.promo?`<div><span>Акція</span><b>${esc(r.promo)}</b></div>`:""}${r.category?`<div><span>Категорія</span><b>${esc(r.category)}</b></div>`:""}</div>
-  ${same.length?`<div class="cmp"><h4>Цей товар в інших магазинах</h4>${same.map(x=>{const t=st(x);return `<a href="#" onclick="event.preventDefault();openProduct('${esc(x.key)}')"><div class="slogo" style="--c:${t.c}">${logoHtml(t)}</div><span>${esc(t.l)}</span><b style="${x.new_price<r.new_price?"color:var(--ok)":""}">${money(x.new_price)} ₴</b></a>`}).join("")}</div>`:""}
+  <div class="cmp" id="pdCmp" data-k="${esc(k)}">${cg?pdSame(r,cg.items):""}</div>
   <button class="btn lt alx" style="margin-bottom:10px;font-size:16px" data-n="${esc(r.name)}" data-s="${esc(r.store)}" onclick="alQuick({prod:{name:this.dataset.n,store:this.dataset.s},min:1},this)">🔔 Повідомити про нову знижку</button>
   <div class="btns">${r.url?`<a class="btn lt" style="flex:0 0 auto;width:auto;padding:0 20px;text-decoration:none" href="${esc(r.url)}" target="_blank">На сайті ↗</a>`:""}
    <button class="btn" id="pdAdd" onclick="addCart('${esc(k)}',1);haptic();refreshCard('${esc(k)}');this.textContent='✓ У кошику ('+CART['${esc(k)}'].q+')'">${c?`✓ У кошику (${c.q})`:"🛒 Додати в кошик"}</button></div></div></div></div>`,1);
+ if(!cg&&!cmpOff())pdCmp(r);
 }
 // ══════════ радар: промінь обходить магазини й рахує, скільки товарів зі знижкою знайшов ══════════
 let RDT=[],RDW=0;const RDS=6;                              // таймери, ширина, секунд на оберт

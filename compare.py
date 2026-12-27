@@ -656,10 +656,13 @@ def refresh():
 
 
 def api_compare():
-    """Сторінка готового списку: q — слова, cat — розділ, store — магазин, sort — atb | n | pct | sum, p — номер сторінки."""
+    """of — ключ товару: він же в інших магазинах. Інакше сторінка готового списку: q — слова, cat — розділ, store — магазин, sort — atb | n | pct | sum, p — номер сторінки."""
     if not enabled():
         return jsonify({"error": "Порівняння вимкнено"}), 403
     a = request.args
+    if a.get("of"):                               # картка товару: де ще є цей самий товар
+        body = json.dumps({"p_key": a["of"][:600]}, ensure_ascii=False).encode()
+        return S["_db_answer"](lambda: {"items": S["supa_req"]("POST", "rpc/compare_of", data=body).json()})
     try:
         p = max(0, min(200, int(a.get("p") or 0)))
     except ValueError:
