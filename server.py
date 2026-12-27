@@ -6634,7 +6634,7 @@ def api_refresh():
 
 HERE = Path(__file__).resolve().parent
 STATIC = {"admin.js": "application/javascript; charset=utf-8", "index.html": "text/html", "style.css": "text/css", "app.js": "application/javascript", "mobile.html": "text/html",
-          "analytics.html": "text/html", "replay.html": "text/html", "replay-in.js": "application/javascript; charset=utf-8", "heat.js": "application/javascript", "shopedit.js": "application/javascript; charset=utf-8",
+          "analytics.html": "text/html", "replay.html": "text/html", "studio.html": "text/html", "studio.js": "application/javascript; charset=utf-8", "studio-draw.js": "application/javascript; charset=utf-8", "mp4-muxer.js": "application/javascript; charset=utf-8", "replay-in.js": "application/javascript; charset=utf-8", "heat.js": "application/javascript", "shopedit.js": "application/javascript; charset=utf-8",
           "cast.js": "application/javascript; charset=utf-8", "shopstats.js": "application/javascript; charset=utf-8", "sw.js": "application/javascript; charset=utf-8",
           "guest.js": "application/javascript; charset=utf-8", "ios.js": "application/javascript; charset=utf-8", "glass.js": "application/javascript; charset=utf-8", "guest-admin.js": "application/javascript; charset=utf-8"}
 
@@ -6702,6 +6702,17 @@ def heatmap_page():
 def replay_page():
     """Відтворення візитів гостя як відео: справжній сайт у рамці його пристрою."""
     return _static("replay.html")
+
+
+@app.route("/admin/studio")
+def studio_page():
+    """Редактор реклами: банери й відео з товарами з бази (studio.js, малювання в studio-draw.js)."""
+    return _static("studio.html")
+
+
+@app.route("/admin/<any('studio.js', 'studio-draw.js', 'mp4-muxer.js'):fn>")
+def studio_js(fn):
+    return _static(fn)
 
 
 @app.route("/admin/replay-in.js")
@@ -6959,7 +6970,7 @@ def _guard():
         return jsonify({"error": "ШІ-помічник вимкнено"}), 403
     if p in ("/api/admin/login", "/admin/logout") or is_admin():
         return None
-    if p in ("/parser", "/admin", "/admin/analytics", "/admin/heatmap", "/admin/replay"):  # парсер, адмінка й аналітика — лише після пароля
+    if p in ("/parser", "/admin", "/admin/analytics", "/admin/heatmap", "/admin/replay", "/admin/studio"):  # парсер, адмінка й аналітика — лише після пароля
         return Response(_LOGIN_HTML, mimetype="text/html; charset=utf-8")
     if p.startswith("/api/admin"):
         return jsonify({"error": "Потрібен пароль адміністратора"}), 401
