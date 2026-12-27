@@ -562,10 +562,12 @@ const shown=()=>!document.hidden&&nav.offsetWidth>0&&getComputedStyle(nav).visib
 
 /* копія сторінки під доком. Лежить у тіньовому дереві зі стилями сайту, тож id не плутаються зі справжніми.
    Великі блоки копіюються порожніми, а всередину кладеться лише те, що дістає до дока */
+// Розмиття копії робить звичайний CSS blur, а не фільтр лінзи: на айфоні Safari інколи пропускає SVG-фільтр, і разом із ним зникало б розмиття
+const blurPx=()=>Math.max(0,parseFloat(getComputedStyle(root).getPropertyValue("--gb"))||0);
 const PAD=180,BIG=40;
 class Slice{
  constructor(src,frame){this.source=src;this.zoom=1;this.look="";this.old=new Map();this.list=[];this.dirty=true;this.until=0;this.raf=0;this.built=0;
-  this.el=document.createElement("div");this.el.style.cssText="position:absolute;inset:0;overflow:hidden;pointer-events:none";this.el.inert=true;frame.prepend(this.el);this.frame=frame;
+  this.el=document.createElement("div");this.el.style.cssText="position:absolute;inset:0;overflow:hidden;pointer-events:none";this.haze();this.el.inert=true;frame.prepend(this.el);this.frame=frame;
   this.sh=this.el.attachShadow({mode:"open"});this.css=document.createElement("style");this.page=document.createElement("div");this.sh.append(this.css,this.page);
   this.off=[];const on=(t,n,f,o)=>{t.addEventListener(n,f,o);this.off.push(()=>t.removeEventListener(n,f,o))},po={capture:true,passive:true};
   on(window,"scroll",()=>this.run(400),po);on(window,"touchmove",()=>this.run(300),po);on(window,"click",()=>this.run(700),po);on(window,"resize",()=>{this.dirty=true;this.run(300)});
@@ -574,6 +576,8 @@ class Slice{
   this.mo=new MutationObserver(L=>this.changed(L));this.mo.observe(src,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:["class","src","style","hidden"]});
   this.mo.observe(root,{attributes:true,attributeFilter:["class"]});
   this.slow=setInterval(()=>{if(!this.raf)this.run(1)},400);this.run(300)}
+ // копія трохи більша за док, щоб розмиті краї не світились
+ haze(){const b=blurPx();this.b=Math.ceil(b*3);this.el.style.inset=-this.b+"px";this.el.style.filter=this.el.style.webkitFilter=b?`blur(${b}px)`:"none"}
  home(n){for(;n&&n!==this.source;n=n.parentNode)if(this.old.has(n))return n;return null}
  changed(L){let hit=false;for(const m of L){const t=m.target;if(nav.contains(t)||box.contains(t))continue;
    if(t===this.source||t===root){if(m.attributeName!=="style"){hit=true;if(m.type==="attributes")this.old.clear()}continue}
@@ -624,7 +628,7 @@ class Slice{
  move(first){const f=this.frame.getBoundingClientRect();if(!this.list.length)return first||performance.now()-this.built<400;
   if(first)for(const e of this.list){e.x=e.x0;e.y=e.y0}
   else for(const e of this.list){const r=e.c.getBoundingClientRect();e.x=r.left;e.y=r.top;if((!r.width||Math.abs(e.x-e.x0)>PAD-20||Math.abs(e.y-e.y0)>PAD-20))return false}
-  for(const e of this.list){const p=e.up,x=e.x-(p?p.x+p.bx:f.left),y=e.y-(p?p.y+p.by:f.top),t=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
+  for(const e of this.list){const p=e.up,x=e.x-(p?p.x+p.bx:f.left-this.b),y=e.y-(p?p.y+p.by:f.top-this.b),t=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
    if(e.d._t!==t){e.d._t=t;e.d.style.setProperty("transform",t,"important")}}
   return true}
  destroy(){cancelAnimationFrame(this.raf);clearInterval(this.slow);this.mo.disconnect();this.off.forEach(f=>f());this.el.remove();this.run=()=>{}}
@@ -633,9 +637,9 @@ lib.config.Mirror=Slice;
 
 let pane=null;
 function stop(){try{sessionStorage.setItem("noglass2","1")}catch(e){}root.classList.remove("glassy");window.dockGlass=null;if(pane)pane.destroy();box.remove()}
-try{nav.before(box);fit();new ResizeObserver(fit).observe(nav);
+try{if(lib.config.engine!=="live")box.style.setProperty("--glass-blur","0");nav.before(box);fit();new ResizeObserver(fit).observe(nav);
  pane=lib.glass(box,{source:document.body});root.classList.add("glassy");let gb=getComputedStyle(root).getPropertyValue("--gb");
- window.dockGlass=()=>{const v=getComputedStyle(root).getPropertyValue("--gb");if(v!==gb){gb=v;pane.refresh()}}}catch(e){console.warn("скло дока",e);stop();return}
+ window.dockGlass=()=>{const v=getComputedStyle(root).getPropertyValue("--gb");if(v!==gb){gb=v;pane.refresh();const m=pane.mirror;if(m&&m.haze){m.haze();m.move();}}}}catch(e){console.warn("скло дока",e);stop();return}
 // якщо телефон не встигає (кадри довші за 22 мс), скло оновлюється через кадр; якщо й це не допомогло (довші за 45 мс), вертаємо матове до кінця візиту
 let L=[],t0=0,till=0;const look=t=>{if(t0&&t-t0<400)L.push(t-t0);t0=t;
   if(L.length>=50){const m=L.sort((a,b)=>a-b)[25];L=[];if(m>22&&!Slice.half)Slice.half=true;else if(m>45&&!document.hidden){removeEventListener("scroll",go,true);stop();return}}

@@ -200,6 +200,9 @@ function dockCalc(c,d,vw,max){const s=(d.size||100)/100,ic=(d.icon||100)/100,g=(
  const bf=Math.min(12.5*s,u/6.3),pad=Math.max(3,(63*s*(d.h||100)/100-2-25*s*ic-3-bf*1.2)/2);
  return {"--dw":w+"px","--ds":s,"--di":s*ic,"--bu":u+"px","--bf":bf+"px","--dp":pad+"px","--up":d.up??2,"--gd":(d.dark??35)/100,"--gb":d.blur??2}}
 function dkSize(n){const st=$("phone").style,v=dockCalc(n,D,390,412);for(const k in v)st.setProperty(k,v[k]);
+ // числом, а не змінною: -webkit-backdrop-filter у старших Safari змінних не розуміє
+ let gs=$("dkBlur");if(!gs){gs=document.createElement("style");gs.id="dkBlur";document.head.appendChild(gs)}
+ gs.textContent=`.dk{-webkit-backdrop-filter:blur(${v["--gb"]}px);backdrop-filter:blur(${v["--gb"]}px)}`;
  $("dkscr").classList.toggle("off",n*parseFloat(v["--bu"])<=parseFloat(v["--dw"])-1)}
 const DKR=[["size","Увесь док",80,130],["h","Висота дока",80,170],["icon","Розмір іконок",70,160],["gap","Відступи між іконками",80,150],["up","Відстань від низу екрана",0,10]];
 const DKG=[["dark","Темний колір",0,80,5,"%"],["blur","Розмиття",0,20,1," px"]];
