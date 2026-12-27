@@ -314,3 +314,19 @@ do $do$ declare d text := pg_get_functiondef('public.an_visitor_more(text)'::reg
   execute replace(d, $x$ 'types',($x$, $x$ 'env',(select coalesce(jsonb_agg(x order by t1 desc),'[]') from (select t0, t1, batt0, batt1, chg, data from guest_env where vid=p_vid order by t1 desc limit 14) x),
  'types',($x$);
  end if; end $do$;
+
+-- ── пристрої гостей: один рядок на гостя; модель і версію системи з рядка браузера розбирає devices.py ──
+create or replace function an_devices(p_days int, p_excl boolean default true, p_vid text default null) returns jsonb language sql stable set search_path = public as $$
+with g as materialized (select vid, max(t) last, (array_agg(device order by t desc))[1] device, (array_agg(os order by t desc))[1] os,
+   (array_agg(lang order by t desc) filter (where lang<>''))[1] lang, (array_agg(city order by t desc) filter (where city is not null))[1] city
+  from events e where (p_vid is null or vid=p_vid) and (p_vid is not null or (t >= an_t0(p_days) and (not p_excl or not coalesce(is_admin,false))
+   and coalesce(device,'')<>'бот' and not exists (select 1 from visitor_labels l where l.vid=e.vid and l.ignore))) group by vid),
+u as (select vid, jsonb_agg(ua order by t desc) uas from (select e.vid, e.ua, max(e.t) t from events e join g using(vid) where e.ua<>'' group by 1,2) x group by 1),
+s as (select vid, jsonb_agg(screen order by t desc) screens from (select e.vid, e.screen, max(e.t) t from events e join g using(vid) where e.screen<>'' group by 1,2) x group by 1),
+n as (select x.vid, jsonb_object_agg(k.key, k.value order by x.t1) env from guest_env x join g using(vid), jsonb_each(x.data) k group by 1),
+b as (select distinct on (x.vid) x.vid, x.batt1, x.chg from guest_env x join g using(vid) where x.batt1 is not null order by x.vid, x.t1 desc)
+select coalesce(jsonb_agg(to_jsonb(x) order by x.last desc),'[]') from (
+ select g.*, l.name, coalesce(u.uas,'[]') uas, coalesce(s.screens,'[]') screens, coalesce(n.env,'{}') env, b.batt1 batt, b.chg
+ from g left join visitor_labels l using(vid) left join u using(vid) left join s using(vid) left join n using(vid) left join b using(vid) order by g.last desc limit 5000) x $$;
+revoke all on function an_devices(int,boolean,text) from public, anon, authenticated;
+grant execute on function an_devices(int,boolean,text) to service_role;

@@ -5905,6 +5905,8 @@ def _env_clean(d):
             out[k] = v
         elif k == "load" and type(v) is int and 0 < v < 300000:
             out[k] = v
+        elif k == "dpr" and isinstance(v, (int, float)) and not isinstance(v, bool) and 0.5 <= v <= 6:
+            out[k] = round(v, 2)
         elif k in ("model", "osv") and isinstance(v, str):
             v = re.sub(r"[^\w .()+/-]", "", v).strip()[:40]
             if v:
@@ -5978,6 +5980,18 @@ def api_an_screens():
     days = _an_days(7)
     try:
         return jsonify({"items": _rpc("an_screens", p_days=days, p_excl=request.args.get("excl", "1") != "0") or []})
+    except Exception as e:
+        return jsonify({"error": str(e)[:300]}), 502
+
+
+@app.route("/api/admin/an/devices")
+def api_an_devices():
+    """Моделі, версії систем, заряд, мови й теми: один рядок на гостя за період."""
+    days = _an_days(7)
+    try:
+        rows = _rpc("an_devices", p_days=days, p_excl=request.args.get("excl", "1") != "0") or []
+        return jsonify({"items": [{**{k: r.get(k) for k in ("vid", "name", "city", "device", "lang", "last", "batt", "chg")},
+                                   "theme": (r.get("env") or {}).get("theme"), **devices.describe(r)} for r in rows]})
     except Exception as e:
         return jsonify({"error": str(e)[:300]}), 502
 
@@ -6110,7 +6124,9 @@ def api_an_visitor_more():
     """Інфографіка в профілі гостя: міста, пристрої, години, дні, запити, магазини, товари."""
     vid = re.sub(r"[^a-z0-9]", "", request.args.get("vid", ""))[:24]
     try:
-        return jsonify(_rpc("an_visitor_more", p_vid=vid) or {})
+        d = _rpc("an_visitor_more", p_vid=vid) or {}
+        d["dev"] = next((devices.describe(r) for r in _rpc("an_devices", p_days=0, p_excl=False, p_vid=vid) or []), None)
+        return jsonify(d)
     except Exception as e:
         return jsonify({"error": str(e)[:300]}), 502
 
@@ -7754,6 +7770,8 @@ import notify  # noqa: E402  — миттєві сповіщення адмін�
 notify.init(app)
 import guest  # noqa: E402  — повідомлення гостям, блокування, спільний кошик
 guest.init(app)
+import devices  # noqa: E402  — моделі телефонів і версії систем для аналітики
+
 import cast  # noqa: E402  — розсилка гостям, «Вхідні», сповіщення застосунку
 cast.init(app)
 import autoupd  # noqa: E402  — оновлення бази за розкладом
