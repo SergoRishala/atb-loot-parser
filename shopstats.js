@@ -94,10 +94,27 @@ const css=document.createElement("style");css.textContent=`
 .st-s .rk{margin:0}.st-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(86px,1fr));gap:14px 6px;padding-bottom:16px}.st-g button{display:flex;flex-direction:column;align-items:center;gap:7px;font-size:13px;font-weight:600;color:#111;min-width:0}.st-g button[disabled]{opacity:.3}.st-g .slogo{position:static;width:58px;height:58px;border:0;box-shadow:0 0 0 1px rgba(0,0,0,.08)}
 .st-s .slogo{position:static;width:36px;height:36px;border:0;box-shadow:0 0 0 1px rgba(0,0,0,.08)}
 @media (min-width:600px){.stp .cmp-in{padding:0 clamp(16px,2vw,40px)}.ty{display:flex;flex-wrap:wrap}.ty button{flex:1 1 168px;padding:14px}.ty .e{font-size:32px}.ty .n{font-size:14px}.ty .v{font-size:21px}.ty .v .slogo{width:32px;height:32px}.s0{grid-template-columns:1.5fr 1fr 1fr 1fr;align-items:end;padding:28px}.s0 .w,.s0 .z{grid-column:auto}.s0 b{font-size:clamp(24px,3.4vw,50px)}.s0 .w b{font-size:clamp(34px,5.6vw,84px)}.sc{padding:24px}.stx{--sx:24px}.sch{margin:0 -24px 16px;padding:2px 24px}}
-@media (max-width:599px){.ty button:last-child:nth-child(3n+1){grid-column:1/-1}}
+@media (max-width:599px){.ty button:last-child:nth-child(3n+1){grid-column:1/-1}.ty .n{font-size:12.5px;letter-spacing:-.25px}}
 @media (min-width:600px){.rc4 .ph{aspect-ratio:1.6}.rc4 strong{font-size:27px}}
 @media (min-width:900px){.rc4{grid-template-columns:repeat(4,minmax(0,1fr))}.rc4 .ph{aspect-ratio:1.15}.sc{display:flex;flex-direction:column}.sc.s0{display:grid}.sc>.st-m{margin-top:auto}.sc>.pod{margin-bottom:12px}#stat-race .rk{margin:0 0 12px;flex:1;display:flex;flex-direction:column;justify-content:space-evenly}.sc>.nn{flex:1;align-content:space-between}#stat-range .rg{flex:1 1 36px;max-height:52px;min-height:36px}.gp{margin-bottom:12px}.sg{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.sg .w2{grid-column:1/-1}.sc>h2{font-size:25px}.pod{height:290px}.pod .slogo{width:66px;height:66px}.rg,.rgx{grid-template-columns:130px minmax(0,1fr) 48px}.rg>span{font-size:14px}.dn{max-width:400px}.dn .c b{font-size:38px}.dn .c span{font-size:14px}.sch{flex-wrap:wrap;overflow:visible}}
-@media (prefers-reduced-motion:reduce){.stp *{animation:none!important;transition:none!important}}
+/* рух від гортання: --p (0…1) ставить fx() кожному рядку, стовпчику чи колу; без нього все намальоване повністю */
+.stp .pod i,.stp .rk>button em i{animation:none}
+.stp .pod i{height:calc(48px + (var(--h) - 48px)*var(--p,1))}
+.stp .rk>button em i,.stp .rg .gx{transform:scaleX(var(--p,1))}
+.stp .du div button{transform:scaleX(var(--p,1));transform-origin:left}.stp .du div button:last-child{transform-origin:right}
+.stp .bf>div>i{transform:scaleX(var(--p,1));transform-origin:right}.stp .bf>div>i:last-child{transform-origin:left}
+.rg .gx,.rg .gl{position:absolute;inset:0;transform-origin:left}.rg .gl{transform:translateX(calc(var(--a)*(var(--p,1) - 1)))}
+.dn.mv .dg{mask:url(#stMk)}.dn.mv mask circle{stroke-dashoffset:calc(100px*(1 - var(--p,1)))}.dn .c{transform:scale(calc(.7 + .3*var(--p,1)))}
+.rn>button circle+circle{stroke-dashoffset:calc(var(--l)*(1 - var(--p,1)))}.rn>button .slogo{transform:scale(calc(.6 + .4*var(--p,1)))}
+.nn>button div i.on{--q:clamp(0,var(--p,1)*11 - var(--i),1);opacity:var(--q);transform:translateY(calc(10px*(1 - var(--q)))) scale(calc(.4 + .6*var(--q)))}
+.ty button,.rc4 button,.gp>div{transform:translateY(calc(34px*(1 - var(--p,1)))) scale(calc(.9 + .1*var(--p,1)));opacity:calc(.25 + .75*var(--p,1))}
+/* одноразова підказка: палець натискає на смужку */
+.st-d{position:fixed;left:0;top:0;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:rgba(17,17,17,.28);box-shadow:0 0 0 2.5px #fff,0 6px 18px rgba(0,0,0,.35);z-index:31;pointer-events:none;opacity:0;transition:transform .75s cubic-bezier(.4,0,.2,1),opacity .25s}
+.st-d.in{opacity:1}.st-d::before,.st-d::after{content:"";position:absolute;inset:0;border-radius:50%}.st-d::before{inset:9px;background:rgba(255,255,255,.85);transition:transform .16s}.st-d.tap::before{transform:scale(.6)}.st-d.tap::after{border:3px solid #111;animation:stTap .55s ease-out both}
+@keyframes stTap{to{transform:scale(2.5);opacity:0}}
+.st-t{position:fixed;left:50%;top:calc(12px + var(--safe-t,env(safe-area-inset-top,0px)));z-index:31;width:max-content;max-width:min(420px,calc(100vw - 24px));transform:translate(-50%,-24px);opacity:0;transition:transform .3s cubic-bezier(.2,.8,.2,1),opacity .25s;background:#14102b;color:#fff;border-radius:20px;padding:12px 12px 12px 18px;font-size:14.5px;line-height:1.35;font-weight:600;display:flex;align-items:center;gap:14px;box-shadow:0 10px 30px rgba(0,0,0,.28)}
+.st-t.in{transform:translate(-50%,0);opacity:1}.st-t button{flex:none;height:40px;border-radius:20px;padding:0 15px;background:#c7f36b;color:#14102b;font:inherit;font-weight:700}
+@media (prefers-reduced-motion:reduce){.st-d{transition:none}.st-d.tap::after{display:none}.stp *{animation:none!important;transition:none!important}}
 `;document.head.appendChild(css);
 
 let D=null,S=[],BY={},M="mx",ALL=false,A="АТБ",B="Сільпо",W="Сільпо",WT="",WO=0,BACK=null,busy=false;
@@ -154,7 +171,7 @@ function duel(){const a=BY[A],b=BY[B];let wa=0,wb=0;
 
 function range(){return `<h2>Від найменшої до найбільшої</h2><p>Які знижки бувають у кожному магазині. Праворуч найбільша. Натисни на магазин, щоб побачити товари.</p>
  <div class="rgl"><span><i></i>увесь діапазон</span><span><i class="k"></i>більшість знижок</span><span><i class="o"></i>посередині</span></div>
- ${[...S].sort((a,b)=>b.md-a.md||b.mx-a.mx).map(x=>`<button class="rg" ${go(x.s)} title="${esc(nm(x.s))}: від −${x.mn}% до −${x.mx}%, більшість −${x.p10}…${x.p90}%, посередині −${x.md}%"><span>${esc(nm(x.s))}</span><div style="--b:${col(x.s)}"><i style="--a:${x.mn}%;--z:${x.mx}%"></i><em style="--a:${x.p10}%;--z:${Math.max(x.p90,x.p10+1)}%"></em><span style="--a:${x.md}%;position:absolute;inset:0">${lg(x.s)}</span></div><b class="st-n">−${x.mx}%</b></button>`).join("")}
+ ${[...S].sort((a,b)=>b.md-a.md||b.mx-a.mx).map(x=>`<button class="rg" ${go(x.s)} title="${esc(nm(x.s))}: від −${x.mn}% до −${x.mx}%, більшість −${x.p10}…${x.p90}%, посередині −${x.md}%"><span>${esc(nm(x.s))}</span><div style="--b:${col(x.s)}"><span class="gx"><i style="--a:${x.mn}%;--z:${x.mx}%"></i><em style="--a:${x.p10}%;--z:${Math.max(x.p90,x.p10+1)}%"></em></span><span class="gl" style="--a:${x.md}%">${lg(x.s)}</span></div><b class="st-n">−${x.mx}%</b></button>`).join("")}
  <div class="rgx"><span></span><div>${[0,25,50,75].map(v=>`<span style="left:${v}%">${v?`−${v}%`:0}</span>`).join("")}</div></div>`}
 
 // кругова діаграма: сім найбільших типів і «Решта», яка розкривається в наступне коло. Кольори — за місцем у колі (порядок перевірено для дальтоніків)
@@ -172,7 +189,7 @@ function donut(){const L=S.filter(x=>x.n>=MIN),Q=ring(),sum=Q.reduce((a,x)=>a+x.
  const c=cur?`<b class="st-n">${pc(cur.n)}</b><span>${nT(cur.t)}</span>`:WO?`<b class="st-n">${pc(sum)}</b><span>решта товарів</span>`:`<b class="st-n">${nf(sum)}</b><span>${rdPl(sum,"акційний товар","акційні товари","акційних товарів")}</span>`;
  return `<h2>На що дають знижки</h2><p>Що саме дешевшає в магазині. Натисни на сектор, щоб побачити товари.</p>
  <div class="sch">${L.map(x=>`<button class="lg ${x.s===W?"on":""}" aria-pressed="${x.s===W}" onclick="STATS.waf(${S.indexOf(x)})">${lg(x.s)}${esc(nm(x.s))}</button>`).join("")}</div>
- <div class="dn ${cur?"f":""}"><svg viewBox="0 0 320 320">${P}${E}</svg><div class="c">${c}</div></div>
+ <div class="dn ${cur?"f":""}"><svg viewBox="0 0 320 320"><mask id="stMk" maskUnits="userSpaceOnUse" x="-10" y="-10" width="340" height="340"><circle cx="160" cy="160" r="122" fill="none" stroke="#fff" stroke-width="84" pathLength="100" stroke-dasharray="100 100" transform="rotate(-90 160 160)"/></mask><g class="dg">${P}${E}</g></svg><div class="c">${c}</div></div>
  <div class="wl">${WO?'<button class="bk" onclick="STATS.lvl(0)">← Усі типи</button>':""}${Q.map(x=>`<button class="${x.t===WT?"on":""}" style="--b:${x.c}" onclick="STATS.sec('${x.t}')"><i></i>${x.t==="+"?"":eT(x.t)+" "}${nT(x.t)}<b class="st-n">${pc(x.n)}</b></button>`).join("")}</div>`}
 
 const tyL=t=>t.st.filter(x=>BY[x[0]]&&x[1]>=MINT).sort((a,b)=>b[2]-a[2]);
@@ -181,13 +198,13 @@ function types(){return `<h2>Хто найщедріший на кожен то�
 
 function same(){const L=D.same.st.filter(x=>BY[x.s]&&x.n>=MIN).map(x=>({...x,p:x.win/x.n*100})).sort((a,b)=>b.p-a.p),c=2*Math.PI*35;
  return `<h2>Той самий товар, інша ціна</h2><p>Як часто магазин має найнижчу ціну, коли такий самий товар продають і в інших. Порівняли ${goods(D.same.n)}.</p>
- <div class="rn">${L.map(x=>`<button ${go(x.s,"win")} title="Порівняли ${goods(x.n)}"><span class="r"><svg viewBox="0 0 76 76"><circle cx="38" cy="38" r="35" fill="none" stroke="#ECEDEF" stroke-width="6"/><circle cx="38" cy="38" r="35" fill="none" stroke="${col(x.s)}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${c*x.p/100} ${c}"/></svg>${lg(x.s)}</span><b class="st-n">${nf(x.p)}%</b><small>${esc(nm(x.s))}</small></button>`).join("")}</div>
+ <div class="rn">${L.map(x=>`<button ${go(x.s,"win")} title="Порівняли ${goods(x.n)}"><span class="r"><svg viewBox="0 0 76 76"><circle cx="38" cy="38" r="35" fill="none" stroke="#ECEDEF" stroke-width="6"/><circle cx="38" cy="38" r="35" fill="none" stroke="${col(x.s)}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${c*x.p/100} ${c}" style="--l:${(c*x.p/100).toFixed(1)}px"/></svg>${lg(x.s)}</span><b class="st-n">${nf(x.p)}%</b><small>${esc(nm(x.s))}</small></button>`).join("")}</div>
  <div class="gp"><h3>Найбільша різниця в ціні</h3>${(D.same.gap||[]).filter(x=>SBY[x.sl]&&SBY[x.sh]).slice(0,5).map(x=>`<div>${ph(x.image)}<span><p>${esc(x.title)}</p><u class="st-n"><span>${lg(x.sl)}${money(x.lo)} ₴</span><span>${lg(x.sh)}${money(x.hi)} ₴</span></u></span><strong class="st-n">×${p1(x.hi/x.lo)}</strong></div>`).join("")}</div>
  <button class="st-m" onclick="STATS.cmp()">⚖️ Порівняти ціни</button>`}
 
 function nine(){const L=S.filter(x=>x.n>=MIN).map(x=>({s:x.s,p:x.nine/x.n*100})).sort((a,b)=>b.p-a.p),Q=L.length>9&&innerWidth<900?[...L.slice(0,5),...L.slice(-4)]:L,h=L[0],l=L[L.length-1];
  return `<h2>Магія дев'ятки</h2><p>Скільки цін закінчується на 9 або на 90 копійок і більше. ${esc(nm(h.s))}: ${nf(h.p)}%, а ${esc(nm(l.s))}: лише ${nf(l.p)}%.</p>
- <div class="nn">${Q.map(x=>`<button ${go(x.s,"nine")} aria-label="${esc(nm(x.s))}: ${nf(x.p)}%">${lg(x.s)}<div>${Array.from({length:10},(_,i)=>`<i class="${i<Math.round(x.p/10)?"on":""}">9</i>`).join("")}</div><b class="st-n">${nf(x.p)}%</b></button>`).join("")}</div>`}
+ <div class="nn">${Q.map(x=>`<button ${go(x.s,"nine")} aria-label="${esc(nm(x.s))}: ${nf(x.p)}%">${lg(x.s)}<div>${Array.from({length:10},(_,i)=>`<i class="${i<Math.round(x.p/10)?"on":""}" style="--i:${i}">9</i>`).join("")}</div><b class="st-n">${nf(x.p)}%</b></button>`).join("")}</div>`}
 
 function records(){const I=D.items||{},c=(k,t,v)=>{const r=I[(D.rec||{})[k]];return r&&SBY[r.store]?`<button onclick="STATS.item('${k}')"><span class="ph">${ph(r.image)}</span><em>${t}</em><strong class="st-n">${v(r)}</strong><p>${esc(r.name)}</p><u>${lg(r.store)}${esc(nm(r.store))}</u></button>`:""};
  return `<h2>Рекорди</h2><p>Найнезвичайніші акційні товари просто зараз</p><div class="rc4">${c("pct","Найбільша знижка",r=>"−"+r.discount+"%")}${c("uah","Найбільша економія",r=>g(r.old_price-r.new_price))}${c("cheap","Найдешевший",r=>money(r.new_price)+" ₴")}${c("dear","Найдорожчий",r=>g(r.new_price))}</div>`}
@@ -198,9 +215,58 @@ function hero(){const n=S.reduce((a,x)=>a+x.n,0),m=[...S].sort((a,b)=>b.mx-a.mx)
 
 const SEC=[["s0",hero,1],["race",race],["duel",duel],["range",range],["waf",donut],["ty",types,1],["same",same],["nine",nine],["rec",records,1]];
 const box=()=>$("statIn");
-function draw(k){const s=SEC.find(x=>x[0]===k),e=$("stat-"+k);if(!e)return;const c=e.querySelector(".sch"),x=c?c.scrollLeft:0;e.innerHTML=s[1]();const n=e.querySelector(".sch");if(n)n.scrollLeft=x}
+// ── рух від гортання: рядок, що заїжджає знизу, росте разом із пальцем, а коли гортають назад, зменшується.
+// Гортання спинилося — усе видиме доростає до справжнього розміру, щоб недомальована смужка не вводила в оману.
+const FXS=".pod>button,.rk>button,.du,.bf>div:not(.stx),.rg,.dn,.ty button,.rn>button,.gp>div,.nn>button,.rc4 button";
+let FX=[],fxR=0,fxT=0,fxY=0,fxD=1,fxI=0,fxM=true;                         // елементи, кадр, час кадру, позиція, напрям, коли востаннє гортали, чи переміряти
+const fxSet=(o,p)=>{o.p=p;o.e.style.setProperty("--p",p.toFixed(3));if(o.dn)o.e.classList.toggle("mv",p<1)};
+function fxAdd(root,still){if(RM)return;FX=FX.filter(o=>o.e.isConnected);
+ root.querySelectorAll(FXS).forEach(e=>{if(e.closest(".stx"))return;const o={e,p:1,g:0,y:0,h:0,x:0,dn:e.classList.contains("dn")};if(still)o.g=1;else fxSet(o,0);FX.push(o)});fxM=true;fxGo()}
+function fxGo(){if(!fxR){fxT=0;fxR=requestAnimationFrame(fxTick)}}
+function fxTick(now){fxR=0;const el=$("statp");if(!el.classList.contains("on"))return;
+ const y=el.scrollTop,H=el.clientHeight,w=el.clientWidth,low=y+H,dk=w<900?64:30,dt=Math.min(64,fxT?now-fxT:16);fxT=now;
+ if(fxM){fxM=false;for(const o of FX){let t=0,l=0;for(let n=o.e;n&&n!==el;n=n.offsetParent){t+=n.offsetTop;l+=n.offsetLeft}o.y=t;o.x=l/w*.3;o.h=o.e.offsetHeight}}
+ if(y!==fxY){fxD=y>fxY?1:-1;fxY=y;fxI=now}
+ const idle=now-fxI>170,k=1-Math.exp(-dt/85);let more=!idle;
+ for(const o of FX){const s=low-o.y;let t=s<=dk?0:Math.max(0,Math.min(1,(s-dk)/Math.max(H*.46,o.h)*(1+o.x)-o.x));
+  if(s<=0)o.g=0;else if(idle&&s>24)o.g=1;else o.g=fxD>0?Math.max(o.g,t):Math.min(o.g,t);
+  if(o.p===o.g)continue;const d=o.g-o.p;fxSet(o,s<=-H||Math.abs(d)<.004?o.g:o.p+d*k);if(o.p!==o.g)more=true}
+ if(more)fxR=requestAnimationFrame(fxTick)}
+$("statp").addEventListener("scroll",fxGo,{passive:true});
+if(window.ResizeObserver)new ResizeObserver(()=>{fxM=true;fxGo()}).observe(box());
+// головні числа добігають до свого значення один раз, коли сторінка відкрилася
+function count(){if(RM)return;const L=[...document.querySelectorAll("#stat-s0 b")].map(e=>{const f=e.textContent,m=f.match(/\d[\d\s\u00a0\u202f]*(?:,\d+)?/);return m&&{e,f,m:m[0].trimEnd(),v:+m[0].replace(/[^\d,]/g,"").replace(",",".")}}).filter(Boolean),t0=performance.now();
+ const st=()=>{const q=Math.min(1,(performance.now()-t0)/1100),z=1-(1-q)**4;for(const o of L)o.e.textContent=q<1?o.f.replace(o.m,o.m.includes(",")?(o.v*z).toLocaleString("uk-UA",{minimumFractionDigits:1,maximumFractionDigits:1}):nf(o.v*z)):o.f;if(q<1&&L[0]&&L[0].e.isConnected)requestAnimationFrame(st)};st()}
+
+// ── підказка один раз на браузер: палець натискає на смужку, під нею з'являються товари.
+// Обробник смужки викликаємо напряму, без події click, тож теплова карта й історія візиту цього натискання не бачать.
+let DM=0,dmT=0,dmA=0,dmUI=null;                                             // DM: 0 чекаємо, 1 показуємо, 2 уже не треба
+const dmOff=()=>/[?&](replay=1|preview=1|heat=1|edit=)/.test(location.search);
+const dmFree=()=>$("statp").classList.contains("on")&&!$("sheet").classList.contains("show")&&document.visibilityState==="visible";
+function demo(){clearInterval(dmT);if(DM||dmOff()||LS.get("statDemo",0)){DM=2;return}const t0=dmA=performance.now();let own=false,auto=false;
+ dmT=setInterval(()=>{const now=performance.now();if(DM){clearInterval(dmT);return}if(!dmFree()){dmA=now;return}
+  const el=$("statp"),H=innerHeight,ok=[...document.querySelectorAll("#statIn .rk>button,#statIn .rg,#statIn .du")].find(e=>{const r=e.getBoundingClientRect();return r.top>H*.2&&r.bottom<H*.6});
+  if(el.scrollTop>4&&!auto)own=true;
+  if(ok&&now-Math.max(fxI,dmA)>650&&now-t0>1500){clearInterval(dmT);dmRun(ok);return}
+  // нічого не гортають: самі під'їжджаємо до першої смужки
+  if(!own&&!auto&&now-t0>3200){const b=document.querySelector("#stat-race .rk>button");if(b){auto=true;el.scrollBy({top:b.getBoundingClientRect().top-H*.36,behavior:RM?"auto":"smooth"})}}},150)}
+function dmRun(b){DM=1;const du=b.matches(".du"),bar=du?b.querySelector("[data-i]"):b.querySelector("em,.gx")||b,r=bar.getBoundingClientRect(),f=document.createElement("div"),t=document.createElement("div");
+ const x=r.left+Math.min(r.width*.55,260),y=r.top+r.height/2,y0=$("statp").scrollTop;
+ f.className="st-d";f.style.transform=`translate(${Math.min(innerWidth-40,x+90)}px,${y+150}px)`;t.className="st-t";t.setAttribute("role","status");t.innerHTML='<span>Натисни на будь-яку смужку, і під нею з\'являться товари</span><button>Зрозуміло</button>';
+ document.body.append(f,t);dmUI=[f,t];t.querySelector("button").onclick=()=>dmEnd();
+ const at=(ms,fn)=>setTimeout(()=>{if(dmUI&&dmUI[0]===f)fn()},ms);
+ at(30,()=>{f.classList.add("in");t.classList.add("in");f.style.transform=`translate(${x}px,${y}px)`});
+ at(1000,()=>{if(!dmFree()||!b.isConnected||Math.abs($("statp").scrollTop-y0)>3){dmEnd(true);return}f.classList.add("tap");LS.set("statDemo",1);if(!b.classList.contains("sel"))b.onclick({target:bar,clientX:x})});
+ at(1450,()=>f.classList.remove("in"));at(8000,()=>dmEnd())}
+// again: палець не встиг натиснути (людина гортала), покажемо, коли знову спиниться
+function dmEnd(again){const u=dmUI;if(!u)return;dmUI=null;u.forEach(e=>e.classList.remove("in"));setTimeout(()=>u.forEach(e=>e.remove()),320);DM=again?0:2;if(again)demo()}
+for(const t of ["touchstart","wheel","pointerdown","keydown"])addEventListener(t,()=>{dmA=performance.now()},{capture:true,passive:true});
+// людина сама натиснула на смужку чи сектор: показувати вже нічого
+box().addEventListener("click",e=>{if(e.isTrusted&&DM<2&&e.target.closest(".rk>button,.pod>button,.du,.bf>div,.rg,.dn path,.rn>button,.nn>button,.wl button")){LS.set("statDemo",1);if(dmUI)dmEnd();DM=2}},true);
+
+function draw(k,still){const s=SEC.find(x=>x[0]===k),e=$("stat-"+k);if(!e)return;const c=e.querySelector(".sch"),x=c?c.scrollLeft:0;e.innerHTML=s[1]();const n=e.querySelector(".sch");if(n)n.scrollLeft=x;fxAdd(e,still)}
 function render(){box().innerHTML=`<div class="sg">${SEC.filter(x=>x[0]!=="same"||sameOn()).map(([k,f,w])=>`<section class="sc ${k==="s0"?"s0":""} ${w||(k==="nine"&&!sameOn())?"w2":""}" id="stat-${k}">${f()}</section>`).join("")}</div>
- <p class="st-f">Рахуємо товари зі знижкою, які є в нашій базі, станом на ${new Date(D.at).toLocaleString("uk-UA",{timeZone:"Europe/Kyiv",day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"})}. Це не весь асортимент магазинів. Тип товару визначаємо за назвою, тож інколи можемо помилитися. Магазини, де менш як ${MIN} акційних товарів, не змагаються за середні показники.</p>`}
+ <p class="st-f">Рахуємо товари зі знижкою, які є в нашій базі, станом на ${new Date(D.at).toLocaleString("uk-UA",{timeZone:"Europe/Kyiv",day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"})}. Це не весь асортимент магазинів. Тип товару визначаємо за назвою, тож інколи можемо помилитися. Магазини, де менш як ${MIN} акційних товарів, не змагаються за середні показники.</p>`;FX=[];fxY=$("statp").scrollTop;fxI=0;fxD=1;fxAdd(box());count();demo()}
 async function load(){if(busy)return;busy=true;box().innerHTML='<div class="cmp-e">Рахую знижки…</div>';
  try{const r=await fetch("/api/shopstats?v="+encodeURIComponent(DBV||""));if(!r.ok)throw r.status;D=await r.json();
   S=(D.stores||[]).filter(x=>SBY[x.s]&&!SBY[x.s].soon);if(S.length<2)throw 0;
@@ -212,12 +278,12 @@ async function load(){if(busy)return;busy=true;box().innerHTML='<div class="cmp-
  busy=false}
 
 window.STATS={show(){D?render():load()},
- metric(k){M=k;draw("race")},all(){ALL=!ALL;draw("race")},
+ metric(k){M=k;draw("race")},all(){ALL=!ALL;draw("race",!ALL)},
  open(k){BACK=null;if($("sheet").classList.contains("show"))closeSheet();statLeave();enterStore(k,null)},cmp(){statLeave();openCmp()},
  item(k){openProduct(D.rec[k])},
  waf(i){W=S[i].s;WT="";WO=0;draw("waf")},lvl(o){WO=o;WT="";draw("waf")},
  // сектор: виїжджає з кола, під ним подробиці й товари; «Решта» розкладається на дрібніші
- sec(t){if(t==="+"){this.lvl(WO+7);return}WT=WT===t?"":t;draw("waf");if(!WT)return;const x=parts(W).find(y=>y.t===t),e=toggle(document.querySelector("#stat-waf .dn"),null,W,"d",t);
+ sec(t){if(t==="+"){this.lvl(WO+7);return}WT=WT===t?"":t;draw("waf",true);if(!WT)return;const x=parts(W).find(y=>y.t===t),e=toggle(document.querySelector("#stat-waf .dn"),null,W,"d",t);
   e.querySelector(".cap>span:last-child").innerHTML=`<b>${nT(t)}</b>: ${goods(x.n)}${x.av?`, середня знижка −${p1(x.av)}%, найбільша −${x.mx}%`:""}`},
  bar(b,k,m,t){const s=SBY[k].n;let a=b.closest(".pod")||b;if(b.closest(".rn"))for(const x of b.parentNode.children)if(x.tagName==="BUTTON"&&x.offsetTop===b.offsetTop)a=x;toggle(a,b,s,m,t)},
  duo(e,row,m){const i=e.target.closest("[data-i]"),r=row.getBoundingClientRect(),n=i?+i.dataset.i:e.clientX<r.left+r.width/2?0:1;toggle(row,row,n?B:A,m,"")},
