@@ -272,6 +272,11 @@ def tg_photo(chat, img, caption, kb=None, mid=None, top=False):
     return d.get("result")
 
 
+def set_cmds():
+    tg("setMyCommands", commands=[{"command": "start", "description": "Головне меню"}, {"command": "feed", "description": "Стрічка товарів"},
+                                  {"command": "cats", "description": "Категорії"}, {"command": "my", "description": "Мої сповіщення"}])
+
+
 def hook_secret():
     return hmac.new(token().encode(), b"naradari-webhook", "sha256").hexdigest()
 
@@ -296,11 +301,12 @@ def ik(*rows):
 
 
 H = html.escape
-B_FIND, B_FEED, B_CATS, B_MY, B_SITE, B_ADM = "🔍 Пошук", "📰 Стрічка", "🗂 Категорії", "🔔 Мої сповіщення", "🔑 Код для сайту", "🛠 Адмінка"
+B_FIND, B_FEED, B_CATS, B_MY, B_ADM = "🔍 Пошук", "📰 Стрічка", "🗂 Категорії", "🔔 Мої сповіщення", "🛠 Адмінка"
+B_CODE = "🔑 Код для сайту"                                      # стара кнопка: у частини людей вона ще на екрані
 
 
 def menu(w):
-    rows = [[B_FIND, B_FEED], [B_CATS, B_MY], [B_SITE] + ([B_ADM] if w.get("is_admin") else [])]
+    rows = [[B_FIND, B_FEED], [B_CATS, B_MY]] + ([[B_ADM]] if w.get("is_admin") else [])
     return {"keyboard": [[{"text": t} for t in r] for r in rows], "resize_keyboard": True, "is_persistent": True}
 
 
@@ -484,30 +490,6 @@ def link_web(w, code):
     return True
 
 
-def new_code(w):
-    """Одноразовий код із 4 цифр на 10 хвилин."""
-    for _ in range(30):
-        c = f"{secrets.randbelow(10000):04d}"
-        if not db("GET", f"watchers?code=eq.{c}&code_exp=gt.{quote(now())}&select=id"):
-            db("PATCH", f"watchers?id=eq.{w['id']}", {"code": c, "code_exp": now(10 / 1440)}, "return=minimal")
-            return c
-    raise RuntimeError("немає вільних кодів")
-
-
-def code_text(w):
-    return (f"🔑 Код для сайту: <code>{new_code(w)}</code>\n\nВведи його на сайті: кружечок Telegram у кінці магазинів. "
-            "Діє 10 хвилин і лише один раз. Нікому його не надсилай.")
-
-
-def tries(k, lim, mins=10):
-    """Захист від підбору коду: не більше lim спроб за mins хвилин."""
-    t = quote(now(-mins / 1440))
-    if count(f"link_tries?select=id&k=eq.{k}&t=gte.{t}") >= lim:
-        return False
-    db("POST", "link_tries", [{"k": k}], "return=minimal")
-    return True
-
-
 def need(w):
     if not w["id"]:
         raise NoTables()
@@ -664,11 +646,11 @@ def scr_my(w):
     need(w)
     L = db("GET", f"watches?watcher_id=eq.{w['id']}&select=id,title,emoji,min_discount&order=id")
     if not L:
-        return "🔔 <b>Мої сповіщення</b>\n\nПоки порожньо. Напиши назву товару або вибери категорію, і я стежитиму за знижками.", ik([("🗂 Вибрати категорію", "cp:0")], [("🏪 Мої магазини", "sts"), ("🛍 Усі знижки", "wa")], [("🧪 Тестове сповіщення", "test")])
+        return "🔔 <b>Мої сповіщення</b>\n\nПоки порожньо. Вибери магазини й категорії або напиши назву товару, і я стежитиму за знижками.", ik([("▶️ Вибрати магазини й категорії", "o1")], [("🧪 Тестове сповіщення", "test")])
     t = f"🔔 <b>Мої сповіщення</b> · {len(L)}" + ("\n⏸ Зараз на паузі" if w["paused"] else "") + f"\nМагазини: {H(', '.join(w['stores'])) if w.get('stores') else 'усі'}\n\nНатисни, щоб змінити або прибрати:"
     return t, ik(*[[(f"{x['emoji'] or '🔎'} {x['title']} · від {x['min_discount']}%"[:60], f"w:{x['id']}")] for x in L],
-                 [("▶️ Увімкнути" if w["paused"] else "⏸ Пауза", "pause"), ("🗂 Додати", "cp:0")],
-                 [("🏪 Мої магазини", "sts"), ("🧪 Тестове сповіщення", "test")])
+                 [("▶️ Увімкнути" if w["paused"] else "⏸ Пауза", "pause"), ("➕ Додати", "o2:0")],
+                 [("🏪 Мої магазини", "sts"), ("🧪 Тестове сповіщення", "test")], [("🔌 Відключити сайт", "unl")])
 
 
 def scr_watch(w, i):
@@ -684,9 +666,50 @@ def scr_watch(w, i):
 
 
 HELLO = ("📡 <b>На радарі</b>: знижки з усіх магазинів в одному місці.\n\n"
-         "• Напиши назву товару, наприклад <i>кава</i>, і я покажу найбільші знижки.\n"
-         "• «📰 Стрічка»: гортай товари з фото.\n"
-         "• Натисни «Стежити», і я напишу, коли з'явиться нова знижка або ціна впаде ще нижче.")
+         "Вибери магазини й категорії або напиши назву товару, наприклад <i>кава</i>. "
+         "Я напишу, коли з'явиться нова знижка або ціна впаде ще нижче.")
+
+
+# ── перші кроки після Start: спершу магазини, потім категорії або конкретний товар
+def scr_start(w):
+    need(w)
+    me = set(w.get("stores") or [])
+    L = [x for x in S["STORES"] if x["ready"] and not x.get("custom")]
+    t = "🏪 <b>Крок 1 з 2. У яких магазинах шукати?</b>\n\n" + (f"Вибрано: {len(me)}. Можна додати ще або йти далі." if me else "Натисни на свої магазини. Якщо не вибереш жодного, шукатиму в усіх.")
+    return t, ik(*[[(("✅ " if x["name"] in me else "") + x["name"], f"os:{x['key']}") for x in L[j:j + 2]] for j in range(0, len(L), 2)],
+                 [("↺ Усі магазини", "os:-")] if me else [], [("Далі ➡️", "o2:0")])
+
+
+def scr_want(w, page=0):
+    need(w)
+    n = 16
+    have = {x["title"].lower() for x in db("GET", f"watches?watcher_id=eq.{w['id']}&select=title")}
+    mark = lambda t, e: ("✅ " if t.lower() in have else e + " ") + t
+    L = list(enumerate(CATS))[page * n:(page + 1) * n]
+    nav = ([("← Назад", f"o2:{page - 1}")] if page else []) + ([("Ще категорії →", f"o2:{page + 1}")] if (page + 1) * n < len(CATS) else [])
+    t = ("🎯 <b>Крок 2 з 2. Що тебе цікавить?</b>\n\nНатисни на категорії, можна кілька.\n"
+         "Або просто напиши мені назву товару, наприклад <i>кава в зернах</i>, і вибери той, за яким стежити.")
+    return t, ik([(mark(ANY["title"], ANY["emoji"]), f"oc:-:{page}")], *[[(mark(c["n"], c["e"]), f"oc:{i}:{page}") for i, c in L[j:j + 2]] for j in range(0, len(L), 2)],
+                 nav, [("🏪 Магазини", "o1"), ("✅ Готово", "o3")])
+
+
+def flip_want(w, ci, page):
+    """Категорія у кроці 2: натиснув — стежу, натиснув ще раз — прибрав."""
+    sp = spec_cat(ci) if ci is not None else ANY
+    old = [x["id"] for x in db("GET", f"watches?watcher_id=eq.{w['id']}&select=id,title") if x["title"].lower() == sp["title"].lower()]
+    if old:
+        db("DELETE", f"watches?id=in.({','.join(map(str, old))})&watcher_id=eq.{w['id']}", prefer="return=minimal")
+    else:
+        add_watch(w["id"], sp, 10 if ci is not None else 50)
+    return (*scr_want(w, page), "Прибрано" if old else "Додано на радар")
+
+
+def scr_begin(w):
+    """Що показати після Start: нові проходять кроки, решта бачить свої сповіщення."""
+    if db("GET", f"watches?watcher_id=eq.{w['id']}&select=id&limit=1"):
+        return scr_my(w)
+    return scr_want(w) if w.get("stores") else scr_start(w)
+
 
 
 # ═════════════════════════ TELEGRAM: АДМІНКА ═════════════════════════
@@ -956,20 +979,20 @@ def on_text(w, chat, t):
         if re.fullmatch(r"w_[\w-]{16,40}", arg):
             need(w)
             ok = link_web(w, arg[2:])
-            send(chat, "✅ Браузер підключено. Знижки за твоїми сповіщеннями приходитимуть сюди." if ok
-                 else "Посилання застаріло. Натисни «Підключити Telegram» на сайті ще раз.", menu(w))
-            return send(chat, *scr_my(w))
+            send(chat, "✅ Сайт підключено. Знижки приходитимуть сюди." if ok
+                 else "Посилання із сайту застаріло. Натисни на сайті «Відкрити бота» ще раз.", menu(w))
+            if ok:
+                w = db("GET", f"watchers?id=eq.{w['id']}&select=*")[0]      # разом із браузером могли прийти вибрані магазини
+            return send(chat, *scr_begin(w))
         send(chat, HELLO, menu(w))
         if w["id"]:
-            send(chat, code_text(w))
-        elif w["is_admin"]:
-            send(chat, NO_DB + NO_DB_ADM)
-        return send(chat, *scr_admin()) if w["is_admin"] else show_feed(w, chat)
+            return send(chat, *scr_begin(w))
+        return send(chat, NO_DB + NO_DB_ADM) if w["is_admin"] else show_feed(w, chat)
     if t == B_ADM or t == "/admin":
         if w["is_admin"]:
             return send(chat, *scr_admin())
         return send(chat, "Ця команда лише для адміна.", menu(w))
-    if t in (B_FIND, B_FEED, B_CATS, B_MY, B_SITE, "/feed", "/top", "/cats", "/my", "/code", "/help") and st:
+    if t in (B_FIND, B_FEED, B_CATS, B_MY, B_CODE, "/feed", "/top", "/cats", "/my", "/code", "/help") and st:
         set_state(w, {})
     if t == B_FIND:
         return send(chat, "🔍 Напиши, що шукаєш. Наприклад: <i>кава в зернах</i>, <i>підгузки 4</i>, <i>Finish</i>")
@@ -981,9 +1004,8 @@ def on_text(w, chat, t):
         return send(chat, *scr_cats())
     if t in (B_MY, "/my"):
         return send(chat, *scr_my(w))
-    if t in (B_SITE, "/code"):
-        need(w)
-        return send(chat, code_text(w), ik([("🌐 Відкрити сайт", site_url())]))
+    if t in (B_CODE, "/code"):
+        return send(chat, "Код більше не потрібен. На сайті натисни кружечок Telegram, а потім «Відкрити бота».", menu(w))
     if t.startswith("/"):
         return send(chat, HELLO, menu(w))
     if w["is_admin"] and st.get("await") == "bc":
@@ -1079,6 +1101,23 @@ def on_cb(w, chat, mid, d, msg):
         me = [] if p[1] == "-" else [x for x in me if x != nm] if nm in me else me + [nm]
         w["stores"] = set_stores(w["id"], me)
         return (*scr_stores(w), "")
+    if p[0] == "os":
+        need(w)
+        me, nm = list(w.get("stores") or []), skey(p[1])
+        me = [] if p[1] == "-" else [x for x in me if x != nm] if nm in me else me + [nm]
+        w["stores"] = set_stores(w["id"], [x for x in me if x])
+        return (*scr_start(w), "")
+    if p[0] == "o1":
+        return (*scr_start(w), "")
+    if p[0] == "o2":
+        return (*scr_want(w, n[0]), "")
+    if p[0] == "oc":
+        need(w)
+        if p[1] != "-" and n[0] >= len(CATS):
+            return None, None, ""
+        return flip_want(w, None if p[1] == "-" else n[0], n[-1])
+    if p[0] == "o3":
+        return (*scr_my(w), "Готово")
     if p[0] == "test":
         need(w)
         try:
@@ -1284,6 +1323,10 @@ def api_cron():
     notify.daily()                                            # запасний шлях: якщо о 00:00 підсумок не пішов, піде вранці
     import compare
     compare.refresh()                                         # база змінилась — перерахувати однакові товари в різних магазинах
+    try:
+        set_cmds()                                            # меню команд бота завжди таке, як у коді
+    except TgErr:
+        pass
     if not has_db():
         return jsonify({"ok": True, "skipped": False, "note": "немає таблиць сповіщень"})
     try:
@@ -1351,7 +1394,6 @@ def api_watch():
 
 
 def _watch(b, act, th):
-    ip = hashlib.sha256(("ip" + (request.headers.get("X-Forwarded-For") or request.remote_addr or "").split(",")[0].strip()).encode()).hexdigest()[:20]
     r = db("GET", f"watcher_tokens?token_hash=eq.{th}&select=watchers(*)")
     w = r[0]["watchers"] if r else None
 
@@ -1375,43 +1417,14 @@ def _watch(b, act, th):
         return spec_cat(ci, None if b.get("sub") is None else int(b["sub"]))
     if act == "preview":
         return jsonify(find(spec(), 4, max(1, min(90, int(b.get("min") or 10))), (w or {}).get("stores")))
-    if act in ("add", "link", "code", "stores") and not w:
+    if act in ("add", "link", "stores") and not w:
         w = db("POST", "watchers", [{}])[0]
         db("POST", "watcher_tokens", [{"token_hash": th, "watcher_id": w["id"]}], "return=minimal")
     if act == "link":
         code = secrets.token_urlsafe(18)
         db("PATCH", f"watchers?id=eq.{w['id']}", {"link_code": code, "link_exp": now(1 / 24)}, "return=minimal")
         return jsonify({"url": f"https://t.me/{BOT}?start=w_{code}"})
-    if act == "nick":
-        # бот може написати лише тому, хто вже натискав Start: таке правило Telegram
-        nick = str(b.get("nick") or "").strip().lstrip("@").lower().removeprefix("https://t.me/")
-        if not re.fullmatch(r"[a-z0-9_]{4,32}", nick):
-            raise Err("Нік пишеться латиницею, наприклад @ivan_2000. За номером телефону Telegram не дозволяє писати")
-        if not tries("n" + ip, 4) or not tries("u" + nick, 4):
-            raise Err("Забагато спроб. Зачекай 10 хвилин або натисни Start у боті")
-        r2 = db("GET", f"watchers?username=eq.{nick}&chat_id=not.is.null&blocked=is.false&select=id,chat_id")
-        if r2:
-            try:
-                send(r2[0]["chat_id"], code_text(r2[0]) + "\n\nЯкщо це не ти входиш на сайт, просто не вводь код.")
-            except TgErr as e:
-                gone(r2[0]["id"], e)
-        return jsonify({"ok": True})
-    if act == "code":
-        c = str(b.get("code") or "").strip()
-        if not re.fullmatch(r"\d{4}", c):
-            raise Err("Код складається з 4 цифр")
-        if not tries("c" + ip, 5) or not tries("c-all", 40):
-            raise Err("Забагато спроб. Зачекай 10 хвилин")
-        me = db("PATCH", f"watchers?code=eq.{c}&code_exp=gt.{quote(now())}&chat_id=not.is.null", {"code": None, "code_exp": None})
-        if not me:
-            raise Err("Код не підійшов або застарів. Візьми новий у боті")
-        merge(w["id"], me[0]["id"])
-        w = db("GET", f"watchers?id=eq.{me[0]['id']}&select=*")[0]
-        try:
-            send(w["chat_id"], "✅ Браузер підключено до твоїх сповіщень.\nЯкщо це не ти, натисни кнопку нижче.", ik([("🚫 Відключити браузери", "unl")], [("🔔 Мої сповіщення", "my")]))
-        except TgErr:
-            pass
-    elif act == "stores":
+    if act == "stores":
         L = b.get("stores")
         w["stores"] = set_stores(w["id"], [str(x)[:60] for x in L][:60] if isinstance(L, list) else [])
     elif w and act == "test":
@@ -1533,10 +1546,7 @@ def api_admin_tg():
                     return jsonify({"error": f"Токен від іншого бота: @{me.get('username')}, а потрібен @{BOT}"}), 400
                 u = site_url()
                 tg("setWebhook", url=u + "/api/tg", secret_token=hook_secret(), allowed_updates=["message", "callback_query"], drop_pending_updates=True)
-                tg("setMyCommands", commands=[{"command": "start", "description": "Головне меню"}, {"command": "feed", "description": "Стрічка товарів"},
-                                              {"command": "top", "description": "Найбільші знижки"},
-                                              {"command": "cats", "description": "Категорії"}, {"command": "my", "description": "Мої сповіщення"},
-                                              {"command": "code", "description": "Код для сайту"}])
+                set_cmds()
                 tg("setMyShortDescription", short_description="Знижки з усіх магазинів. Скажи, що цікавить, і я напишу, коли подешевшає.")
                 tg("setMyDescription", description="📡 Стежу за знижками в магазинах України. Напиши назву товару або вибери категорію, і я повідомлю про нову знижку.")
                 tg("setChatMenuButton", menu_button={"type": "web_app", "text": "Сайт", "web_app": {"url": u}})

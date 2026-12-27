@@ -4492,6 +4492,52 @@ def api_admin_head():
     return jsonify({"ok": True, "head": head_cfg(), "icons": head_icons(), "def": clean_head(None)})
 
 
+# ── застосунок: за яким словом у пошуку пропонувати поставити сайт на головний екран ──
+APP_DEF = {"on": True, "words": ["мівіна"], "title": "Постав «На радарі» на екран", "text": "Відкривай знижки одним дотиком, як звичайний застосунок. Без магазину застосунків і без реєстрації."}
+_app_c = {"t": 0, "v": None}
+
+
+def clean_app(v):
+    v = v if isinstance(v, dict) else {}
+    line = lambda x, n: " ".join(x.split())[:n] if isinstance(x, str) else ""
+    words = v["words"] if isinstance(v.get("words"), list) else APP_DEF["words"]
+    return {"on": v["on"] if isinstance(v.get("on"), bool) else APP_DEF["on"],
+            "words": [w for w in dict.fromkeys(line(x, 40).lower() for x in words) if len(w) > 1][:20],
+            "title": line(v.get("title"), 60) or APP_DEF["title"], "text": line(v.get("text"), 200) or APP_DEF["text"]}
+
+
+def app_cfg():
+    if _app_c["v"] is None or time.time() - _app_c["t"] > 60:
+        try:
+            _app_c["v"] = clean_app((supa_req("GET", "meta?k=eq.app&select=v").json() or [{}])[0].get("v") if supa_on() else load_admin()["site"].get("app"))
+        except Exception:
+            _app_c["v"] = _app_c["v"] or clean_app(None)
+        _app_c["t"] = time.time()
+    return _app_c["v"]
+
+
+def api_admin_app():
+    if request.method == "POST":
+        v = clean_app(request.get_json(silent=True))
+        if v["on"] and not v["words"]:
+            return jsonify({"error": "Впиши хоча б одне слово або вимкни підказку"}), 400
+        if PUBLIC and not supa_on():
+            return jsonify({"error": "Немає SUPABASE_SERVICE_KEY — зберегти ніде"}), 503
+        try:
+            if supa_on():
+                supa_req("POST", "meta?on_conflict=k", data=json.dumps([{"k": "app", "v": v}], ensure_ascii=False).encode(),
+                         headers={"Prefer": "resolution=merge-duplicates,return=minimal"})
+            else:
+                with _admin_lock:
+                    ad = load_admin()
+                    ad["site"]["app"] = v
+                    save_admin(ad)
+            _app_c.update(t=time.time(), v=v)
+        except Exception as e:
+            return jsonify({"error": "База не відповіла, не збережено: " + str(e)[:150]}), 502
+    return jsonify({"ok": True, "app": app_cfg(), "def": clean_app(None)})
+
+
 def dock_buttons():
     """Іконки й назви кнопок прямо з mobile.html, щоб копія дока в адмінці завжди збігалася із сайтом."""
     nav = re.search(r'<nav class="tabs".*?</nav>', (_ROOT / "mobile.html").read_text(encoding="utf-8"), re.S).group(0)
@@ -5083,6 +5129,7 @@ app.add_url_rule("/api/admin/ai_chats", view_func=api_admin_ai_chats, methods=["
 app.add_url_rule("/api/admin/ai_tab", view_func=api_admin_ai_tab, methods=["POST"])
 app.add_url_rule("/api/admin/dock", view_func=api_admin_dock, methods=["GET", "POST"])
 app.add_url_rule("/api/admin/head", view_func=api_admin_head, methods=["GET", "POST"])
+app.add_url_rule("/api/admin/app", view_func=api_admin_app, methods=["GET", "POST"])
 app.add_url_rule("/api/admin/ui", view_func=api_admin_ui, methods=["POST"])
 app.add_url_rule("/api/admin/ai_cfg", view_func=api_admin_ai_cfg, methods=["GET", "POST"])
 app.add_url_rule("/api/ai/pick", view_func=api_ai_pick, methods=["POST"])
@@ -6062,7 +6109,7 @@ def api_an_admin():
 _ADMIN_ACTIONS = [("/api/admin/login", "Вхід в адмінку"), ("/admin/logout", "Вихід з адмінки"), ("/api/admin/db/clear", "Очищення бази"),
                   ("/api/admin/shops", "Зміна магазинів і категорій"), ("/api/admin/supabase/push", "Вивантаження бази в Supabase"),
                   ("/api/admin/supabase/test", "Перевірка звʼязку з Supabase"), ("/api/admin/supabase", "Ключі Supabase"),
-                  ("/api/admin/intro", "Налаштування заставки"), ("/api/admin/ui", "Звуки й кольори сайту"), ("/api/admin/dock", "Нижній док"), ("/api/admin/head", "Верхня шапка"), ("/api/admin/contacts", "Контакти на сайті"), ("/api/admin/feedback", "Відгуки гостей"), ("/api/admin/ai_", "Налаштування ШІ"), ("/api/admin/compare", "Вкладка «Порівняння»"), ("/api/admin/an/label", "Мітка відвідувача"), ("/api/admin/logs", "Журнал"),
+                  ("/api/admin/intro", "Налаштування заставки"), ("/api/admin/ui", "Звуки й кольори сайту"), ("/api/admin/dock", "Нижній док"), ("/api/admin/head", "Верхня шапка"), ("/api/admin/contacts", "Контакти на сайті"), ("/api/admin/feedback", "Відгуки гостей"), ("/api/admin/app", "Підказка «На головний екран»"), ("/api/admin/ai_", "Налаштування ШІ"), ("/api/admin/compare", "Вкладка «Порівняння»"), ("/api/admin/an/label", "Мітка відвідувача"), ("/api/admin/logs", "Журнал"),
                   ("/api/admin", "Дія в адмінці"), ("/api/job", "Запуск задачі"), ("/api/update", "Оновлення бази"),
                   ("/api/custom", "Магазин користувача"), ("/api/site", "Налаштування сайту"), ("/api/github", "Публікація на GitHub")]
 _SECRET_KEYS = re.compile(r"pass|key|token|secret|pw", re.I)
@@ -7235,7 +7282,7 @@ def api_site():
     st = load_admin()["site"]
     it = get_intro()
     mq = ui_cfg()["mq"]
-    return jsonify({"marquee_speed": st.get("marquee_speed", 25) if mq is None else mq, "ai_chat": bool(ai_key()), "ai_tab": ai_enabled(), "cmp_tab": compare.enabled(), "dock": dock_cfg(), "head": head_cfg(), "contacts": contacts.cfg(),
+    return jsonify({"marquee_speed": st.get("marquee_speed", 25) if mq is None else mq, "ai_chat": bool(ai_key()), "ai_tab": ai_enabled(), "cmp_tab": compare.enabled(), "dock": dock_cfg(), "head": head_cfg(), "contacts": contacts.cfg(), "app": app_cfg(),
                     "ai_free": ai_cfg().get("key") == "site" and bool(ai_key()), "ai": bool((st.get("ai_key") or "").strip()) and not PUBLIC,
                     "public": PUBLIC, "admin": is_admin(), "intro": it["on"], "intro_cfg": it["cfg"], "ui": ui_cfg(),
                     "db": db_version()})
@@ -7278,7 +7325,7 @@ def icons_stats():
 @app.route("/icons/<fn>")
 def icons_file(fn):
     """Логотип сайту: іконка вкладки, іконка на екрані телефона."""
-    if fn not in ("logo.svg", "favicon-32.png", "icon-180.png", "icon-512.png", "telegram.png"):
+    if fn not in ("logo.svg", "favicon-32.png", "icon-180.png", "icon-192.png", "icon-512.png", "telegram.png"):
         return "", 404
     r = Response((_ROOT / "icons" / fn).read_bytes(), mimetype="image/svg+xml" if fn.endswith("svg") else "image/png")
     r.headers["Cache-Control"] = "public, max-age=86400"
@@ -7292,9 +7339,12 @@ def favicon():
 
 @app.route("/manifest.webmanifest")
 def manifest():
-    r = jsonify({"name": "На радарі: знижки з усіх магазинів", "short_name": "На радарі", "start_url": "/", "display": "standalone",
+    base = re.sub(r"^http:", "https:", request.url_root) if request.headers.get("X-Forwarded-Proto") == "https" else request.url_root
+    r = jsonify({"name": "На радарі: знижки з усіх магазинів", "short_name": "На радарі", "id": "/", "start_url": "/", "scope": "/", "display": "standalone", "lang": "uk",
                  "background_color": "#ffffff", "theme_color": "#ffffff",
-                 "icons": [{"src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}]})
+                 "icons": [{"src": f"/icons/icon-{n}.png", "sizes": f"{n}x{n}", "type": "image/png", "purpose": "any"} for n in (192, 512)],
+                 # завдяки цьому сторінка в Chrome бачить, чи застосунок уже встановлено (getInstalledRelatedApps)
+                 "related_applications": [{"platform": "webapp", "url": base + "manifest.webmanifest", "id": base}]})
     r.mimetype = "application/manifest+json"
     return r
 

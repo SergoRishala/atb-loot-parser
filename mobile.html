@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="icon" href="/icons/logo.svg?v=25.40" type="image/svg+xml"><link rel="alternate icon" href="/icons/favicon-32.png?v=25.40"><link rel="apple-touch-icon" href="/icons/icon-180.png?v=25.40"><link rel="manifest" href="/manifest.webmanifest"><meta name="apple-mobile-web-app-title" content="На радарі">
+<link rel="icon" href="/icons/logo.svg?v=25.41" type="image/svg+xml"><link rel="alternate icon" href="/icons/favicon-32.png?v=25.41"><link rel="apple-touch-icon" href="/icons/icon-180.png?v=25.41"><link rel="manifest" href="/manifest.webmanifest"><meta name="apple-mobile-web-app-title" content="На радарі">
 <title>На радарі: знижки з усіх магазинів</title>
 <meta name="description" content="Знижки з АТБ, Сільпо, Єви, аптек та інших магазинів в одному місці. Постав товар на радар і дізнайся першим, коли він подешевшає.">
 <meta property="og:title" content="На радарі: знижки з усіх магазинів"><meta property="og:image" content="https://naradari.vercel.app/icons/icon-512.png">
@@ -417,6 +417,8 @@ details.aisteps summary{list-style:none;cursor:pointer;font-weight:600;color:#3c
 .al-r .tx{flex:1;min-width:0}.al-r .tx>span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:600}.al-r .tx small{display:block;color:#55595f;font-size:13px;margin-top:2px}.al-r .tx small b{color:#111}.al-r .tx small i{font-style:normal;color:var(--red);font-weight:700}
 .al-r .bl{width:44px;height:44px;border-radius:50%;background:#111;color:#fff;display:flex;align-items:center;justify-content:center;flex:none;font-size:18px}.al-r .ok .bl{background:#127a3a}
 .a2h{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px 14px;border-radius:18px;background:#EAF7EF;color:#0c3a20;margin:14px 0 4px;font-size:14px;line-height:1.35}.a2h img{width:46px;height:46px;border-radius:12px;flex:none}.a2h b{display:block;font-size:16px;color:#06240f}
+.a2c{display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding:14px 16px;border-radius:22px;background:#EAF7EF;color:#0c3a20;margin-bottom:18px}.a2c img{width:46px;height:46px;border-radius:12px;flex:none}.a2c div{flex:1;min-width:150px}.al .a2c h4{margin:0 0 2px;font-size:16px;color:#06240f}.a2c p{margin:0;font-size:14px;line-height:1.35}.a2c .go{height:44px;padding:0 18px;border-radius:14px;background:#127a3a;color:#fff;font-weight:700;font-size:15px}
+.a2d{position:fixed;inset:0;z-index:950;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.5);animation:a2d .2s}.a2d>div{width:100%;max-width:340px;max-height:100%;overflow:auto;padding:24px 20px 18px;border-radius:28px;background:#fff;color:#111;text-align:center}.a2d img{width:76px;height:76px;border-radius:20px}.a2d h3{margin:14px 0 6px;font-size:21px;line-height:1.25}.a2d p{margin:0 0 18px;font-size:15px;line-height:1.45;color:#55595f}.a2d .btn{font-size:16.5px}.a2d .btn+.btn{margin-top:8px}@keyframes a2d{from{opacity:0}}@media(prefers-reduced-motion:reduce){.a2d{animation:none}}
 .a2s{margin:4px 0 18px;padding:0;list-style:none;font-size:17px;line-height:1.3;font-weight:600}.a2s li{display:flex;align-items:center;gap:14px;padding:11px 0}.a2s svg{flex:none;box-sizing:content-box;padding:10px;border-radius:14px;background:#EAF7EF;color:#0c5a2c}.a2s small{display:block;margin-top:3px;font-size:14px;font-weight:500;color:#6b6f76}.rdp-f{position:relative;z-index:3;margin-top:auto;padding:0 16px calc(18px + env(safe-area-inset-bottom,0px));text-align:center}
 .rdp-f button{max-width:420px;width:100%;height:54px;border-radius:18px;background:#4aff8c;color:#03130a;font-weight:800;font-size:17px}
 @media(prefers-reduced-motion:reduce){.rdp .rd-b.on .rd-a{animation:none}}
@@ -433,9 +435,8 @@ body:not(.alok) .alx{display:none!important}
 .al-min button{height:36px;padding:0 13px;border-radius:12px;background:var(--pill);font-weight:700;font-size:14px;color:#111}.al-min button.on{background:#111;color:#fff}
 .al-c{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px}.al-c button{min-height:40px;padding:0 13px;border-radius:14px;background:#F4F5F7;font-weight:600;font-size:14px}.al-c button.on{background:#111;color:#fff}
 .al-con{padding:18px 16px;border-radius:22px;background:#EAF5FF;margin-bottom:18px;color:#0b3a5e}.al-con h4{margin:0 0 4px!important;font-size:19px!important;color:#06263f}.al-con p{margin:0 0 12px;font-size:14px;line-height:1.4}
-.al-con .go{display:block;width:100%;height:52px;border-radius:16px;background:#2AABEE;color:#04273a;font-weight:800;font-size:17px;margin-bottom:16px}
+.al-con .go{display:block;width:100%;height:52px;border-radius:16px;background:#2AABEE;color:#04273a;font-weight:800;font-size:17px}
 .al-con label{display:block;font-weight:700;font-size:14px;margin:0 0 6px;color:#06263f}.al-con .al-f input{background:#fff}.al-con .al-f{margin-bottom:14px}.al-con form:last-child .al-f{margin-bottom:0}
-#alCode{text-align:center;font-size:24px;font-weight:800;letter-spacing:10px;padding-left:20px}
 .al-bt{display:flex;gap:8px;margin-top:12px}.al-bt button{flex:1;min-height:44px;border-radius:14px;background:#fff;font-weight:700;font-size:14px;color:#06263f;padding:0 8px}
 .al-st{display:flex;flex-wrap:wrap;gap:8px}.al-st button{display:flex;align-items:center;gap:8px;min-height:44px;padding:4px 14px 4px 5px;border-radius:22px;background:#F4F5F7;font-weight:600;font-size:14px}.al-st button.on{background:#111;color:#fff}
 .al-st .slogo{position:static;width:34px;height:34px;border:0;box-shadow:none;flex:none}.al-n{font-size:14px;color:#6b6f76;margin:-4px 0 10px;line-height:1.4}
@@ -1217,7 +1218,7 @@ body.shopson .shade{z-index:701}body.shopson .sheet{z-index:702}body.shopson .to
   <form class="sform" id="sform" action="javascript:void 0" onsubmit="event.preventDefault();doSearch();return false"><label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
    <input id="q" placeholder="Пошук товарів або брендів" autocomplete="off" enterkeyhint="search"><button type="button" class="clr hidden" id="qx" aria-label="Очистити">✕</button><button type="button" class="sgo ex hidden" id="qex">Точний</button><button type="submit" class="sgo" id="qgo">Пошук</button></label></form>
   <button class="round" onclick="openSort()" aria-label="Сортувати"><svg id="sortIc" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#222" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/></svg><span class="dot hidden" id="sortDot"></span></button>
-  <span class="sver" id="sver" title="Версія сайту">v 25.40</span>
+  <span class="sver" id="sver" title="Версія сайту">v 25.41</span>
  </div>
  <div id="dbView" class="dbv hidden"><div class="dbv-h"><b>🗄 База товарів</b><input id="dbq" placeholder="Пошук у базі: назва, магазин, акція…" oninput="dbRender(0)" autocomplete="off">
   <select id="dbs" onchange="dbRender(0)"></select><span id="dbn" class="dbn"></span><button class="xbtn" onclick="closeDbView()">✕</button></div>
@@ -2542,15 +2543,38 @@ function cartView(){
 }
 // сайт на головному екрані: де браузер дозволяє (Android, Chrome) — одна кнопка, на iPhone сайт сам себе поставити не може, тож показуємо кроки
 let A2H=null;const inApp=()=>matchMedia("(display-mode: standalone)").matches||navigator.standalone===true,isIOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1;
-addEventListener("beforeinstallprompt",e=>{e.preventDefault();A2H=e});addEventListener("appinstalled",()=>{A2H=null;toast("Готово, іконка на екрані")});
-const a2hBtn=()=>inApp()?"":`<button class="a2h" onclick="openA2H()"><img src="/icons/icon-180.png" alt=""><span><b>На головний екран</b>Відкривай «На радарі» як застосунок</span></button>`;
-const A2I={dots:'<circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/>',share:'<path d="M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2"/>',more:'<path d="m5 9 7 7 7-7"/>',plus:'<rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M12 8v8M8 12h8"/>',ok:'<path d="m4 12.5 5.5 5.5L20 7"/>',menu:'<circle cx="12" cy="5" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="19" r="1.6" fill="currentColor"/>'};
+// чи вже встановлено: точно знаємо всередині застосунку та в Chrome/Edge; iPhone цього сайту не каже, тому там людина позначає сама
+let A2HI=false;try{A2HI=!!localStorage.getItem("a2h")}catch(e){}
+const a2hSet=v=>{A2HI=v;try{v?localStorage.setItem("a2h","1"):localStorage.removeItem("a2h")}catch(e){}a2hDraw()},a2hOk=()=>inApp()||A2HI;
+addEventListener("beforeinstallprompt",e=>{e.preventDefault();A2H=e;a2hSet(false)});addEventListener("appinstalled",()=>{A2H=null;a2hSet(true);toast("Готово, застосунок на екрані")});
+if(!inApp()&&navigator.getInstalledRelatedApps)navigator.getInstalledRelatedApps().then(L=>{if(L.length)a2hSet(true)}).catch(()=>{});
+const a2hBtn=()=>a2hOk()?"":`<button class="a2h" onclick="openA2H()"><img src="/icons/icon-180.png" alt=""><span><b>На головний екран</b>Відкривай «На радарі» як застосунок</span></button>`;
+// картка у вкладці Telegram: стан і кнопка
+const a2hCard=()=>{const ok=a2hOk();return `<div class="a2c${ok?" ok":""}"><img src="/icons/icon-180.png" alt=""><div><h4>Застосунок «На радарі»</h4><p>${inApp()?"✅ Установлено, ти зараз у ньому":ok?"✅ Уже встановлено на цьому пристрої":"Ще не встановлено"}</p></div>${ok?"":'<button class="go" onclick="openA2H()">Установити</button>'}</div>`};
+function a2hDraw(){const e=document.getElementById("a2C");if(e)e.innerHTML=a2hCard()}
+const A2I={dots:'<circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/>',share:'<path d="M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2"/>',more:'<path d="m5 9 7 7 7-7"/>',plus:'<rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M12 8v8M8 12h8"/>',ok:'<path d="m4 12.5 5.5 5.5L20 7"/>',menu:'<circle cx="12" cy="5" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="19" r="1.6" fill="currentColor"/>',open:'<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/>'};
 const a2s=L=>`<ol class="a2s">${L.map(([i,t,n])=>`<li><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${A2I[i]}</svg><span>${t}${n?`<small>${n}</small>`:""}</span></li>`).join("")}</ol>`;
-async function openA2H(){track("a2h",{ios:isIOS,auto:!!A2H});if(A2H){const e=A2H;A2H=null;e.prompt();return}
- sheet(`<div class="sh-h"><h3>На головний екран</h3><button class="xbtn" onclick="closeSheet()" aria-label="Закрити">✕</button></div><div class="sh-b al">
- ${isIOS?a2s([["dots","Натисни «⋯» унизу екрана","Якщо в Safari одразу видно кнопку «Поширити», цей крок пропусти"],["share","Вибери «Поширити»"],["more","Натисни «Переглянути ще»","Або прогорни список униз"],["plus","Вибери «На Початковий екран»"],["ok","Натисни «Додати»"]])
-  :/Android/.test(navigator.userAgent)?a2s([["menu","Відкрий меню браузера"],["plus","Вибери «Додати на головний екран» або «Встановити застосунок»"],["ok","Підтвердь"]])
-  :'<p class="al-n" style="font-size:16px">Відкрий naradari.vercel.app на телефоні, зайди в кошик і натисни цю саму кнопку.</p>'}</div>`)}
+// браузер усередині іншого застосунку (Telegram, Instagram…) ставити сайти на екран не вміє
+const inWeb=()=>!!(window.TelegramWebviewProxy||window.TelegramWebview)||/Instagram|FBAN|FBAV|FB_IAB|Viber|TikTok|musical_ly|Telegram|; wv\)/i.test(navigator.userAgent);
+function a2hSteps(){const u=navigator.userAgent,and=/Android/.test(u),end=["ok","Натисни «Додати»"];
+ if(inWeb())return a2s([["open",`Відкрий сайт у ${isIOS?"Safari":"Chrome"}`,"Тут, усередині іншого застосунку, встановити не можна"],["ok","Натисни там «Установити» ще раз"]])+'<button class="btn" onclick="navigator.clipboard.writeText(location.origin).then(()=>toast(\'Адресу скопійовано\')).catch(()=>toast(location.host))">Скопіювати адресу сайту</button>';
+ if(isIOS)return (/CriOS|FxiOS|EdgiOS/.test(u)?a2s([["share","Натисни «Поширити»","Кнопка в адресному рядку або в меню браузера"],["plus","Вибери «На Початковий екран»","Якщо не видно, прогорни список униз"],end])
+  :a2s([["dots","Натисни «⋯» унизу екрана","Якщо в Safari одразу видно кнопку «Поширити», цей крок пропусти"],["share","Вибери «Поширити»"],["more","Натисни «Переглянути ще»","Або прогорни список униз"],["plus","Вибери «На Початковий екран»"],end]))
+  +'<button class="btn lt" onclick="a2hSet(true);closeSheet();toast(\'Добре, позначив\')">Я вже додав</button><p class="al-n" style="margin:10px 0 0">iPhone не повідомляє сайту, чи є він на екрані. Натисни, щоб більше не пропонувати.</p>';
+ if(and)return a2s([["menu","Відкрий меню браузера"],["plus","Вибери «Додати на головний екран» або «Встановити застосунок»"],["ok","Підтвердь"]]);
+ if(/Macintosh/.test(u)&&/Safari/.test(u)&&!/Chrome|Chromium|Edg|Firefox/.test(u))return a2s([["share","У меню Safari вибери «Файл»"],["plus","Натисни «Додати в Dock»"],end]);
+ if(/Chrome|Edg/.test(u))return a2s([["menu","Відкрий меню браузера"],["plus","Вибери встановлення сторінки як застосунку","У Chrome цей пункт у підменю «Транслювати, зберегти й поділитися», а якщо видно значок в адресному рядку, натисни його"],["ok","Підтвердь"]]);
+ return '<p class="al-n" style="font-size:16px">Цей браузер не вміє встановлювати сайти. Відкрий naradari.vercel.app на телефоні або в Chrome.</p>'}
+async function openA2H(from){track("a2h",{ios:isIOS,auto:!!A2H,from:from||"btn"});if(A2H){const e=A2H;A2H=null;e.prompt();return}
+ sheet(`<div class="sh-h"><h3>На головний екран</h3><button class="xbtn" onclick="closeSheet()" aria-label="Закрити">✕</button></div><div class="sh-b al">${a2hSteps()}</div>`)}
+// підказка після пошуку певного слова; слово, заголовок і текст — з адмінки (розділ «Застосунок»)
+let APPC=null;
+const a2hKey=t=>(" "+normT(t)).split(" ").map(w=>w.length>4?w.replace(/[аеиіоуюяєїйь]+$/,""):w).join(" ");
+function a2hAsk(q){if(!APPC||!APPC.on||!q||/[?&](preview=1|edit=shops)/.test(location.search))return;const t=a2hKey(q);if(!APPC.words.some(w=>{const k=a2hKey(w).trim();return k&&t.includes(" "+k)}))return;
+ clearTimeout(a2hAsk.t);a2hAsk.t=setTimeout(()=>{if(a2hOk()){toast("✅ Застосунок уже встановлено");return}
+  a2hHide();const d=document.createElement("div");d.className="a2d";d.id="a2D";d.innerHTML=`<div role="alertdialog" aria-modal="true" aria-labelledby="a2T" aria-describedby="a2P"><img src="/icons/icon-180.png" alt=""><h3 id="a2T">${esc(APPC.title)}</h3><p id="a2P">${esc(APPC.text)}</p><button class="btn" onclick="a2hHide();openA2H('word')">Установити</button><button class="btn lt" onclick="a2hHide()">Не зараз</button></div>`;
+  d.onclick=e=>{if(e.target===d)a2hHide()};d.onkeydown=e=>{if(e.key==="Escape")a2hHide()};document.body.appendChild(d);d.querySelector("button").focus({preventScroll:true})},700)}
+function a2hHide(){const d=document.getElementById("a2D");if(d)d.remove()}
 function shareCart(){
  const by={};Object.values(CART).forEach(c=>(by[c.r.store]=by[c.r.store]||[]).push(c));let t="🛒 Список покупок\n";
  Object.entries(by).forEach(([s,L])=>{t+=`\n${s}:\n`+L.map(c=>`• ${c.r.name} × ${c.q} — ${money(c.r.new_price*c.q)} ₴${c.g?" (ціна могла змінитися)":""}`).join("\n")+"\n"});
@@ -2704,37 +2728,34 @@ function openAlerts(){track("tab",{tab:"alerts"});ALP={cat:null,sub:null,min:10}
  alLoad()}
 async function alLoad(){try{ALD=await alApi({action:"list"});alRender();if(ALD.unread){alApi({action:"read"}).catch(()=>{});alBadge(0)}}catch(e){if($("alB"))$("alB").innerHTML=`<div class="empty"><div>🔔</div>${esc(e.message)}</div>`}}
 function alRender(msg,ok){const B=$("alB");if(!B||!ALD)return;const y=B.scrollTop,v=$("alQ")?$("alQ").value:"",c=ALP.cat!=null?CATS[ALP.cat]:null,W=ALD.watches,mins=[5,10,20,30,40,50,70];
- const keep={};["alCode","alNick"].forEach(i=>{if($(i))keep[i]=$(i).value});const my=ALD.stores||[];
+ const my=ALD.stores||[];
  B.innerHTML=`${ALD.tg?`<div class="al-con"><h4>✅ Telegram підключено</h4><p>${esc(ALD.tg)}. Нові знижки приходять у бот.</p><div class="al-bt"><button onclick="alDo({action:'test'},'Надіслано. Глянь у Telegram')">🧪 Тестове сповіщення</button><button onclick="confirm('Відключити цей браузер від Telegram?')&&alDo({action:'unlink'},'Відключено')">Відключити</button></div></div>`
   :!ALD.bot?`<div class="al-con"><h4>📡 Знахідки з'являться тут</h4><p>Telegram-бот підключимо трохи згодом.</p></div>`
-  :`<div class="al-con"><h4>Знижки в Telegram</h4><p>Бот напише, щойно з'явиться знижка на те, що ти вибереш.</p>
+  :`<div class="al-con"><h4>Знижки в Telegram</h4><p>Натисни кнопку, а в боті «Start». Бот спитає, які магазини й товари цікавлять, і напише про знижку.</p>
    <button class="go" onclick="alLink(this)">Відкрити бота і натиснути Start</button>
-   <form onsubmit="event.preventDefault();alSendCode()"><label for="alCode">Код від бота (4 цифри)</label><div class="al-f"><input id="alCode" inputmode="numeric" autocomplete="one-time-code" maxlength="4" pattern="[0-9]*" placeholder="••••" oninput="this.value=this.value.replace(/\\D/g,'');if(this.value.length===4)alSendCode()"><button>Ввести</button></div></form>
-   <form onsubmit="event.preventDefault();alSendNick()"><label for="alNick">Уже користувався ботом? Надішлю код на твій нік</label><div class="al-f"><input id="alNick" placeholder="@нік" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="40"><button>Код</button></div></form></div>`}
+   </div>`}
+ <div id="a2C">${a2hCard()}</div>
  <div class="al-msg${ok?" ok":""}" role="status">${esc(msg||"")}</div>
- <h4 style="margin-top:4px">Що шукати</h4>
- <div class="al-n">Напиши назву й натисни на товар. Коли він буде на акції в цьому магазині, прийде сповіщення.</div>
- <form class="al-f" onsubmit="event.preventDefault();$('alQ').blur();alLive()"><input id="alQ" type="search" placeholder="Товар: пепсі, кава, Finish" maxlength="60" enterkeyhint="search" autocomplete="off" oninput="alType()" aria-label="Який товар відстежувати"><button>Знайти</button></form>
- <div class="al-r" id="alR"></div>
+ <h4 style="margin-top:4px">1. Які магазини шукати</h4><div class="al-n">${my.length?`Вибрано ${my.length}. Знижки лише з них.`:"Зараз усі. Натисни на ті, що цікавлять."}</div>
+ <div class="al-st">${STORES.filter(x=>!x.soon&&!x.shop&&!x.custom).map(x=>`<button class="${my.includes(x.n)?"on":""}" aria-pressed="${my.includes(x.n)}" onclick="alStore('${x.k}')"><span class="slogo" style="--c:${x.c}">${logoHtml(x)}</span>${esc(x.t||x.l)}</button>`).join("")}</div>
+ <h4>2. Що тебе цікавить</h4>
  <div class="al-min">Знижка від ${[10,20,30,50].map(n=>`<button type="button" class="${ALP.min===n?"on":""}" onclick="ALP.min=${n};alRender()">${n}%</button>`).join("")}</div>
- <div class="al-n" style="margin-top:-8px">Для категорій і «всього». За окремим товаром стежу з будь-якою знижкою.</div>
- <h4>${c?`${c.e} ${esc(c.n)}`:"Або вибери категорію"}</h4>
+ <div class="al-n" style="margin-top:-8px">Для категорій. За окремим товаром стежу з будь-якою знижкою.</div>
+ ${c?`<h4>${c.e} ${esc(c.n)}</h4>`:""}
  <div class="al-c">${c?`<button onclick="ALP.cat=ALP.sub=null;alRender()">← Усі категорії</button><button class="${ALP.sub==null?"on":""}" onclick="ALP.sub=null;alRender()">Уся категорія</button>`+c.subs.map(x=>`<button class="${ALP.sub===x.j?"on":""}" onclick="ALP.sub=${x.j};alRender()">${esc(x.n)}</button>`).join("")
   :`<button onclick="alDo({action:'add',all:true,min:ALP.min},'Усі знижки на радарі')">🛍 Усі знижки</button>`+CATS.map(x=>`<button onclick="ALP.cat=${x.i};ALP.sub=null;alRender()">${x.e} ${esc(x.n)}</button>`).join("")}</div>
  ${c?`<button class="al-ok" style="width:100%;margin-top:8px" onclick="alAdd(true)">🔔 Стежити: ${esc(ALP.sub!=null?c.subs[ALP.sub].n:c.n)}, від ${ALP.min}%</button>`:""}
- <h4>Мої магазини</h4><div class="al-n">${my.length?`Вибрано ${my.length}. Знижки лише з них.`:"Зараз усі. Натисни на ті, що цікавлять."}</div>
- <div class="al-st">${STORES.filter(x=>!x.soon&&!x.shop&&!x.custom).map(x=>`<button class="${my.includes(x.n)?"on":""}" aria-pressed="${my.includes(x.n)}" onclick="alStore('${x.k}')"><span class="slogo" style="--c:${x.c}">${logoHtml(x)}</span>${esc(x.t||x.l)}</button>`).join("")}</div>
+ <h4>Або конкретний товар</h4>
+ <div class="al-n">Напиши назву й натисни на товар. Коли він буде на акції в цьому магазині, прийде сповіщення.</div>
+ <form class="al-f" onsubmit="event.preventDefault();$('alQ').blur();alLive()"><input id="alQ" type="search" placeholder="Товар: пепсі, кава, Finish" maxlength="60" enterkeyhint="search" autocomplete="off" oninput="alType()" aria-label="Який товар відстежувати"><button>Знайти</button></form>
+ <div class="al-r" id="alR"></div>
  <h4>На радарі ${W.length?`· ${W.length}`:""}</h4>
  ${W.length?W.map(w=>`<div class="al-w"><span>${esc(w.emoji||"🔎")} ${esc(w.title)}</span><select aria-label="Мінімальна знижка: ${esc(w.title)}" onchange="alDo({action:'min',id:${w.id},min:+this.value})">${[...new Set([...mins,w.min_discount])].sort((a,b)=>a-b).map(n=>`<option value="${n}"${n===w.min_discount?" selected":""}>від ${n}%</option>`).join("")}</select><button onclick="alDo({action:'del',id:${w.id}})" aria-label="Прибрати ${esc(w.title)}">🗑</button></div>`).join("")
   :'<div class="note">Поки порожньо. Додай товар або категорію, і тут з\'являться нові знижки.</div>'}
  ${ALD.hits.length?`<h4>Знайдені знижки</h4>`+ALD.hits.map(h=>`<div class="al-h${h.read_at?"":" new"}"><b>${esc((h.watches||{}).emoji||"🔎")} ${esc((h.watches||{}).title||"")}</b> <small>${new Date(h.created).toLocaleString("uk",{day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"})} · нових: ${h.n}</small>
   ${h.items.slice(0,4).map(p=>`<a class="al-p" ${/^https?:/.test(p.url||"")?`href="${esc(p.url)}" target="_blank" rel="noopener"`:""}>${/^https?:/.test(p.image||"")?`<img src="${esc(p.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:"<em></em>"}<span>${esc(p.name)}<br><small>${esc(p.store)}</small></span><strong>${money(p.new_price)} ₴<small>−${+p.discount}%</small></strong></a>`).join("")}</div>`).join(""):""}`;
- $("alQ").value=v;alDraw();for(const i in keep)if($(i))$(i).value=keep[i];B.scrollTop=y;
+ $("alQ").value=v;alDraw();B.scrollTop=y;
  if(msg){const m=B.querySelector(".al-msg"),a=m.getBoundingClientRect(),b=B.getBoundingClientRect();if(a.top<b.top||a.bottom>b.bottom)toast(msg)}}
-async function alSendCode(){const v=$("alCode").value;if(v.length!==4){alRender("Код складається з 4 цифр");return}if(alSendCode.b)return;alSendCode.b=1;
- if(await alDo({action:"code",code:v},"Telegram підключено ✓")){haptic(true);track("tg_link",{by:"code"})}else if($("alCode"))$("alCode").value="";alSendCode.b=0}
-async function alSendNick(){const v=$("alNick").value.trim();if(!v){alRender("Напиши свій нік у Telegram");return}
- try{await alApi({action:"nick",nick:v});alRender("Якщо цей нік уже відкривав бота, код прийшов у Telegram. Якщо ні, відкрий бота й натисни Start",true);$("alCode").focus()}catch(e){alRender(e.message)}}
 function alStore(k){const n=SBY[k].n,L=ALD.stores||(ALD.stores=[]);L.includes(n)?L.splice(L.indexOf(n),1):L.push(n);haptic();alRender();
  clearTimeout(alStore.t);alStore.t=setTimeout(()=>{alApi({action:"stores",stores:ALD.stores}).then(d=>{ALD=d;alRender("Магазини збережено",true)}).catch(e=>alRender(e.message))},900)}
 async function alDo(a,ok){try{ALD=await alApi(a);alRender(ok||"",true);return true}catch(e){alRender(e.message);return false}}
@@ -2810,7 +2831,7 @@ $("q").addEventListener("input",()=>{
  const v=$("q").value.trim();                 // «.слово» — точний пошук одразу, без кнопки «Пошук»
  if(v.startsWith(".")&&v.slice(1).trim().length>=2){clearTimeout(qt);clearTimeout(qa);
   qt=setTimeout(()=>{QV=v;renderList()},180);
-  qa=setTimeout(()=>{if($("q").value.trim()===v){siteSearch();track("search",{q:v,db:VIEW.length,exact:1})}},1100)}});
+  qa=setTimeout(()=>{if($("q").value.trim()===v){siteSearch();track("search",{q:v,db:VIEW.length,exact:1});a2hAsk(v)}},1100)}});
 let qa=0;
 // червона кнопка «Точний»: те саме, що поставити крапку на початку
 function exactBtn(){const b=$("qex");if(!b)return;const on=!!QV&&TAB!=="fav",ph=on&&parseQ(QV).phrase;
@@ -2818,7 +2839,7 @@ function exactBtn(){const b=$("qex");if(!b)return;const on=!!QV&&TAB!=="fav",ph=
 $("qex").addEventListener("click",e=>{e.preventDefault();if(!QV)return;const P=parseQ(QV);haptic&&haptic();
  QV=P.phrase?P.q:"."+P.q;$("q").value=QV;renderList(true);if(!SEARCH)siteSearch()});
 function doSearch(){const v=$("q").value.trim();if(!v)return;clearTimeout(qt);clearTimeout(qa);QV=v;renderList();siteSearch();$("q").blur();
- track("search",{q:v,db:VIEW.length})}
+ track("search",{q:v,db:VIEW.length});a2hAsk(v)}
 $("q").addEventListener("keydown",e=>{if(e.key==="Enter"||e.keyCode===13){e.preventDefault();doSearch()}});
 $("qx").addEventListener("click",e=>{e.preventDefault();stopSearch();$("q").value="";QV="";$("qx").classList.add("hidden");$("homeTop").classList.toggle("hidden",TAB!=="home");renderList()});
 
@@ -2828,7 +2849,7 @@ async function load(){
  skeleton();
  try{
   if(!/^https?:/.test(location.protocol))throw 0;
-  try{const st=await (await fetch("/api/site",{cache:"no-store"})).json();PUBLIC=!!st.public&&!st.admin;IS_ADMIN=!!st.admin;document.body.classList.toggle("public",PUBLIC);DBV=st.db||null;AI_ON=!!st.ai;aiTab(st.ai_tab!==false);cmpTab(!!st.cmp_tab);if(st.dock)dockSet(st.dock);if(st.head)headSet(st.head);contactsSet(st.contacts);AI_FREE=!!st.ai_free;if($("aip").classList.contains("on"))aiRender();uiSet(st.ui)}catch(e){}
+  try{const st=await (await fetch("/api/site",{cache:"no-store"})).json();PUBLIC=!!st.public&&!st.admin;IS_ADMIN=!!st.admin;document.body.classList.toggle("public",PUBLIC);DBV=st.db||null;AI_ON=!!st.ai;aiTab(st.ai_tab!==false);cmpTab(!!st.cmp_tab);if(st.dock)dockSet(st.dock);if(st.head)headSet(st.head);contactsSet(st.contacts);APPC=st.app||null;AI_FREE=!!st.ai_free;if($("aip").classList.contains("on"))aiRender();uiSet(st.ui)}catch(e){}
   if(DBV){await loadShowcase();return afterLoad()}          // база — тільки через наш сервер, без запасних копій
   let r=PUBLIC?await fetch("/tovars.json").catch(()=>null):null;      // публічна версія: база як статичний файл (CDN)
   if(r&&r.ok){try{const [inf,st2]=await Promise.all([fetch("/api/db/info",{cache:"no-store"}).then(x=>x.json()),r.clone().json()]);
@@ -3157,7 +3178,7 @@ async function aiRun(text,onlyStores){if(AIBUSY)return;
  const M={role:"ai",run:true,steps:[],products:[]};AIM.push(M);const idx=AIM.length-1;
  AICTL=new AbortController();aiBusy(true);M.t0=AIT0=Date.now();aiRender();let found=0,removed=0,plan={};
  const tick=setInterval(()=>{const e=document.querySelector(`[data-ai="${idx}"] .aitime`);if(e)e.textContent=aiSec(Date.now()-M.t0)},100);
- track("search",{q:text,ai:1});
+ track("search",{q:text,ai:1});a2hAsk(text);
  const step=(t,st="run",ic)=>{const s={t,st,ic};M.steps.push(s);aiLive(1);return s};
  const conv=AIM.filter(m=>m.role==="user"||(m.text&&!m.run&&!m.err)).slice(-12).map(m=>({role:m.role==="user"?"user":"ai",text:m.text}));
  if(!conv.length||conv[conv.length-1].role!=="user")conv.push({role:"user",text});

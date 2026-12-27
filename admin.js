@@ -22,7 +22,7 @@ function labelTables(){$("admin").querySelectorAll(".atable").forEach(t=>{const 
 
 // ── розділи ──
 const NAV=[["Головне",[["main","🏠","Огляд"],["upd","🔄","Оновлення"],["hist","🕘","Історія"]]],
- ["Сайт",[["head","🔝","Шапка сайту"],["dock","🧭","Нижній док"],["ai","🤖","ШІ-помічник"],["cmp","⚖️","Порівняння"],["snd","🔊","Звуки"],["look","🎨","Вигляд"]]],
+ ["Сайт",[["head","🔝","Шапка сайту"],["dock","🧭","Нижній док"],["ai","🤖","ШІ-помічник"],["cmp","⚖️","Порівняння"],["snd","🔊","Звуки"],["look","🎨","Вигляд"],["app","📲","Застосунок"]]],
  ["Товари",[["parser","🔎","Пошук на сайтах"],["goods","🛍","Товари в базі"],["shops","🏪","Магазини"]]],
  ["Люди",[["/admin/analytics","📊","Аналітика"],["/admin/heatmap","🔥","Теплова карта"],["fb","💬","Відгуки й контакти"],["tg","✈️","Telegram-бот"]]],
  ["Система",[["db","🗄","База й сервер"],["log","📜","Журнал"],["clear","🧹","Очищення"]]]];
@@ -358,6 +358,19 @@ function ctDraw(){const b=$("ctBox");if(!b)return;b.className="grid g2";
  <div class="savebar ${DOCKDIRTY?"dirty":""}" id="ctbar" data-full><span id="ctbt">${DOCKDIRTY?"Є незбережені зміни":"Усе збережено"}</span><button onclick="ctSave()">💾 Зберегти на сайт</button></div>`}
 function ctUp(i){const L=CT.items;[L[i-1],L[i]]=[L[i],L[i-1]];ctCh();ctDraw()}
 async function ctSave(){CT.items=CT.items.filter(x=>x.v.trim());const d=await post("/api/admin/contacts",CT);if(d){CT=d.contacts;DOCKDIRTY=false}if(CUR==="fb")ctDraw()}
+
+// ── застосунок: підказка «На головний екран» після пошуку слова (a2hAsk у mobile.html) ──
+PAGE.app=()=>'<div id="apBox"><div class="wait">Завантажую…</div></div>';
+AFTER.app=async()=>{let d;try{d=await getJ("/api/admin/app")}catch(e){if($("apBox"))$("apBox").innerHTML=`<div class="err">${esc(e.message)}</div>`;return}if($("apBox"))apDraw(d)};
+function apDraw(d){const a=d.app;$("apBox").innerHTML=`<div class="grid g2">${card("📲 Підказка в пошуку",`<p class="mut">Коли гість шукає одне з цих слів, сайт пропонує поставити «На радарі» на головний екран. Тим, у кого застосунок уже є, підказка не з'являється.</p>
+  <label class="apf"><b>Слова, через кому</b><input id="apW" value="${esc(a.words.join(", "))}" placeholder="мівіна, кава" maxlength="600" autocapitalize="off" oninput="DOCKDIRTY=true"></label>
+  <label class="apf"><b>Заголовок</b><input id="apT" value="${esc(a.title)}" placeholder="${esc(d.def.title)}" maxlength="60" oninput="DOCKDIRTY=true;apPrev()"></label>
+  <label class="apf"><b>Текст</b><textarea id="apX" rows="3" placeholder="${esc(d.def.text)}" maxlength="200" oninput="DOCKDIRTY=true;apPrev()">${esc(a.text)}</textarea></label>
+  <button class="bigb" id="apS" onclick="apSave()">💾 Зберегти</button>`,{r:sw(a.on,"DOCKDIRTY=true","Показувати підказку","apOn")})}
+ ${card("👀 Так це бачить гість",`<div class="appv"><img src="/icons/icon-180.png" alt=""><b id="apPT"></b><p id="apPX"></p><span>Установити</span><span class="lt">Не зараз</span></div>
+  <p class="mut">На Android і в Chrome кнопка одразу відкриває встановлення. На iPhone сайт не може встановити себе сам, тому там показуються кроки.</p>`)}</div>`;$("apBox").dataset.def=JSON.stringify(d.def);apPrev()}
+function apPrev(){const f=JSON.parse($("apBox").dataset.def);$("apPT").textContent=$("apT").value.trim()||f.title;$("apPX").textContent=$("apX").value.trim()||f.text}
+async function apSave(){$("apS").disabled=true;const d=await post("/api/admin/app",{on:$("apOn").checked,words:$("apW").value.split(/[,\n;]+/),title:$("apT").value,text:$("apX").value});if(!$("apS"))return;$("apS").disabled=false;if(d){DOCKDIRTY=false;apDraw(d)}}
 
 // ── Telegram ──
 PAGE.tg=()=>'<div id="tgBox"><div class="wait">Перевіряю бота…</div></div>';
