@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="uk">
 <head>
+<script>/* відтворення візиту з адмінки: ізолює сторінку ще до першого рядка коду (replay-in.js) */if(/[?&]replay=1/.test(location.search))document.write('<script src="/admin/replay-in.js"><\/script>')</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#ffffff">
@@ -1253,7 +1254,7 @@ body.shopson .shade{z-index:701}body.shopson .sheet{z-index:702}body.shopson .to
   <form class="sform" id="sform" action="javascript:void 0" onsubmit="event.preventDefault();doSearch();return false"><label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
    <input id="q" placeholder="Пошук товарів або брендів" autocomplete="off" enterkeyhint="search"><button type="button" class="clr hidden" id="qx" aria-label="Очистити">✕</button><button type="button" class="sgo ex hidden" id="qex">Точний</button><button type="submit" class="sgo" id="qgo">Пошук</button></label></form>
   <button class="round" onclick="openSort()" aria-label="Сортувати"><svg id="sortIc" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#222" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/></svg><span class="dot hidden" id="sortDot"></span></button>
-  <span class="sver" id="sver" title="Версія сайту">v 25.51</span>
+  <span class="sver" id="sver" title="Версія сайту">v 25.52</span>
  </div>
  <div id="dbView" class="dbv hidden"><div class="dbv-h"><b>🗄 База товарів</b><input id="dbq" placeholder="Пошук у базі: назва, магазин, акція…" oninput="dbRender(0)" autocomplete="off">
   <select id="dbs" onchange="dbRender(0)"></select><span id="dbn" class="dbn"></span><button class="xbtn" onclick="closeDbView()">✕</button></div>
@@ -1417,9 +1418,9 @@ const ENV={d:{},put(o){for(const k in o)if(o[k]!=null&&o[k]!==""&&ENV.d[k]!==o[k
  safe(()=>{if(n.getBattery)n.getBattery().then(b=>{const f=()=>ENV.put({batt:Math.round(b.level*100),chg:b.charging});f();b.addEventListener("levelchange",f);b.addEventListener("chargingchange",f)}).catch(()=>{})});
  safe(()=>{const u=n.userAgentData;if(u&&u.getHighEntropyValues)u.getHighEntropyValues(["model","platformVersion"]).then(v=>ENV.put({model:v.model,osv:v.platformVersion})).catch(()=>{})});
  addEventListener("load",()=>setTimeout(()=>safe(()=>{const p=performance.getEntriesByType("navigation")[0];if(p&&p.loadEventEnd>0)ENV.put({load:Math.round(p.loadEventEnd)})}),0))})();
-function trackFlush(beacon){if(!TRK.q.length||!/^https?:/.test(location.protocol))return;
+function trackFlush(beacon){const mv=window.mvTake?mvTake(beacon):null;if(!TRK.q.length&&!mv||!/^https?:/.test(location.protocol))return;
  const u=new URLSearchParams(location.search),utm={};["utm_source","utm_medium","utm_campaign","utm_content","utm_term","fbclid","gclid"].forEach(k=>u.get(k)&&(utm[k]=u.get(k)));
- const body=JSON.stringify({vid:TRK.vid,sid:TRK.sid,visits:TRK.n,events:TRK.q.splice(0),
+ const body=JSON.stringify({vid:TRK.vid,sid:TRK.sid,visits:TRK.n,events:TRK.q.splice(0),mv:mv||undefined,
   meta:{ref:document.referrer||"",path:location.pathname+location.search,lang:navigator.language,screen:`${screen.width}x${screen.height}`,
    tz:Intl.DateTimeFormat().resolvedOptions().timeZone,fp:TRK.fp,standalone:matchMedia("(display-mode: standalone)").matches,utm,env:ENV.new?ENV.d:undefined}});ENV.new=false;
  try{if(beacon&&navigator.sendBeacon){navigator.sendBeacon("/api/track",new Blob([body],{type:"application/json"}));return}
@@ -2065,7 +2066,7 @@ function openContacts(){track("contacts_open",{});FBC="review";
   <label class="af">Куди тобі відповісти <small>(необов'язково)</small><input id="fbCon" maxlength="120" autocomplete="off" placeholder="@нік, телефон або пошта"></label>
   <button class="btn" id="fbGo" onclick="fbSend()">Надіслати</button><p class="dinfo"><button type="button" onclick="dataInfo()">Які дані збирає сайт</button></p></div>`);fbKind(FBC)}
 function dataInfo(){sheet(`<div class="sh-h"><h3>Які дані збирає сайт</h3><button class="xbtn" onclick="closeSheet()" aria-label="Закрити">✕</button></div>
- <div class="sh-b dlist"><p><b>Що робиш на сайті:</b> пошуки, відкриті магазини й товари, кошик, натискання.</p><p><b>Пристрій:</b> модель, система, браузер, розмір екрана, мова, часовий пояс, світла чи темна тема, тип з'єднання, чи дозволено сповіщення.</p>
+ <div class="sh-b dlist"><p><b>Що робиш на сайті:</b> пошуки й що вони показали, відкриті магазини й товари, кошик, натискання, гортання, перемикання екранів. З цього ми можемо відтворити візит крок за кроком. Розмови з ШІ й тексти повідомлень до цього запису не потрапляють.</p><p><b>Пристрій:</b> модель, система, браузер, розмір екрана, мова, часовий пояс, світла чи темна тема, тип з'єднання, чи дозволено сповіщення.</p>
  <p><b>Заряд батареї:</b> лише поки сайт відкритий, і лише якщо браузер його показує.</p><p><b>Місто:</b> приблизно, за адресою мережі. Точного місця не визначаємо.</p><p><b>Щоб упізнати повторний візит,</b> у браузері лежить випадковий номер, а на сервері короткий код пристрою й мережі.</p>
  <p><b>Повідомлення від сайту:</b> чи прочитано їх і що ти відповів. Якщо ввімкнеш сповіщення застосунку, зберігаємо адресу, на яку їх доставляти.</p><p>Контакт для відповіді й Telegram бачимо, лише якщо ти їх сам залишиш. Дані потрібні, щоб покращувати сайт і писати гостям на ньому.</p></div>`)}
 function fbKind(k){FBC=k;$("fbk").querySelectorAll("button").forEach(b=>{const on=b.dataset.k===k;b.classList.toggle("on",on);b.setAttribute("aria-pressed",on)});$("fbText").placeholder=FBK[k][1]}
@@ -2230,7 +2231,7 @@ async function siteSearch(){
    per:keys.map(k=>({k,name:SBY[k].n,products:0,status:"run"}))};
   renderList(true);
   await Promise.all(keys.map(k=>searchOne(S,k)));
-  if(SEARCH===S){S.status="done";clearTimeout(S.rt);renderList(true)}
+  if(SEARCH===S){S.status="done";clearTimeout(S.rt);renderList(true);window.mvFound&&mvFound(raw)}
   track("search_done",{q:raw,live:S.rows.length,shown:VIEW.length,secs:Math.round((Date.now()-S.t0)/100)/10,
    per:Object.fromEntries(S.per.map(p=>[p.name,p.status==="err"?"err":p.products]))});
   return;
@@ -3456,6 +3457,36 @@ const HM=(()=>{
  addEventListener("pointerup",e=>{if(!e.isPrimary)return;up=performance.now();if(dn&&Math.hypot(e.clientX-dn.x,e.clientY-dn.y)<10)send(dn.d);dn=null},true);
  addEventListener("click",e=>{if(!e.isTrusted||e.detail||e.pointerType||performance.now()-up<700)return;try{const b=hit(e.target,-1,-1);if(b){const r=b.getBoundingClientRect();send(at(b,r.left+r.width/2,r.top+r.height/2))}}catch(x){}},true);      // Enter / пробіл
  return {SEL,key,zone,label}})();
+// ── запис для «Відтворити візит» (/admin/replay): гортання, розмір вікна, які вікна відкриті, списки й повзунки, що показав пошук ──
+// Легко для телефону: позиція не частіше ніж 4 рази на секунду, відправка разом зі статистикою. ШІ-помічника й набраного тексту тут немає.
+(()=>{if(/[?&](notrack=1|edit=)/.test(location.search))return;
+ let q=[],t0=0,n=0,act=0,was="",st=0;const S=new Map(),names=new WeakMap();
+ const put=(...a)=>{if(n>=4000||q.length>=390)return;const t=Date.now();if(!q.length)t0=t;q.push([t-t0,...a]);n++};
+ window.mvTake=force=>{if(!q.length||!force&&!TRK.q.length&&Date.now()-t0<12000)return null;const r={t:new Date(t0).toISOString(),d:q};q=[];return r};
+ // адреса елемента, що гортається: «#sheetIn .sh-b|0», стрічка магазину — за ключем магазину
+ const name=e=>{let k=names.get(e);if(k!==undefined)return k;k="";
+  if(e===document)k="w";else if(e.closest&&!e.closest("#aip,textarea,input")){const r=e.closest("[id]"),b=e.closest(".sband[data-k]"),c=e.classList[0];
+   if(r)k=e===r?"#"+r.id:!c?"":b?`#${r.id} .sband[data-k="${b.dataset.k}"] .${c}|0`:`#${r.id} .${c}|`+[...r.querySelectorAll("."+c)].indexOf(e)}
+  names.set(e,k);return k};
+ const pos=(e,k)=>k==="w"?[Math.round(scrollY),0]:[Math.round(e.scrollTop),Math.round(e.scrollLeft)];
+ // що стоїть угорі екрана: завтра порядок магазинів інший, а гість дивився саме на цю смугу
+ const mark=()=>{try{const c=document.elementFromPoint(innerWidth/2,innerHeight*.35),b=c&&(c.closest(".sband[data-k]")||c.closest(".card[data-k]"));return b?[b.matches(".sband")?"b":"c",b.dataset.k.slice(0,300),Math.round(b.getBoundingClientRect().top)]:[]}catch(e){return []}};
+ addEventListener("scroll",e=>{const now=Date.now();if(now-act>1500)return;act=now;                       // лише те, що гортає людина
+  const el=e.target,k=name(el);if(!k)return;let s=S.get(k);if(!s)S.set(k,s={at:0,t:0});
+  if(now-s.at>=250){s.at=now;put("s",k,...pos(el,k))}
+  clearTimeout(s.t);s.t=setTimeout(()=>put("s",k,...pos(el,k),...(k==="w"?mark():[])),170)},{capture:true,passive:true});
+ for(const t of ["touchstart","touchmove","wheel","pointerdown","keydown"])addEventListener(t,()=>{act=Date.now()},{capture:true,passive:true});
+ // які вікна відкриті: щоб відтворення не розходилося з візитом, коли вікно закрили жестом або кнопкою «Назад»
+ const on=(id,c="on")=>{const e=$(id);return !!e&&e.classList.contains(c)&&!e.dataset.out};
+ const state=()=>(on("sheet","show")?"s":"")+(SV?"y":"")+(on("rdp")?"r":"")+(on("cmp")?"c":"")+(on("catp")?"k":"")+(on("statp")?"t":"")+(on("aip")?"a":"")+(on("shopsPage")?"h":"")+"|"+[THEME,TAB,CAT??"",SUB??""].join("|");
+ const look=()=>{clearTimeout(st);st=setTimeout(()=>{const s=state();if(s!==was){was=s;put("o",s)}},700)};
+ for(const t of ["click","touchend","popstate","keyup"])addEventListener(t,look,{capture:true,passive:true});
+ let w=innerWidth;addEventListener("resize",()=>{if(innerWidth!==w){w=innerWidth;put("v",w,innerHeight)}});
+ addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")put("h")});
+ addEventListener("change",e=>{const b=e.target;if(b.matches&&b.matches("select,input[type=range],input[type=checkbox]")&&!b.closest("#aip,[aria-hidden=true]"))put("c",HM.key(b).slice(0,300),b.type==="checkbox"?b.checked:String(b.value).slice(0,80))},true);
+ // перші товари, які показав пошук: три з кожної видимої смуги, щоб потім показати ті самі, навіть якщо їх уже немає в базі
+ window.mvFound=v=>{const L=[];document.querySelectorAll("#sbands .sband").forEach((b,i)=>{if(i<7)b.querySelectorAll(".card[data-k]").forEach((c,j)=>{const r=j<3&&findRow(c.dataset.k);if(r)L.push([r.key,r.name,r.store,r.new_price,r.discount||0,r.image||"",r.volume||""])})});
+  put("r",v.slice(0,120),VIEW.length,L.filter(a=>a[0].length<=300&&a[5].length<=300))}})();
 load();
 </script>
 <script src="/guest.js" defer></script>

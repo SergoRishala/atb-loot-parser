@@ -5889,7 +5889,40 @@ def api_track():
             supa_req("POST", "taps", data=json.dumps(taps, ensure_ascii=False).encode(), headers={"Prefer": "return=minimal"})
         except Exception:
             log_exc("Запис натискань для теплової карти")
+    mv = _moves_row(d.get("mv"), base)
+    if mv:
+        try:
+            supa_req("POST", "moves", data=json.dumps(mv, ensure_ascii=False).encode(), headers={"Prefer": "return=minimal"})
+        except Exception:
+            log_exc("Запис гортання для відтворення візиту")
     return "", 204
+
+
+def _moves_row(mv, base):
+    """Гортання й перемикання екранів для відтворення візиту: [[мс, вид, …], …], лише прості значення відомих видів."""
+    L = mv.get("d") if isinstance(mv, dict) else None
+    if not isinstance(L, list) or not L or not base["sid"]:
+        return None
+
+    def val(v, deep=0):
+        if v is None or isinstance(v, (bool, int)) or (isinstance(v, float) and v == v and abs(v) < 1e12):
+            return v
+        if isinstance(v, str):
+            return v.replace("\x00", "")[:300]
+        if isinstance(v, list) and deep < 2:
+            return [val(x, deep + 1) for x in v[:24]]
+        return None
+    out = [[val(x) for x in r[:8]] for r in L[:400] if isinstance(r, list) and len(r) > 1 and type(r[0]) is int and 0 <= r[0] < 864e5 and r[1] in ("s", "v", "o", "c", "h", "r")]
+    if not out or len(json.dumps(out)) > 200000:
+        return None
+    now = datetime.now(timezone.utc)
+    try:
+        t = datetime.fromisoformat(str(mv.get("t")).replace("Z", "+00:00"))
+        if abs((now - t).total_seconds()) > 86400:
+            t = now
+    except Exception:
+        t = now
+    return {"t": t.isoformat(), "vid": base["vid"], "sid": base["sid"], "d": out}
 
 
 _ENV_SET = {"theme": {"dark", "light"}, "net": {"wifi", "cellular", "ethernet", "bluetooth", "wimax", "none", "other"}, "eff": {"slow-2g", "2g", "3g", "4g"},
@@ -6130,6 +6163,16 @@ def api_an_visitor_more():
         d = _rpc("an_visitor_more", p_vid=vid) or {}
         d["dev"] = next((devices.describe(r) for r in _rpc("an_devices", p_days=0, p_excl=False, p_vid=vid) or []), None)
         return jsonify(d)
+    except Exception as e:
+        return jsonify({"error": str(e)[:300]}), 502
+
+
+@app.route("/api/admin/an/replay")
+def api_an_replay():
+    """Усі записані дії гостя по порядку: з них replay.html відтворює візити на справжньому сайті."""
+    vid = re.sub(r"[^a-z0-9]", "", request.args.get("vid", ""))[:24]
+    try:
+        return jsonify(_rpc("an_replay", p_vid=vid) or {})
     except Exception as e:
         return jsonify({"error": str(e)[:300]}), 502
 
@@ -6533,7 +6576,7 @@ def api_refresh():
 
 HERE = Path(__file__).resolve().parent
 STATIC = {"admin.js": "application/javascript; charset=utf-8", "index.html": "text/html", "style.css": "text/css", "app.js": "application/javascript", "mobile.html": "text/html",
-          "analytics.html": "text/html", "heat.js": "application/javascript", "shopedit.js": "application/javascript; charset=utf-8",
+          "analytics.html": "text/html", "replay.html": "text/html", "replay-in.js": "application/javascript; charset=utf-8", "heat.js": "application/javascript", "shopedit.js": "application/javascript; charset=utf-8",
           "cast.js": "application/javascript; charset=utf-8", "shopstats.js": "application/javascript; charset=utf-8", "sw.js": "application/javascript; charset=utf-8",
           "guest.js": "application/javascript; charset=utf-8", "guest-admin.js": "application/javascript; charset=utf-8"}
 
@@ -6595,6 +6638,18 @@ def analytics_page():
 def heatmap_page():
     """Теплова карта натискань: справжня головна сторінка, поверх якої heat.js малює цифри й зони."""
     return redirect("/?heat=1&notrack=1")
+
+
+@app.route("/admin/replay")
+def replay_page():
+    """Відтворення візитів гостя як відео: справжній сайт у рамці його пристрою."""
+    return _static("replay.html")
+
+
+@app.route("/admin/replay-in.js")
+def replay_in_js():
+    """Частина відтворення всередині сайту: глушить записи й запити, виконує дії гостя."""
+    return _static("replay-in.js")
 
 
 @app.route("/admin/shopedit.js")
@@ -6831,7 +6886,7 @@ def _guard():
         return jsonify({"error": "ШІ-помічник вимкнено"}), 403
     if p in ("/api/admin/login", "/admin/logout") or is_admin():
         return None
-    if p in ("/parser", "/admin", "/admin/analytics", "/admin/heatmap"):  # парсер, адмінка й аналітика — лише після пароля
+    if p in ("/parser", "/admin", "/admin/analytics", "/admin/heatmap", "/admin/replay"):  # парсер, адмінка й аналітика — лише після пароля
         return Response(_LOGIN_HTML, mimetype="text/html; charset=utf-8")
     if p.startswith("/api/admin"):
         return jsonify({"error": "Потрібен пароль адміністратора"}), 401

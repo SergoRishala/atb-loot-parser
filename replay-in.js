@@ -1,0 +1,162 @@
+// Відтворення візиту, частина всередині сайту: сторінка /?replay=1&notrack=1 у рамці replay.html (лише адмін).
+// Підключається найпершим рядком mobile.html. Спершу відрізає сторінку від усього справжнього: сховище браузера, cookie,
+// запити, що щось змінюють, пошук на сайтах магазинів, посилання назовні. Потім дає програвачу RP: знайти кнопку, натиснути, погортати.
+(()=>{
+const H=(()=>{try{return parent!==window&&parent.RPH||null}catch(e){return null}})();
+if(!H){location.replace("/admin/analytics");return}
+const def=(o,k,v)=>Object.defineProperty(o,k,{configurable:true,...(typeof v==="object"&&v&&("get" in v)?v:{value:v,writable:true})});
+
+// ── сховище: своє, лише в пам'яті програвача; кошик адміна в цьому ж браузері не чіпаємо ──
+const box=m=>({getItem:k=>m.has(String(k))?m.get(String(k)):null,setItem:(k,v)=>{m.set(String(k),String(v))},removeItem:k=>{m.delete(String(k))},clear:()=>m.clear(),key:i=>[...m.keys()][i]??null,get length(){return m.size}});
+const ls=box(H.ls),ss=box(new Map([["introSeen","1"]]));
+def(window,"localStorage",{get:()=>ls});def(window,"sessionStorage",{get:()=>ss});
+def(document,"cookie",{get:()=>"",set(){}});
+if(window.localStorage!==ls||window.sessionStorage!==ss){H.fail("Цей браузер не дозволяє відокремити відтворення від сайту");window.stop();return}
+
+// ── мережа: читати можна лише товари й налаштування; решта отримує порожню відповідь і нікуди не йде ──
+const real=window.fetch.bind(window),READ=/^\/(api\/(site|stores|db(\/(info|showcase|parts|page))?|recs|shopstats|compare|promos|shops)$|icons\/|logos\/)/;
+const json=(d,s=200)=>new Response(JSON.stringify(d),{status:s,headers:{"Content-Type":"application/json"}});
+window.fetch=async(u,o)=>{const x=new URL(typeof u==="string"?u:u.url||String(u),location.href),p=x.pathname,m=String(o&&o.method||"GET").toUpperCase();
+ if(p==="/api/search1")return json({rows:H.found(x.searchParams.get("store"),x.searchParams.get("q")),error:null});
+ if(p==="/api/watch")return json({watches:[],hits:[],stores:[],unread:0,tg:null,bot:"naradari_bot"});
+ if(m!=="GET"||x.origin!==location.origin||!READ.test(p))return json({ok:true});
+ const k=p+x.search;let c=H.cache.get(k);
+ if(!c){c=real(x.href,{cache:"default"}).then(async r=>({s:r.status,b:p==="/api/site"?JSON.stringify({...await r.json(),admin:false,public:true,intro:false}):await r.arrayBuffer(),t:r.headers.get("Content-Type")||"application/json"}));H.cache.set(k,c);
+  c.then(r=>{if(r.s>=400)H.cache.delete(k)},()=>H.cache.delete(k))}
+ const r=await c;return new Response(r.b,{status:r.s,headers:{"Content-Type":r.t}})};
+window.XMLHttpRequest=class{open(){}setRequestHeader(){}send(){}abort(){}addEventListener(){}};
+def(window,"open",()=>null);def(window,"alert",()=>{});def(window,"prompt",()=>null);def(window,"confirm",()=>H.confirm());def(window,"AudioContext",undefined);def(window,"webkitAudioContext",undefined);def(window,"WebSocket",undefined);def(window,"EventSource",undefined);
+for(const [k,v] of [["sendBeacon",()=>true],["vibrate",()=>true],["share",()=>Promise.resolve()],["serviceWorker",undefined],["clipboard",{writeText:()=>Promise.resolve()}],["getBattery",undefined]])try{def(navigator,k,v)}catch(e){}
+try{def(window,"Notification",undefined)}catch(e){}
+HTMLElement.prototype.focus=function(){};                       // щоб на телефоні адміна не вискакувала клавіатура
+addEventListener("click",e=>{const a=e.target.closest&&e.target.closest("a[href]");if(a&&!/^(#|javascript:)/i.test(a.getAttribute("href")))e.preventDefault()},true);
+addEventListener("submit",e=>e.preventDefault(),true);
+
+// ── історія: своя, бо справжня в рамці спільна з програвачем і «Назад» закривав би його ──
+const HP=History.prototype,put=HP.replaceState.bind(history),stack=[{s:null,u:location.href}];let cur=0;
+def(history,"state",{get:()=>stack[cur].s});
+def(history,"pushState",(s,t,u)=>{stack.length=cur+1;stack.push({s,u:u==null?stack[cur].u:new URL(u,location.href).href});cur++;put(null,"",stack[cur].u)});
+def(history,"replaceState",(s,t,u)=>{stack[cur]={s,u:u==null?stack[cur].u:new URL(u,location.href).href};put(null,"",stack[cur].u)});
+def(history,"back",()=>{setTimeout(()=>{if(!cur)return;cur--;put(null,"",stack[cur].u);dispatchEvent(new PopStateEvent("popstate",{state:stack[cur].s}))},0)});
+def(history,"go",n=>{if(n<0)history.back()});
+
+// ── швидке перемотування: без анімацій ──
+let FF=false;const anim=Element.prototype.animate;
+if(anim)Element.prototype.animate=function(...a){const x=anim.apply(this,a);if(FF)queueMicrotask(()=>{try{x.finish()}catch(e){x.cancel()}});return x};
+const st=document.createElement("style");st.textContent="#sstat .sbox{display:none}html{scrollbar-width:none}::-webkit-scrollbar{display:none}html.rpff *,html.rpff *::before,html.rpff *::after{transition:none!important;animation-duration:.001s!important;animation-delay:0s!important}";document.head.appendChild(st);
+for(const o of [window,Element.prototype])for(const k of ["scrollTo","scrollBy","scrollIntoView"]){const f=o[k];if(!f)continue;const g=function(...a){if(FF&&a[0]&&typeof a[0]==="object")a[0]={...a[0],behavior:"auto"};return f.apply(this,a)};o===window?window[k]=g:o[k]=g}
+
+const sleep=ms=>new Promise(r=>setTimeout(r,ms)),q=s=>{try{return document.querySelector(s)}catch(e){return null}},cls=(id,c="on")=>{const e=document.getElementById(id);return !!e&&e.classList.contains(c)&&!e.dataset.out};
+const J=JSON.stringify;
+let E=[];                                                       // що сайт сам повідомив після наших натискань
+const ID={tab:"tab",store_open:"store",story_open:"store",radar_store:"store",product_open:"key",cart_add:"key",cart_remove:"key",category:"cat",page_next:"page",search:"q"};
+const id=(t,d)=>t+"|"+String((d||{})[ID[t]]??"").replace(/^\./,"");
+addEventListener("DOMContentLoaded",()=>{window.track=(type,data)=>{if(type!=="tap")E.push(id(type,data))}});
+
+// вікна поверх сторінки: літера стану → чи відкрите, як закрити, як відкрити
+const LAY={s:["#sheet",()=>cls("sheet","show"),()=>closeSheet()],y:["#sv",()=>!!SV,()=>closeStory()],h:["#shopsPage",()=>cls("shopsPage"),()=>closeShops(),()=>openShops()],a:["#aip",()=>cls("aip"),()=>closeAi(),()=>openAi()],
+ r:["#rdp",()=>cls("rdp"),()=>closeRadar(),()=>openRadar()],c:["#cmp",()=>cls("cmp"),()=>cmpLeave(),()=>openCmp()],k:["#catp",()=>cls("catp"),()=>catLeave(),()=>openCats()],t:["#statp",()=>cls("statp"),()=>statLeave(),()=>openStats()]};
+const ZL={sheet:"s",story:"y",shops:"h",ai:"a",radar:"r",cmp:"c",cats:"k",stats:"t"};
+const shut=async(keep="")=>{let n=0;for(const k in LAY)if(!keep.includes(k)&&LAY[k][1]()){LAY[k][2]();n++}if(!keep.includes("m")&&$("smenu")){closeStoreMenu();n++}if(n)await sleep(FF?20:320);return n};
+const land=()=>{if(FF&&PNT)PNT()};
+const vis=e=>{const r=e.getBoundingClientRect();return r.width>1&&r.height>1&&getComputedStyle(e).visibility!=="hidden"};
+
+// ── кнопка за ключем теплової карти ──
+function find(k,z,l){let L=[];
+ const m=/^card:(.*?)(\/(\+|-|fav))?$/s.exec(k);
+ if(m){const s=m[3]==="+"?"[data-inc],.add,.tadd":m[3]==="-"?"[data-dec]":m[3]==="fav"?"[data-fav]":"";
+  for(const c of document.querySelectorAll(`.card[data-k="${CSS.escape(m[1])}"],.aipc[data-k="${CSS.escape(m[1])}"],.sv-tile[data-k="${CSS.escape(m[1])}"]`)){if(!s)L.push(c);else{const b=c.querySelector(s);if(b)L.push(b)}}}
+ else if(k[0]==="#"){const e=document.getElementById(k.slice(1));if(e)L.push(e)}
+ if(!L.length)for(const e of document.querySelectorAll(HM.SEL)){try{if(!e.matches("label")&&HM.key(e).slice(0,300)===k)L.push(e)}catch(x){}}
+ L=L.filter(vis);if(!L.length)return null;
+ if(ZL[z]||z==="menu")L=L.filter(e=>HM.zone(e)===z);
+ const sc=e=>{const r=e.getBoundingClientRect(),zz=HM.zone(e);return (zz===z?8:0)+(l&&HM.label(e)===l?4:0)+(r.top>=0&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth?2:0)};
+ if(/^(button|a|input|select|summary|div|span)\./.test(k)&&L.length>1&&l)L=L.filter(e=>HM.label(e)===l);
+ return L.map(e=>[sc(e),e]).sort((a,b)=>b[0]-a[0]).map(a=>a[1])[0]||null}
+
+// показати елемент на екрані: сторінка й стрічки гортаються до нього. true — довелося гортати
+async function show(e,ms){let moved=false;const go=(o,x,y)=>{if(Math.abs(x)<2&&Math.abs(y)<2)return;moved=true;o.scrollBy({left:x,top:y,behavior:FF?"auto":"smooth"})};
+ let fixed=false,r=e.getBoundingClientRect();
+ for(let p=e;p&&p!==document.body;p=p.parentElement){const s=getComputedStyle(p);if(s.position==="fixed"){fixed=true;}
+  if(p!==e){const c=p.getBoundingClientRect(),dx=p.scrollWidth>p.clientWidth+2&&/auto|scroll/.test(s.overflowX)&&(r.left<c.left||r.right>c.right)?r.left+r.width/2-c.left-c.width/2:0,
+   dy=p.scrollHeight>p.clientHeight+2&&/auto|scroll/.test(s.overflowY)&&(r.top<c.top||r.bottom>c.bottom)?r.top+r.height/2-c.top-c.height/2:0;go(p,dx,dy)}
+  if(fixed)break}
+ if(!fixed&&!e.closest(".top,.tabs")){const top=70,bot=innerHeight-90;if(r.height<bot-top?(r.top<top||r.bottom>bot):(r.top>bot-60||r.bottom<top+60))go(window,0,r.top+Math.min(r.height,bot-top)/2-(top+bot)/2)}
+ if(moved)await sleep(FF?0:ms);return moved}
+
+// чи не закриває елемент відкрите вікно; закриває — отже гість його вже закрив, просто це не записалося
+async function clear(e,x,y){for(let i=0;i<3;i++){const u=document.elementFromPoint(x,y);if(!u||e===u||e.contains(u)||u.contains(e))return;let k=u.closest("#shade")?"s":Object.keys(LAY).find(k=>u.closest(LAY[k][0]));
+  if(k){if(LAY[k][1]())LAY[k][2]()}else if(u.closest("#smenu"))closeStoreMenu();else return;await sleep(FF?20:330)}}
+
+const point=(e,x,y)=>{const b=e.matches(".st")?e.querySelector(".ring")||e:e,r=b.getBoundingClientRect(),c=(v,a,z)=>Math.min(z,Math.max(a,v));return [c(r.left+r.width*(x??.5),2,innerWidth-2),c(r.top+r.height*(y??.5),2,innerHeight-2)]};
+// кнопки, які надсилали щось від гостя: показуємо натискання, але не виконуємо
+const DEAD=/^(#(ai|sg|fbGo|fbText|fbCon)|on:(ai|sg|fbSend))/;
+function press(e,k,z,x,y){if(DEAD.test(k)||z==="ai"&&k!=="on:closeAi"||e.disabled||e.matches("select,input,textarea")&&!/checkbox/.test(e.type))return false;
+ const o={bubbles:true,cancelable:true,composed:true,isPrimary:true,pointerId:1,pointerType:"touch",button:0,clientX:x,clientY:y};
+ e.dispatchEvent(new PointerEvent("pointerdown",o));e.dispatchEvent(new PointerEvent("pointerup",o));if(e.isConnected)e.click();land();return true}
+
+const key=n=>(SBY[n]||{}).k;
+async function type(e,text,ms){const ff=FF||!ms;let c=0;const v=e.value;if(text.startsWith(v))c=v.length;      // дописує, а не починає спочатку
+ if(ff)e.value=text;else for(let i=c+1;i<=text.length;i++){e.value=text.slice(0,i);await sleep(Math.min(140,ms/text.length))}}
+
+// дія за подією статистики — коли натискання не записане або кнопки вже немає
+const DO={
+ tab:async d=>{const b={home:"tHome",promos:"tPromo",ai:"tAi",compare:"tCmp",catalog:"tCats",fav:"tFav",stats:"tStats",radar:"tRadar",shops:"tShops"}[d.tab];
+  if(d.tab==="alerts")openAlerts();else if(d.tab==="compare"&&cmpOff())return "Вкладка «Порівняння» зараз вимкнена";else if(b){await shut();$(b).click()}else return ""},
+ store_open:async d=>{const k=key(d.store);if(!k)return "Цього магазину вже немає на сайті";if(THEME===k)return;const r=$("rdp"),b=d.from==="radar"&&cls("rdp")&&r.querySelector(".rd-b.mid");await shut(b?"r":"");b?enterStore(k,b,closeRadar):enterStore(k,q(`#stories .st[data-st="${k}"] .ring`))},
+ story_open:async d=>{const k=key(d.store);if(!k)return "Цього магазину вже немає на сайті";await shut();openStory(k,0,q(`#stories .st[data-st="${k}"]`))},
+ radar_store:async d=>{const s=SBY[d.store];if(!s)return "Цього магазину вже немає на сайті";if(!cls("rdp")){await shut();openRadar();await sleep(FF?60:700)}
+  let b;for(let i=0;i<30&&!b;i++){b=[...document.querySelectorAll("#rdS .rd-b:not(.pr)")].find(e=>HM.key(e)==="rd:"+s.n);if(!b)await sleep(100)}if(b)b.click();else return "Магазину зараз немає на радарі"},
+ product_open:async d=>{if(!findRow(d.key))return "Товару вже немає в базі";if(SV)closeStory();openProduct(d.key);if(findRow(d.key)._gone)return "Товару вже немає в базі, показую те, що збереглося"},
+ cart_add:async d=>{addCart(d.key,1);after(d.key)},cart_remove:async d=>{addCart(d.key,-1);after(d.key)},
+ cart_open:async d=>{if(d.items===0&&Object.keys(CART).length){CART={};LS.set("cart",CART);badges()}openCart()},
+ search:async d=>{if(d.from==="compare"){if(cmpOff())return "Вкладка «Порівняння» зараз вимкнена";if(!cls("cmp")){await shut();openCmp()}const e=q("#cmp .cmp-q");e.value=d.q;CMP.q=d.q;cmpLoad(0);return}
+  if(!d.q||d.q.toLowerCase()==="admin")return;await shut();if(TAB!=="home")goTab("home");$("q").value=d.q;$("qx").classList.remove("hidden");doSearch();
+  // старі візити: магазин уже закрили, але це не записалося — видно з того, скільки товарів тоді знайшлося
+  if(THEME&&d.db>VIEW.length*1.5+5)exitStore(()=>doSearch())},
+ category:async d=>{if(d.cat==="Рекомендації"){await shut();openRecs();return}const i=CATS.findIndex(c=>c.n===d.cat||c.name===d.cat);if(i<0)return "Цієї категорії вже немає";await shut();pickCat(i,d.sub)},
+ promo_open:async d=>{const k=key(d.store);if(TAB!=="promo"){await shut();openPromos()}for(let i=0;i<30&&!(window._PL&&_PL[k]);i++)await sleep(100);if(!k||!window._PL||!_PL[k]||!_PL[k][d.i])return "Цієї акції вже немає";pickPromo(k,d.i);return "Акції магазину могли змінитися"},
+ suggest_open:async()=>openSuggest(),contacts_open:async()=>openContacts(),sort_open:async()=>openSort(),page_next:async d=>goPage(d.page),
+ store_menu:async d=>{const k=key(d.store),b=k?q(`#stories .st[data-st="${k}"]`):q("#stories .st[data-add]");if(b){await shut();openStoreMenu(b)}else return "Кнопки магазину зараз немає"},
+ a2h:async()=>openA2H()};
+function after(k){refreshCard(k);if(q("#sheetIn .cst, #sheetIn .empty")&&cls("sheet","show")&&!q("#sheetIn .pd"))openCart();const b=$("pdAdd");if(b&&CART[k]&&String(b.getAttribute("onclick")).includes(k))b.textContent=`✓ У кошику (${CART[k].q})`}
+
+window.RP={
+ ready:async()=>{const t=Date.now();for(;;){try{if(READY&&(FULL||Date.now()-t>20000||!DBV&&Date.now()-t>3000))break}catch(e){}if(Date.now()-t>40000)throw new Error("Сайт не завантажився");await sleep(60)}await sleep(80)},
+ // ціни на той момент, товари, яких уже немає, кошик і обране на початок візиту
+ prep({prod,cart,fav}){let ch=0,gone=0;const old=(p,d)=>d>0&&d<100?Math.round(p/(1-d/100)*100)/100:null;
+  for(const [k,p] of Object.entries(prod)){const r=findRow(k);
+   if(!r){gone++;BYK.set(k,{key:k,name:p.name||"Товар",store:p.store||"",new_price:p.price??null,old_price:old(p.price,p.disc),discount:p.disc||0,image:p.image||"",volume:"",url:"",promo:"",category:"",unit_price:null,_gone:1});continue}
+   if(p.price!=null&&Math.abs(r.new_price-p.price)>.009){ch++;r.new_price=p.price;r.old_price=old(p.price,p.disc);r.discount=p.disc||0;r.unit_price=null}}
+  CART={};for(const [k,n] of Object.entries(cart)){const r=findRow(k);if(r&&n>0)CART[k]={q:n,r:cartSnap(r),p0:r.new_price,t:Date.now(),db:1}}
+  FAV={};for(const k of fav)FAV[k]=1;LS.set("cart",CART);LS.set("fav",FAV);badges();renderAll();scrollTo(0,0);return {ch,gone}},
+ ff(v){FF=v;document.documentElement.classList.toggle("rpff",v);if(v)land()},
+ // натискання: знайти, показати, повернути точку; саме натискання — окремо, щоб програвач устиг підвести палець
+ async aim(k,z,l,x,y,ms){let e=find(k,z,l);
+  if(!e&&!ZL[z]&&z!=="menu"){if(await shut())e=find(k,z,l)}
+  for(let i=0;!e&&i<(FF?4:8);i++){await sleep(60);e=find(k,z,l)}
+  if(!e)return null;const moved=await show(e,ms);let p=point(e,x,y);await clear(e,...p);if(!e.isConnected)e=find(k,z,l);if(!e)return null;p=point(e,x,y);return {e,p,moved,k,z}},
+ hit(a){E=[];if(!a.e.isConnected){const e=find(a.k,a.z,"");if(!e)return false;a.e=e}return press(a.e,a.k,a.z,...a.p)},
+ // подія: якщо сайт уже зробив це сам після натискання — нічого не робимо; інакше виконуємо напряму
+ async event(t,d,tapped){const w=id(t,d);for(let i=0,n=tapped?(FF?10:14):0;;i++){const j=E.indexOf(w);if(j>=0){E.splice(0,j+1);return {self:true}}if(i>=n)break;await sleep(50);land()}
+  if(!DO[t])return {};const note=await DO[t](d);land();E=[];return {note}},
+ type:async(cmp,text,ms)=>{const e=cmp?q("#cmp .cmp-q"):$("q");if(!e)return null;if(!cmp&&(!vis(e)||Object.keys(LAY).some(k=>LAY[k][1]())))await shut();const p=point(e,.4,.5);return {p,go:async()=>{await type(e,text,ms);if(text.trim().toLowerCase()!=="admin")e.dispatchEvent(new Event("input",{bubbles:true}));if(!cmp)$("qx").classList.remove("hidden")}}},
+ // гортання: до позиції; на головній прив'язуємось до смуги магазину, бо її місце могло змінитися
+ scroll(k,top,left,an,ms){let e;if(k==="w")e=window;else{const i=k.lastIndexOf("|"),s=i<0||k[0]!=="#"?k:k.slice(0,i),n=i<0?0:+k.slice(i+1);try{e=document.querySelectorAll(s)[n]}catch(x){}}
+  if(!e)return false;const gx=()=>e===window?scrollX:e.scrollLeft,gy=()=>e===window?scrollY:e.scrollTop,set=(x,y)=>e.scrollTo({left:x,top:y,behavior:"auto"});
+  let ty=top;if(an&&an.length>=3){const a=document.querySelector(an[0]==="b"?`#homeTop:not(.hidden) .sband[data-k="${CSS.escape(an[1])}"],#sbands .sband[data-k="${CSS.escape(an[1])}"]`:`#grid .card[data-k="${CSS.escape(an[1])}"]`);if(a&&vis(a))ty=a.getBoundingClientRect().top+scrollY-an[2]}
+  const x0=gx(),y0=gy();if(FF||!ms){set(left,ty);return true}
+  const t0=performance.now(),my=e.__rp=(e.__rp||0)+1;const f=()=>{if(e.__rp!==my)return;const p=Math.min(1,(performance.now()-t0)/ms);set(x0+(left-x0)*p,y0+(ty-y0)*p);if(p<1)requestAnimationFrame(f)};f();return true},
+ // звірити зі станом, який записав телефон гостя: зайве закрити, магазин і вкладку вирівняти
+ async sync(s){const [o,theme,tab,cat,sub]=String(s).split("|");let n=await shut(o+(o.includes("s")?"m":""));land();
+  for(const k of "rckth")if(o.includes(k)&&!LAY[k][1]()){LAY[k][3]();n++}
+  if(theme!==THEME&&!PNT){if(theme&&SBY[theme]){enterStore(theme,null);n++}else if(!theme){exitStore();n++}}
+  else if(!theme&&tab!==TAB&&["home","fav","promo"].includes(tab)){tab==="promo"?openPromos():goTab(tab);n++}
+  else if(!theme&&tab==="home"&&cat!==String(CAT??"")&&CATS){if(cat===""?true:CATS[+cat]){pickCat(cat===""?null:+cat,sub===""?null:+sub);n++}}
+  land();E=[];return n},
+ set(k,v){const e=find(k,"","")||[...document.querySelectorAll("select,input")].find(x=>{try{return HM.key(x)===k}catch(y){return false}});if(!e)return false;
+  if(e.type==="checkbox"){if(e.checked!==v)e.click()}else{e.value=v;e.dispatchEvent(new Event("input",{bubbles:true}));e.dispatchEvent(new Event("change",{bubbles:true}))}return true},
+ name:k=>{const r=findRow(k);return r&&r.name},
+ cart:()=>Object.fromEntries(Object.entries(CART).map(([k,c])=>[k,c.q])),
+ size:()=>dispatchEvent(new Event("resize"))};
+})();
