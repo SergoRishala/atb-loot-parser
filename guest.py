@@ -122,7 +122,10 @@ def api_admin_guest():
     """Лише для адміна (server.py, _guard)."""
     try:
         if request.method == "GET":
-            return jsonify(R.rpc("guest_admin", p_vid=_vid(request.args.get("vid"))) or {})
+            v = _vid(request.args.get("vid"))
+            r = R.rpc("guest_admin", p_vid=v) or {}
+            r["access"] = {**(R.rpc("admin_access", p_vid=v) or {}), "me": v == R.S["_req_vid"]()}
+            return jsonify(r)
         d = request.get_json(silent=True) or {}
         vid, act, err = _vid(d.get("vid")), d.get("act"), None
         if not vid:
@@ -136,6 +139,8 @@ def api_admin_guest():
             R.rpc("guest_cancel", p_msg=_int(d.get("id")), p_link=_int(d.get("link")))
         elif act == "block":
             R.rpc("guest_block", p_vid=vid, p_on=bool(d.get("on")), p_text=str(d.get("text") or ""))
+        elif act == "signout":
+            R.S["revoke_admin"](vid)
         elif act == "split":
             R.rpc("guest_leave", p_vid=vid)
         else:

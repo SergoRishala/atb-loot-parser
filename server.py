@@ -38,7 +38,7 @@ for _s in (sys.stdout, sys.stderr):           # консоль Windows: щоб �
 
 import requests
 from bs4 import BeautifulSoup
-from flask import Flask, jsonify, request, Response, redirect
+from flask import Flask, g, jsonify, request, Response, redirect
 import hashlib
 import hmac
 import shutil
@@ -6617,8 +6617,67 @@ def admin_pw():
     return ""
 
 
+_SESS_DAYS = 30
+_OLD_SESS_END = datetime(2027, 1, 28, tzinfo=timezone.utc).timestamp()     # до 25.46 вхід був один на всіх; такі cookie до цієї дати вже закінчаться
+_sess_cache = {}
+
+
+def _sign(text):
+    return hmac.new(admin_pw().encode(), text.encode(), "sha256").hexdigest()
+
+
+def _new_session(kind="s"):
+    """Вхід для одного браузера: «вид + час + випадкове . підпис». Зміна пароля скасовує всі."""
+    sid = f"{kind}{int(time.time())}x{uuid.uuid4().hex[:16]}"
+    return sid + "." + _sign("akcii-session-v2:" + sid)
+
+
 def _session_token():
-    return hmac.new(admin_pw().encode(), b"akcii-session-v1", "sha256").hexdigest()
+    """Для запитів сервера до самого себе (бот, radar.py): діє дві хвилини."""
+    return _new_session("i")
+
+
+def _old_sid(vid):
+    return "l" + _sign("old:" + vid)[:24]
+
+
+def _req_vid():
+    return re.sub(r"[^a-z0-9]", "", request.cookies.get("akv") or "")[:24]
+
+
+def _check_session(tok, vid):
+    """(чи діє вхід, sid старого входу, який треба замінити на окремий)"""
+    old, now = None, time.time()
+    if hmac.compare_digest(tok.encode(), _sign("akcii-session-v1").encode()):
+        if now > _OLD_SESS_END:
+            return False, None
+        sid = old = _old_sid(vid) if vid else ""
+    else:
+        sid, _, sig = tok.partition(".")
+        if not hmac.compare_digest(sig.encode(), _sign("akcii-session-v2:" + sid).encode()):
+            return False, None
+        if sid[0] == "l":
+            if now > _OLD_SESS_END:
+                return False, None
+        else:
+            m = re.fullmatch(r"([si])(\d+)x\w+", sid)
+            if not m or now - int(m[2]) > (120 if m[1] == "i" else _SESS_DAYS * 86400):
+                return False, None
+            if m[1] == "i":
+                return True, None
+    if not supa_on():
+        return True, None
+    k = (sid, vid)
+    c = _sess_cache.get(k)
+    if not c or now - c[0] > 10:
+        try:
+            c = (now, supa_req("POST", "rpc/admin_check", data=json.dumps({"p_sid": sid, "p_vid": vid}).encode()).json() is True)
+        except Exception:
+            c = (now, c[1] if c else True)            # база не відповідає: підпис правильний, а без адмінки базу не полагодити
+        if len(_sess_cache) > 500:
+            _sess_cache.clear()
+        _sess_cache[k] = c
+    return c[1], old
 
 
 def _pw_ok(pw):
@@ -6627,8 +6686,30 @@ def _pw_ok(pw):
 
 
 def is_admin():
-    t = request.cookies.get(_COOKIE) or ""
-    return bool(t and admin_pw()) and hmac.compare_digest(t.encode(), _session_token().encode())
+    if "is_admin" not in g:
+        t = request.cookies.get(_COOKIE) or ""
+        g.is_admin, g.old_sess = _check_session(t, _req_vid()) if t and admin_pw() else (False, None)
+    return g.is_admin
+
+
+def _set_session(resp, tok, age=_SESS_DAYS * 86400):
+    resp.set_cookie(_COOKIE, tok, max_age=age, httponly=True, samesite="Lax", secure=request.is_secure or request.headers.get("X-Forwarded-Proto") == "https")
+    return resp
+
+
+@app.after_request
+def _split_old_session(resp):
+    """Старий спільний вхід тихо міняємо на окремий для цього браузера, без повторного пароля."""
+    old = g.get("old_sess")
+    if old and g.is_admin and request.path.startswith(("/admin", "/api/admin", "/api/track", "/api/site")) and "public" not in (resp.headers.get("Cache-Control") or "") \
+            and request.path != "/admin/logout" and not resp.headers.getlist("Set-Cookie"):
+        _set_session(resp, old + "." + _sign("akcii-session-v2:" + old), max(60, int(_OLD_SESS_END - time.time())))
+    return resp
+
+
+def revoke_admin(vid):
+    supa_req("POST", "rpc/admin_revoke", data=json.dumps({"p_vid": vid, "p_old": _old_sid(vid)}).encode())
+    _sess_cache.clear()
 
 
 _LOGIN_HTML = """<!doctype html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -6664,9 +6745,7 @@ def admin_login():
         return jsonify({"error": "Невірний пароль"}), 401
     _login_tries.pop(ip, None)
     r = jsonify({"ok": True})
-    r.set_cookie(_COOKIE, _session_token(), max_age=30 * 24 * 3600, httponly=True, samesite="Lax",
-                 secure=request.is_secure or request.headers.get("X-Forwarded-Proto") == "https")
-    return r
+    return _set_session(r, _new_session())
 
 
 @app.route("/admin/logout")

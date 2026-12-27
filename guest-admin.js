@@ -26,11 +26,18 @@
    ${g.admin?'<p class="sm mut">У цьому браузері входили в адмінку. Якщо це твій, сайт закриється і для тебе, а адмінка працюватиме далі: тут блокування можна зняти.</p>':""}<textarea class="s" id="gtBlk" maxlength="1000" placeholder="Що побачить гість замість сайту" aria-label="Текст для заблокованого">${esc(g.block?g.block.text:"")}</textarea>
    <div class="row">${x(g.block?"Змінити текст":"Заблокувати",`gtDo('${vid}','block',this)`,g.block?"dark":"red")}${g.block?x("Розблокувати",`gtDo('${vid}','unblock',this)`):""}</div>
    <p class="sm mut" style="margin:10px 0 0">Діє в цьому браузері. Інші люди з тієї ж мережі сайт бачать. Якщо гість очистить дані браузера, сайт знову відкриється.</p></div>
+  ${access(vid,g)}
   <div class="card wide"><h3>🔗 Чи це його другий акаунт?</h3><p class="sm mut">Гість побачить лише запитання, без жодних подробиць про другий акаунт. Кошик і обране стануть спільними, коли «Так, це я» натиснуть на обох пристроях.</p>
    ${g.members.length?`<div class="gi"><div><b>Обʼєднано з:</b> ${g.members.map(go).join(", ")}<div class="sm mut">Спільний кошик: ${g.cart} ${pl(g.cart,"товар","товари","товарів")}</div></div>${x("Роз'єднати",`gtDo('${vid}','split',this)`)}</div>`:""}
    ${g.links.map(l=>`<div class="gi"><div>${go(l)} ${ls(l)}<div class="sm mut">${dt(l.created)}</div></div>${l.status==="wait"?x("Скасувати",`gtDo('${vid}','cancel',this,{link:${l.id}})`):""}</div>`).join("")}
    ${S.length?`<div class="row"><select class="s" id="gtOther" aria-label="Другий акаунт">${S.map(s=>`<option value="${s.vid}">${esc(nm(s))}: ${s.by_fp?"схожий пристрій":""}${s.by_fp&&s.by_ip?", ":""}${s.by_ip?"та сама мережа":""}, ${ago(s.last)}${wait.has(s.vid)?" (уже запитали)":""}</option>`).join("")}</select>${x("Запитати обох",`gtDo('${vid}','link',this)`,"dark")}</div>`
     :g.members.length||g.links.length?"":'<div class="mut">Схожих акаунтів немає.</div>'}</div>`}
+
+ // доступ до адмінки саме в цьому браузері
+ function access(vid,g){const a=g.access||{};if(!g.admin&&!a.active&&!a.revoked)return "";const off=a.revoked&&!a.active;
+  return `<div class="card wide"><h3>🔑 Доступ до адмінки${off?'<span class="r"><span class="pill red">забрано</span></span>':a.active?'<span class="r"><span class="pill violet">має доступ</span></span>':""}</h3>
+   <p class="sm mut">${off?`Доступ забрано ${dt(a.revoked)}. Щоб відкрити адмінку, у цьому браузері треба знову ввести пароль.`:`Адмінка закриється в цьому браузері за кілька секунд і знову попросить пароль.${a.me?" <b>Це браузер, у якому ти зараз.</b>":""}`} Якщо людина знає пароль, вона зможе ввійти знову. Тоді зміни ADMIN_PASSWORD у Vercel.</p>
+   ${off?"":x("Забрати доступ",`gtDo('${vid}','signout',this)`,"red")}</div>`}
 
  const armed=new WeakSet();
  window.gtDo=async(vid,act,btn,extra={})=>{const el=document.getElementById("gt-"+vid),v=id=>el.querySelector(id).value.trim();let b={vid,act,...extra};
@@ -39,9 +46,9 @@
   if(act==="block")b={...b,on:true,text:v("#gtBlk")};
   if(act==="unblock")b={...b,act:"block",on:false};
   // те, що гість одразу відчує, просимо натиснути двічі
-  if((act==="block"&&!D[vid].g.block||act==="split")&&!armed.has(btn)){armed.add(btn);const t=btn.textContent;btn.textContent="Точно? Натисни ще раз";setTimeout(()=>{armed.delete(btn);btn.textContent=t},4000);return}
+  if((act==="block"&&!D[vid].g.block||act==="split"||act==="signout")&&!armed.has(btn)){armed.add(btn);const t=btn.textContent;btn.textContent="Точно? Натисни ще раз";setTimeout(()=>{armed.delete(btn);btn.textContent=t},4000);return}
   btn.disabled=true;
   try{await post(b);if(act==="send")el.querySelector("#gtText").value="";if(act==="unblock"){const t=el.querySelector("#gtBlk");if(t)t.value=""}
-   toast({send:"Надіслано. Гість побачить, коли відкриє сайт",block:"Збережено",unblock:"Розблоковано",link:"Запитання чекає на обох",cancel:"Скасовано",split:"Роз'єднано"}[act]);await load(vid)}
+   toast({send:"Надіслано. Гість побачить, коли відкриє сайт",block:"Збережено",unblock:"Розблоковано",link:"Запитання чекає на обох",cancel:"Скасовано",split:"Роз'єднано",signout:"Доступ забрано"}[act]);await load(vid)}
   catch(e){toast("⚠ "+e.message);btn.disabled=false}};
 })();
