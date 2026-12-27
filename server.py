@@ -6408,10 +6408,30 @@ STATIC = {"admin.js": "application/javascript; charset=utf-8", "index.html": "te
           "analytics.html": "text/html", "heat.js": "application/javascript", "shopedit.js": "application/javascript; charset=utf-8"}
 
 
+# Адмінка на комп'ютері на 15% більша без зміни масштабу браузера. У style.css пишемо звичайні px:
+# тут вони стають rem, а правило html{font-size} у style.css задає збільшення.
+# Не чіпаємо лінії тонші за 3px і справжній телефон (.phone, .dk), у нього свій масштаб --k.
+UI_SCALE = 1.15
+
+
+def _ui_rem(css):
+    def rule(m):
+        sel, body = m.groups()
+        if re.search(r"\.(phone|dk)\b", sel):
+            return m.group(0)
+        return sel + "{" + re.sub(r"(?<![\w.#-])(-?\d*\.?\d+)px\b", lambda n: n.group(0) if abs(float(n[1])) < 3 else f"{float(n[1]) / 16:.5g}rem", body) + "}"
+    css = re.sub(r"([^{}]*)\{([^{}]*)\}", rule, css)
+    # пороги широких екранів зсуваємо разом із розміром, як це робить масштаб браузера
+    return re.sub(r"max-width:(1\d{3})px\)", lambda m: f"max-width:{round(int(m[1]) * UI_SCALE)}px)", css)
+
+
 def _static(name):
     # файли читаються щоразу — можна правити html/css/js і просто оновити сторінку (F5)
     try:
-        r = Response((HERE / name).read_text(encoding="utf-8"), mimetype=STATIC[name])
+        text = (HERE / name).read_text(encoding="utf-8")
+        if name == "style.css":
+            text = _ui_rem(text)
+        r = Response(text, mimetype=STATIC[name])
         r.headers["Cache-Control"] = "no-cache"
         return r
     except OSError:

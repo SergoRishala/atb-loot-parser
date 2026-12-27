@@ -8,6 +8,7 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const money=v=>v==null?"—":v.toFixed(2);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const $=id=>document.getElementById(id);
+const UI=()=>parseFloat(getComputedStyle(document.documentElement).fontSize)/16||1;      // збільшення адмінки (html{font-size} у style.css)
 const setHH=()=>document.documentElement.style.setProperty("--hh",$("hdr").offsetHeight+"px");
 addEventListener("resize",setHH);setHH();
 
@@ -597,7 +598,7 @@ let MODE=innerWidth<700?"cards":"table";try{MODE=localStorage.getItem("mode")||M
 const MODES={cards:{w:innerWidth<700?150:205,h:430,ih:185},photos:{w:300,h:610,ih:340}},GAP=14;
 function setMode(m){MODE=m;try{localStorage.setItem("mode",m)}catch(e){}
  document.querySelectorAll("#modeSeg button").forEach(b=>b.classList.toggle("on",b.dataset.m===m));$("out").innerHTML="";render()}
-const ROWH=84,BUF=8;let VIEW=[],vtRange=[-1,-1],vgRange=[-1,-1,-1],rafP=0;
+const BUF=8;let VIEW=[],vtRange=[-1,-1],vgRange=[-1,-1,-1],rafP=0;
 const COLW=["72px","","78px","78px","66px","76px","112px","110px","140px","80px","106px"];
 function sortBy(k){if(k==="image"||k==="cart")return;sortDir=sortKey===k?-sortDir:1;sortKey=k;$("sortSel").value="";SORT="";render()}
 const LC=new WeakMap();
@@ -679,6 +680,7 @@ function drawHead(){
  $("vth").innerHTML=cols.map(([k,t])=>`<th data-sort="${k}">${t}${sortKey===k?(sortDir>0?" ▲":" ▼"):""}</th>`).join("");
 }
 function drawRows(force){
+ const ROWH=84*UI();
  const tb=$("vtb");if(!tb)return;
  const hh=$("hdr").offsetHeight,top=tb.getBoundingClientRect().top+scrollY;
  const from=Math.max(0,Math.floor((scrollY+hh-top)/ROWH)-BUF);
@@ -694,17 +696,17 @@ function drawRows(force){
 function ensureGrid(){
  if($("vg")&&$("vg").dataset.m===MODE)return;
  const m=MODES[MODE];
- $("out").innerHTML=`<div id="vg" class="vg" data-m="${MODE}" style="--ch:${m.h}px;--ih:${m.ih}px"><div id="vgi" class="vgi"></div></div>`;
+ $("out").innerHTML=`<div id="vg" class="vg" data-m="${MODE}" style="--ch:${m.h/16}rem;--ih:${m.ih/16}rem"><div id="vgi" class="vgi"></div></div>`;
  vgRange=[-1,-1,-1];
 }
 function drawGrid(force){
  const g=$("vg");if(!g)return;
- const m=MODES[MODE],cols=Math.max(1,Math.floor((g.clientWidth+GAP)/(m.w+GAP))),rh=m.h+GAP,nr=Math.ceil(VIEW.length/cols);
+ const u=UI(),m=MODES[MODE],cols=Math.max(1,Math.floor((g.clientWidth/u+GAP)/(m.w+GAP))),rh=(m.h+GAP)*u,nr=Math.ceil(VIEW.length/cols);
  const hh=$("hdr").offsetHeight,top=g.getBoundingClientRect().top+scrollY;
  const from=Math.max(0,Math.floor((scrollY+hh-top)/rh)-2),to=Math.min(nr,from+Math.ceil(innerHeight/rh)+4);
  if(!force&&from===vgRange[0]&&to===vgRange[1]&&cols===vgRange[2])return;
  vgRange=[from,to,cols];
- g.style.height=Math.max(0,nr*rh-GAP)+"px";
+ g.style.height=Math.max(0,nr*rh-GAP*u)+"px";
  const inner=$("vgi");inner.style.transform=`translateY(${from*rh}px)`;inner.style.gridTemplateColumns=`repeat(${cols},minmax(0,1fr))`;
  let h="";for(let i=from*cols,e=Math.min(VIEW.length,to*cols);i<e;i++)h+=cardHtml(VIEW[i]);
  inner.innerHTML=h;

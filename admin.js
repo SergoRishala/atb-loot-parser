@@ -13,7 +13,7 @@ const LOGO={"АТБ":"atb.png","Сільпо":"silpo.png","Сімі":"simi.png",
 const shopLogo=n=>`<span class="lg" style="--c:${storeColor(n)}"><b>${esc(n[0]||"?")}</b>${LOGO[n]?`<img src="${/^http/.test(LOGO[n])?LOGO[n]:"/icons/stores/"+LOGO[n]}" alt="" loading="lazy" onload="this.previousElementSibling.remove()" onerror="this.remove()">`:""}</span>`;
 const sw=(on,js,label,id="")=>`<label class="sw"><input type="checkbox" role="switch" ${id?`id="${id}"`:""} ${on?"checked":""} onchange="${js}" aria-label="${esc(label)}"><i></i></label>`;
 // кільце з часткою: p — 0..1
-const ring=(p,inner,c="#2563eb",s=92)=>{const L=2*Math.PI*42;return `<span class="ring" style="width:${s}px;height:${s}px"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="none" stroke="#e9ebef" stroke-width="9"/>${p>0?`<circle cx="50" cy="50" r="42" fill="none" stroke="${c}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${Math.min(1,p)*L} ${L}" transform="rotate(-90 50 50)"/>`:""}</svg><span>${inner}</span></span>`};
+const ring=(p,inner,c="#2563eb",s=92)=>{const L=2*Math.PI*42;return `<span class="ring" style="width:${s/16}rem;height:${s/16}rem"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="none" stroke="#e9ebef" stroke-width="9"/>${p>0?`<circle cx="50" cy="50" r="42" fill="none" stroke="${c}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${Math.min(1,p)*L} ${L}" transform="rotate(-90 50 50)"/>`:""}</svg><span>${inner}</span></span>`};
 const spark=v=>{const m=Math.max(1,...v),n=v.length;return `<svg class="spark" viewBox="0 0 ${n*10} 34" preserveAspectRatio="none" aria-hidden="true">${v.map((x,i)=>`<rect x="${i*10+1.5}" width="7" rx="2" y="${33-Math.max(x?3:1,x/m*31)}" height="${Math.max(x?3:1,x/m*31)}" fill="${x?"#2563eb":"#dfe3e9"}"/>`).join("")}</svg>`};
 const card=(h,body,{r="",full=false,cls=""}={})=>`<div class="card ${cls}" ${full?"data-full":""}>${h?`<h3>${h}${r?`<span class="r">${r}</span>`:""}</h3>`:""}${body}</div>`;
 const note=t=>`<div class="note">${t}</div>`;
@@ -124,7 +124,7 @@ AFTER.head=async()=>{try{HB=await getJ("/api/admin/head")}catch(e){$("admin").in
  dkFit();hdDraw();const f=$("phf");f.onload=()=>hdLoad(f,0)};
 // магазини беремо із самого сайту; чекаємо, доки він застосує налаштування магазинів
 function hdLoad(f,n){if(CUR!=="head"||$("phf")!==f)return;const w=f.contentWindow;if(!w||!w.headSet){$("hts").textContent="Сайт у рамці не відкрився. Онови сторінку.";return}
- if(!n){const s=w.document.createElement("style");s.textContent=".tabs{visibility:hidden!important}html{scrollbar-width:none}::-webkit-scrollbar{display:none}";w.document.head.appendChild(s)}
+ if(!n){const s=w.document.createElement("style");s.textContent="@media(max-height:400px){.tabs{visibility:hidden!important}}html{scrollbar-width:none}::-webkit-scrollbar{display:none}";w.document.head.appendChild(s)}
  w.headSet(H,true);if(!w.document.querySelector("#stories .st")&&n<60){setTimeout(()=>hdLoad(f,n+1),250);return}
  HL=w.headStores();hdTiles();hdChips()}
 const hdW=()=>{const f=$("phf");return f&&f.contentWindow&&f.contentWindow.headSet?f.contentWindow:null};
@@ -202,7 +202,8 @@ function dkSize(n){const st=$("phone").style,v=dockCalc(n,D,390,412);for(const k
  $("dkscr").classList.toggle("off",n*parseFloat(v["--bu"])<=parseFloat(v["--dw"])-1)}
 const DKR=[["size","Увесь док",80,130],["h","Висота дока",80,170],["icon","Розмір іконок",70,160],["gap","Відступи між іконками",80,150],["up","Відстань від низу екрана",0,10]];
 function dkRz(){for(const [k] of DKR)D[k]=DB0.def[k];dkCh()}
-function dkFit(){const p=$("phone");if(!p)return;const w=Math.min(340,(p.parentNode.clientWidth||p.closest(".dockp").clientWidth)-36);p.style.setProperty("--k",w/390);p.style.width=w+"px"}
+function dkFit(){const p=$("phone");if(!p)return;const u=UI(),w=Math.min(340*u,(p.parentNode.clientWidth||p.closest(".dockp").clientWidth)-36*u,innerWidth>900?Math.max(250,(innerHeight-190*u)*9/16):1e4);   // телефон 9:16, на комп'ютері вміщається у вікно
+ p.style.setProperty("--k",w/390);p.style.width=w+"px"}
 addEventListener("resize",dkFit);
 const dkBtn=k=>{const b=DB0.buttons[k];return `${b.svg}${esc(b.n)}<span class="beta">Бета</span>`};
 function dkDraw(all=true){const L=dv(),dk=$("dk"),n=L.length,sx=dk.scrollLeft;dkSize(n);
