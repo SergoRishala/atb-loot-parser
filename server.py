@@ -6089,7 +6089,7 @@ def api_an_devices():
     days = _an_days(7)
     try:
         rows = _rpc("an_devices", p_days=days, p_excl=request.args.get("excl", "1") != "0") or []
-        return jsonify({"items": [{**{k: r.get(k) for k in ("vid", "name", "city", "device", "lang", "last", "batt", "chg")},
+        return jsonify({"items": [{**{k: r.get(k) for k in ("vid", "name", "city", "country", "device", "browser", "lang", "first", "last", "visits", "pwa", "src", "admin", "batt", "chg", "cart", "qs", "shops")},
                                    "theme": (r.get("env") or {}).get("theme"), **devices.describe(r)} for r in rows]})
     except Exception as e:
         return jsonify({"error": str(e)[:300]}), 502

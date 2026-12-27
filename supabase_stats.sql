@@ -317,16 +317,33 @@ do $do$ declare d text := pg_get_functiondef('public.an_visitor_more(text)'::reg
 
 -- ── пристрої гостей: один рядок на гостя; модель і версію системи з рядка браузера розбирає devices.py ──
 create or replace function an_devices(p_days int, p_excl boolean default true, p_vid text default null) returns jsonb language sql stable set search_path = public as $$
-with g as materialized (select vid, max(t) last, (array_agg(device order by t desc))[1] device, (array_agg(os order by t desc))[1] os,
-   (array_agg(lang order by t desc) filter (where lang<>''))[1] lang, (array_agg(city order by t desc) filter (where city is not null))[1] city
+with g as materialized (select vid, max(t) last, (array_agg(device order by t desc))[1] device, (array_agg(os order by t desc))[1] os, (array_agg(browser order by t desc))[1] browser,
+   (array_agg(lang order by t desc) filter (where lang<>''))[1] lang, (array_agg(city order by t desc) filter (where city is not null))[1] city,
+   coalesce((array_agg(country order by t desc) filter (where city is not null))[1], (array_agg(country order by t desc) filter (where country is not null))[1]) country,
+   bool_or(coalesce(is_admin,false)) admin
   from events e where (p_vid is null or vid=p_vid) and (p_vid is not null or (t >= an_t0(p_days) and (not p_excl or not coalesce(is_admin,false))
    and coalesce(device,'')<>'бот' and not exists (select 1 from visitor_labels l where l.vid=e.vid and l.ignore))) group by vid),
-u as (select vid, jsonb_agg(ua order by t desc) uas from (select e.vid, e.ua, max(e.t) t from events e join g using(vid) where e.ua<>'' group by 1,2) x group by 1),
-s as (select vid, jsonb_agg(screen order by t desc) screens from (select e.vid, e.screen, max(e.t) t from events e join g using(vid) where e.screen<>'' group by 1,2) x group by 1),
+a as materialized (select e.* from events e join g using(vid)),
+m as (select vid, min(t) first, max(coalesce(visits,1)) visits, bool_or(coalesce(standalone,false)) pwa,
+   (array_agg(coalesce(utm->>'utm_source', nullif(ref_host,''), case when utm ? 'fbclid' and browser='Instagram' then 'instagram' when utm ? 'fbclid' then 'facebook/instagram' when utm ? 'gclid' then 'google ads' end, 'напряму') order by t))[1] src from a group by 1),
+u as (select vid, jsonb_agg(ua order by t desc) uas from (select vid, ua, max(t) t from a where ua<>'' group by 1,2) x group by 1),
+s as (select vid, jsonb_agg(screen order by t desc) screens from (select vid, screen, max(t) t from a where screen<>'' group by 1,2) x group by 1),
+q as (select vid, jsonb_agg(q order by t desc) filter (where i<=12) qs from (select vid, q, t, row_number() over (partition by vid order by t desc) i from (
+   select vid, lower(btrim(regexp_replace(data->>'q','^\.',''))) q, max(t) t from a where type='search' and btrim(coalesce(data->>'q',''))<>'' group by 1,2) y) x group by 1),
+sh as (select vid, jsonb_agg(store order by n desc, store) shops from (select vid, data->>'store' store, count(*) n from a
+   where type in ('store_open','story_open','radar_store','product_open','out_click','cart_add') and coalesce(data->>'store','')<>'' group by 1,2) x group by 1),
+-- кошик: скільки товарів було, коли його відкривали востаннє, плюс те, що додали чи прибрали після того
+co as (select distinct on (vid) vid, t, coalesce(an_num(data->>'items'),0)::int n from a where type='cart_open' order by vid, t desc),
+ck as (select a.vid, a.data->>'key' k, sum(case when type='cart_add' then 1 else -1 end) filter (where a.t<=co.t and co.n>0) b,
+   sum(case when type='cart_add' then 1 else -1 end) filter (where co.t is null or a.t>co.t or co.n>0) z
+   from a left join co using(vid) where a.type in ('cart_add','cart_remove') and a.data ? 'key' group by 1,2),
+c as (select vid, greatest(0, coalesce(max(co.n),0) + coalesce(sum((coalesce(z,0)>0)::int - (coalesce(b,0)>0)::int),0))::int cart from co full join ck using(vid) group by 1),
 n as (select x.vid, jsonb_object_agg(k.key, k.value order by x.t1) env from guest_env x join g using(vid), jsonb_each(x.data) k group by 1),
 b as (select distinct on (x.vid) x.vid, x.batt1, x.chg from guest_env x join g using(vid) where x.batt1 is not null order by x.vid, x.t1 desc)
 select coalesce(jsonb_agg(to_jsonb(x) order by x.last desc),'[]') from (
- select g.*, l.name, coalesce(u.uas,'[]') uas, coalesce(s.screens,'[]') screens, coalesce(n.env,'{}') env, b.batt1 batt, b.chg
- from g left join visitor_labels l using(vid) left join u using(vid) left join s using(vid) left join n using(vid) left join b using(vid) order by g.last desc limit 5000) x $$;
+ select g.*, m.first, m.visits, m.pwa, m.src, l.name, coalesce(u.uas,'[]') uas, coalesce(s.screens,'[]') screens, coalesce(n.env,'{}') env, b.batt1 batt, b.chg, c.cart,
+  coalesce(q.qs,'[]') qs, coalesce(sh.shops,'[]') shops
+ from g join m using(vid) left join visitor_labels l using(vid) left join u using(vid) left join s using(vid) left join n using(vid) left join b using(vid)
+  left join c using(vid) left join q using(vid) left join sh using(vid) order by g.last desc limit 5000) x $$;
 revoke all on function an_devices(int,boolean,text) from public, anon, authenticated;
 grant execute on function an_devices(int,boolean,text) to service_role;
