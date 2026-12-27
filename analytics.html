@@ -770,10 +770,10 @@ async function showFound(){const q=(S.fq||"").trim(),L=await findGuests(q),b=$("
 const DR=[];let DN=0;
 function drawer(fn){DR.push(fn);mark();return repaint()}
 async function repaint(){const my=++DN,fn=DR[DR.length-1],P=$("pane");if(!fn)return;$("drawer").classList.add("show");document.body.style.overflow="hidden";
- const bar=`<div class="bar">${DR.length>1?'<button class="btn" onclick="drawerBack()">← Назад</button>':"<span></span>"}<button class="btn" onclick="closeDrawer()" aria-label="Закрити">✕</button></div>`;
+ const bar=`<div class="dbar"><button class="btn" onclick="drawerBack()">← Назад</button><button class="btn" onclick="closeDrawer()" aria-label="Закрити">✕</button></div>`;
  P.innerHTML=bar+'<div class="empty">Завантажую…</div>';P.scrollTop=0;let h;try{h=await fn()}catch(e){h=`<div class="err">⚠ ${esc(e.message||e)}</div>`}
  if(my!==DN)return;P.innerHTML=bar+h;layout()}
-function drawerBack(){DR.pop();repaint()}
+function drawerBack(){if(DR.length<2)return closeDrawer();DR.pop();repaint()}
 function closeDrawer(){DR.length=0;DN++;$("drawer").classList.remove("show");document.body.style.overflow=""}
 const openVisitor=vid=>drawer(async()=>{const [d,more]=await Promise.all([api("/api/admin/an/visitor?vid="+encodeURIComponent(vid)),api("/api/admin/an/visitor_more?vid="+encodeURIComponent(vid)),loadGeo()]);d.more=more;S.cur={vid,d};return visitorHtml(vid,d)});
 const openList=(title,html)=>drawer(async()=>`<h2 style="margin:0 0 14px">${esc(title)}</h2><div class="card">${html}</div>`);
