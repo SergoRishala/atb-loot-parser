@@ -555,7 +555,7 @@ and the files in dist/ that are built from them.
 (()=>{
 const nav=document.querySelector(".tabs"),root=document.documentElement,lib=window.LiquidGlass;
 if(!nav||!lib||lib.config.engine==="none"||matchMedia("(prefers-reduced-transparency:reduce)").matches)return;
-try{if(sessionStorage.getItem("noglass"))return}catch(e){}
+try{if(sessionStorage.getItem("noglass2"))return}catch(e){}
 const box=document.createElement("div");box.className="dglass";box.setAttribute("aria-hidden","true");
 const fit=()=>box.style.setProperty("--dh",nav.offsetHeight+"px");
 const shown=()=>!document.hidden&&nav.offsetWidth>0&&getComputedStyle(nav).visibility!=="hidden";
@@ -582,43 +582,48 @@ class Slice{
    if(o&&(!o.shell||h===t))this.old.delete(h);hit=true}
   if(hit){this.dirty=true;this.run(200)}}
  run(ms){this.until=Math.max(this.until,performance.now()+ms);if(!this.raf)this.raf=requestAnimationFrame(()=>this.tick())}
- tick(){this.raf=0;this.sync();if(performance.now()<this.until)this.raf=requestAnimationFrame(()=>this.tick())}
- sync(){if(!shown()||!this.frame.isConnected)return;
+ tick(){this.raf=0;this.sync();if(!this.raf&&performance.now()<this.until)this.raf=requestAnimationFrame(()=>this.tick())}
+ sync(){if(!shown()||!this.frame.isConnected||document.body.style.overflow==="hidden")return;      // відкрита шторка закриває док
+  if(Slice.half&&(this.odd=!this.odd))return;
   if(this.dirty&&performance.now()-this.built>110||!this.move()&&performance.now()-this.built>30){this.build();this.move(true)}
   else if(this.dirty)this.run(120)}
  build(){this.dirty=false;this.built=performance.now();
   const S=[...document.querySelectorAll("style")].filter(s=>!s.hasAttribute("data-liquid-glass")&&!s.closest(".dglass"));
-  const key=S.length+":"+S.reduce((a,s)=>a+s.textContent.length,0);
+  const key=S.length;
   if(key!==this.key){this.key=key;this.css.textContent=S.map(s=>s.textContent).join("\n").replace(/@import[^;]+;/g,"")+
    "\n*,*::before,*::after{transition:none!important;animation-delay:0s!important;animation-duration:0s!important;animation-iteration-count:1!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;content-visibility:visible!important}"}
   const f=this.frame.getBoundingClientRect(),z={l:f.left-PAD,r:f.right+PAD,t:f.top-PAD,b:f.bottom+PAD},was=this.old;this.old=new Map();this.list=[];
   // <html> і <body> лише як обгортки: за їхніми класами працюють правила сайту
-  const H=document.createElement("html"),B=document.createElement("body"),flat="all:unset;display:block;position:absolute;inset:0;";
-  H.className=root.className;B.className=document.body.className;const bs=getComputedStyle(document.body);
-  H.style.cssText=flat;B.style.cssText=flat+`font:${bs.font};color:${bs.color};line-height:${bs.lineHeight};letter-spacing:${bs.letterSpacing}`;H.append(B);
-  this.el.style.background=bs.backgroundColor;
+  const W=this.W=[];       // спершу лише читаємо розміри, а всі зміни робимо разом наприкінці: інакше браузер рахує сторінку заново на кожному блоці
+  if(!this.H){this.H=document.createElement("html");this.B=document.createElement("body");this.H.append(this.B);this.page.append(this.H)}
+  const H=this.H,B=this.B,flat="all:unset;display:block;position:absolute;inset:0;";
+  const bs=getComputedStyle(document.body),set=(e,k,v)=>{if(e[k]!==v)e[k]=v},wear=flat+`font:${bs.font};color:${bs.color};line-height:${bs.lineHeight};letter-spacing:${bs.letterSpacing}`;
+  const hc=root.className,bc=document.body.className,bg=bs.backgroundColor;
+  W.push(()=>{set(H,"className",hc);set(B,"className",bc);if(this.wear!==wear+bg){this.wear=wear+bg;H.style.cssText=flat;B.style.cssText=wear;this.el.style.background=bg}})
   let tops=[];for(const c of document.body.children){if(c===nav||c===box||/^(SCRIPT|STYLE|TEMPLATE|svg|LINK)$/.test(c.tagName))continue;const s=getComputedStyle(c);
    if(s.display==="none"||s.visibility==="hidden"||s.opacity==="0"||s.position==="fixed"&&+s.zIndex>=30)continue;const r=c.getBoundingClientRect();
    if(r.bottom<z.t||r.top>z.b||r.right<z.l||r.left>z.r||!r.width&&!r.height)continue;
    if(s.position==="fixed"&&r.top<=f.top&&r.bottom>=f.bottom&&r.left<=f.left&&r.right>=f.right)tops=[];      // сторінка, що закриває все під собою
    tops.push(c)}
-  for(const c of tops)this.put(c,B,null,z,was,0);
-  this.page.replaceChildren(H)}
+  const N=[];for(const c of tops)this.put(c,N,null,z,was,0);W.push(()=>this.fill(B,N));for(const w of W)w()}
+ // міняємо лише те, що з'явилось або зникло: решту браузер не рахує заново
+ fill(into,N){let at=into.firstChild;for(const d of N){if(d===at)at=at.nextSibling;else into.insertBefore(d,at)}while(at){const n=at.nextSibling;at.remove();at=n}}
  put(c,into,up,z,was,deep){const r=c.getBoundingClientRect();if(!r.width||!r.height){if(c.children.length&&getComputedStyle(c).display==="contents")for(const k of c.children)this.put(k,into,up,z,was,deep+1);return}
   if(r.bottom<z.t||r.top>z.b||r.right<z.l||r.left>z.r)return;
   if(/^(SCRIPT|STYLE|TEMPLATE|IFRAME)$/.test(c.tagName))return;
-  const shell=deep<14&&!(c instanceof SVGElement)&&c.getElementsByTagName("*").length>BIG;let o=was.get(c);
+  const shell=deep<14&&!(c instanceof SVGElement)&&!!c.getElementsByTagName("*")[BIG];let o=was.get(c);
   if(!o||o.shell!==shell){const d=c.cloneNode(!shell);o={shell,d};
    for(const i of d.tagName==="IMG"?[d]:d.querySelectorAll?d.querySelectorAll("img"):[]){i.removeAttribute("loading")}
    if(!shell){const A=c.tagName==="CANVAS"?[c]:[...c.querySelectorAll("canvas")],Q=c.tagName==="CANVAS"?[d]:[...d.querySelectorAll("canvas")];A.forEach((x,i)=>{try{Q[i].getContext("2d").drawImage(x,0,0)}catch(e){}})}
    const st={position:"absolute",left:"0",top:"0",right:"auto",bottom:"auto",margin:"0","box-sizing":"border-box","min-width":"0","min-height":"0","max-width":"none","max-height":"none",translate:"none",float:"none"};
    for(const k in st)d.style.setProperty(k,st[k],"important")}
-  const d=o.d,w=c.offsetWidth||r.width,h=c.offsetHeight||r.height;d.style.setProperty("width",w+"px","important");d.style.setProperty("height",h+"px","important");
-  this.old.set(c,o);const e={c,d,up,x0:r.left,y0:r.top,bx:c.clientLeft||0,by:c.clientTop||0};this.list.push(e);into.append(d);
-  if(shell){d.replaceChildren();for(const k of c.children)this.put(k,d,e,z,was,deep+1)}}
+  const d=o.d,w=c.offsetWidth||r.width,h=c.offsetHeight||r.height;if(o.w!==w||o.h!==h)this.W.push(()=>{o.w=w;o.h=h;d.style.setProperty("width",w+"px","important");d.style.setProperty("height",h+"px","important")});
+  this.old.set(c,o);const e={c,d,up,x0:r.left,y0:r.top,bx:c.clientLeft||0,by:c.clientTop||0};this.list.push(e);into.push(d);
+  if(shell){const N=[];for(const k of c.children)this.put(k,N,e,z,was,deep+1);this.W.push(()=>this.fill(d,N))}}
  // щокадру: де блоки зараз. false: щось від'їхало далі за запас, треба зібрати копію знову
  move(first){const f=this.frame.getBoundingClientRect();if(!this.list.length)return first||performance.now()-this.built<400;
-  for(const e of this.list){const r=e.c.getBoundingClientRect();e.x=r.left;e.y=r.top;if(!first&&(!r.width||Math.abs(e.x-e.x0)>PAD-20||Math.abs(e.y-e.y0)>PAD-20))return false}
+  if(first)for(const e of this.list){e.x=e.x0;e.y=e.y0}
+  else for(const e of this.list){const r=e.c.getBoundingClientRect();e.x=r.left;e.y=r.top;if((!r.width||Math.abs(e.x-e.x0)>PAD-20||Math.abs(e.y-e.y0)>PAD-20))return false}
   for(const e of this.list){const p=e.up,x=e.x-(p?p.x+p.bx:f.left),y=e.y-(p?p.y+p.by:f.top),t=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
    if(e.d._t!==t){e.d._t=t;e.d.style.setProperty("transform",t,"important")}}
   return true}
@@ -627,12 +632,13 @@ class Slice{
 lib.config.Mirror=Slice;
 
 let pane=null;
-function stop(){try{sessionStorage.setItem("noglass","1")}catch(e){}root.classList.remove("glassy");if(pane)pane.destroy();box.remove()}
+function stop(){try{sessionStorage.setItem("noglass2","1")}catch(e){}root.classList.remove("glassy");window.dockGlass=null;if(pane)pane.destroy();box.remove()}
 try{nav.before(box);fit();new ResizeObserver(fit).observe(nav);
- pane=lib.glass(box,{source:document.body});root.classList.add("glassy")}catch(e){console.warn("скло дока",e);stop();return}
-// якщо телефон не встигає (кадри довші за 45 мс), вертаємо просте матове скло до кінця візиту
+ pane=lib.glass(box,{source:document.body});root.classList.add("glassy");let gb=getComputedStyle(root).getPropertyValue("--gb");
+ window.dockGlass=()=>{const v=getComputedStyle(root).getPropertyValue("--gb");if(v!==gb){gb=v;pane.refresh()}}}catch(e){console.warn("скло дока",e);stop();return}
+// якщо телефон не встигає (кадри довші за 22 мс), скло оновлюється через кадр; якщо й це не допомогло (довші за 45 мс), вертаємо матове до кінця візиту
 let L=[],t0=0,till=0;const look=t=>{if(t0&&t-t0<400)L.push(t-t0);t0=t;
-  if(L.length>=50){const m=L.sort((a,b)=>a-b)[25];L=[];if(m>45&&!document.hidden){removeEventListener("scroll",go,true);stop();return}}
+  if(L.length>=50){const m=L.sort((a,b)=>a-b)[25];L=[];if(m>22&&!Slice.half)Slice.half=true;else if(m>45&&!document.hidden){removeEventListener("scroll",go,true);stop();return}}
   if(t<till)requestAnimationFrame(look);else t0=0};
 const go=()=>{const n=performance.now(),idle=n>=till;till=n+200;if(idle){t0=0;requestAnimationFrame(look)}};
 addEventListener("scroll",go,{capture:true,passive:true});
