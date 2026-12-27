@@ -14,10 +14,11 @@ def(document,"cookie",{get:()=>"",set(){}});
 if(window.localStorage!==ls||window.sessionStorage!==ss){H.fail("Цей браузер не дозволяє відокремити відтворення від сайту");window.stop();return}
 
 // ── мережа: читати можна лише товари й налаштування; решта отримує порожню відповідь і нікуди не йде ──
-const real=window.fetch.bind(window),READ=/^\/(api\/(site|stores|db(\/(info|showcase|parts|page))?|recs|shopstats|compare|promos|shops)$|icons\/|logos\/)/;
+const real=window.fetch.bind(window),READ=/^\/(api\/(site|stores|db(\/(info|showcase|parts|page))?|recs|shopstats(\/goods)?|compare|promos|shops)$|icons\/|logos\/)/;
 const json=(d,s=200)=>new Response(JSON.stringify(d),{status:s,headers:{"Content-Type":"application/json"}});
 window.fetch=async(u,o)=>{const x=new URL(typeof u==="string"?u:u.url||String(u),location.href),p=x.pathname,m=String(o&&o.method||"GET").toUpperCase();
  if(p==="/api/search1")return json({rows:H.found(x.searchParams.get("store"),x.searchParams.get("q")),error:null});
+ if(p==="/api/shopstats/goods"){const L=H.goods(["s","m","t"].map(k=>x.searchParams.get(k)||"").join("|"));if(L)return json({rows:L})}
  if(p==="/api/watch")return json({watches:[],hits:[],stores:[],unread:0,tg:null,bot:"naradari_bot"});
  if(m!=="GET"||x.origin!==location.origin||!READ.test(p))return json({ok:true});
  const k=p+x.search;let c=H.cache.get(k);
@@ -62,7 +63,17 @@ const land=()=>{if(FF&&PNT)PNT()};
 const vis=e=>{const r=e.getBoundingClientRect();return r.width>1&&r.height>1&&getComputedStyle(e).visibility!=="hidden"};
 
 // ── кнопка за ключем теплової карти ──
-function find(k,z,l){let L=[];
+// «Статистика»: у багатьох кнопок ключ однаковий, а числа в підписі щодня інші. Порівнюємо лише літери: назву магазину чи типу
+const abc=s=>s.replace(/\P{L}+/gu,"").toLowerCase(),lcp=(a,b)=>{let i=0;while(i<a.length&&a[i]===b[i])i++;return i};
+const blk=e=>{const s=e.closest(".sc");return s?s.id.slice(5):"sh"};
+function findStat(k,z,l){const bar=/^button\.l?$/.test(k);let L=[...document.querySelectorAll(bar?"#stat-duel .du button":"#statIn [onclick],#sheetIn .st-s [onclick],#sheetIn .st-g [onclick]")].filter(e=>vis(e)&&(bar||HM.key(e)===k)&&HM.zone(e)===z);
+ if(k==="on:STATS.bar"&&z==="stats"){const w=/: від /.test(l)?["range"]:/орівняли /.test(l)?["same"]:/: \d+%$/.test(l)?["nine"]:["race"],B=L.filter(e=>w.includes(blk(e)));if(B.length)L=B}
+ if(L.length<2||!l)return L[0]||null;const same=/орівняли /.test(l),a=abc(same?l.replace(/^.*?орівняли/,"порівняли"):l),n=+l.replace(/\D/g,"")||0;
+ const R=L.map((e,i)=>{const t=HM.label(e),b=abc(same?t.replace(/^.*?орівняли/,"порівняли"):t),c=lcp(a,b);return {e,i,d:Math.abs((+t.replace(/\D/g,"")||0)-n),s:t===l?1e3:c>=4||c&&c===Math.min(a.length,b.length)?c:0}}).filter(r=>r.s);
+ return R.length?R.sort((x,y)=>y.s-x.s||x.d-y.d||x.i-y.i)[0].e:null}
+// дочекатися, поки намалюється «Статистика» і товари під смужкою
+async function settle(ms){for(const t=Date.now();Date.now()-t<ms;await sleep(50))if(!cls("statp")||q("#statIn .sc")&&!q(".stx .ld:not(.no)"))return}
+function find(k,z,l){if((z==="stats"||z==="sheet")&&/^(on:STATS\.|button\.l?$)/.test(k)){const e=findStat(k,z,l);if(e||z==="stats")return e}let L=[];
  const m=/^card:(.*?)(\/(\+|-|fav))?$/s.exec(k);
  if(m){const s=m[3]==="+"?"[data-inc],.add,.tadd":m[3]==="-"?"[data-dec]":m[3]==="fav"?"[data-fav]":"";
   for(const c of document.querySelectorAll(`.card[data-k="${CSS.escape(m[1])}"],.aipc[data-k="${CSS.escape(m[1])}"],.sv-tile[data-k="${CSS.escape(m[1])}"]`)){if(!s)L.push(c);else{const b=c.querySelector(s);if(b)L.push(b)}}}
@@ -85,15 +96,16 @@ async function show(e,ms){let moved=false;const go=(o,x,y)=>{if(Math.abs(x)<2&&M
  if(moved)await sleep(FF?0:ms);return moved}
 
 // чи не закриває елемент відкрите вікно; закриває — отже гість його вже закрив, просто це не записалося
-async function clear(e,x,y){for(let i=0;i<3;i++){const u=document.elementFromPoint(x,y);if(!u||e===u||e.contains(u)||u.contains(e))return;let k=u.closest("#shade")?"s":Object.keys(LAY).find(k=>u.closest(LAY[k][0]));
+async function clear(e,x,y){for(let i=0;i<3;i++){const u=document.elementFromPoint(x,y);if(!u||e===u||e.contains(u)||u.contains(e))return;let k=u.closest("#shade")?"s":Object.keys(LAY).find(k=>u.closest(LAY[k][0]));if(k&&e.closest(LAY[k][0]))return;
   if(k){if(LAY[k][1]())LAY[k][2]()}else if(u.closest("#smenu"))closeStoreMenu();else return;await sleep(FF?20:330)}}
 
 const point=(e,x,y)=>{const b=e.matches(".st")?e.querySelector(".ring")||e:e,r=b.getBoundingClientRect(),c=(v,a,z)=>Math.min(z,Math.max(a,v));return [c(r.left+r.width*(x??.5),2,innerWidth-2),c(r.top+r.height*(y??.5),2,innerHeight-2)]};
 // кнопки, які надсилали щось від гостя: показуємо натискання, але не виконуємо
-const DEAD=/^(#(ai|sg|fbGo|fbText|fbCon)|on:(ai|sg|fbSend))/;
-function press(e,k,z,x,y){if(DEAD.test(k)||z==="ai"&&k!=="on:closeAi"||e.disabled||e.matches("select,input,textarea")&&!/checkbox/.test(e.type))return false;
+// у вікні ШІ натискаємо лише те, що нічого не питає в помічника: товар, «що я робив», «показати всі результати»; решту показують записи розмови
+const AIOK=/^(on:(closeAi|aiShowSearch)$|summary\.|card:)/,DEAD=/^(#(ai|sg|fbGo|fbText|fbCon)|on:(ai|sg|fbSend))/;
+function press(e,k,z,x,y){if(z==="ai"?!AIOK.test(k):DEAD.test(k)||e.disabled||e.matches("select,input,textarea")&&!/checkbox/.test(e.type))return false;
  const o={bubbles:true,cancelable:true,composed:true,isPrimary:true,pointerId:1,pointerType:"touch",button:0,clientX:x,clientY:y};
- e.dispatchEvent(new PointerEvent("pointerdown",o));e.dispatchEvent(new PointerEvent("pointerup",o));if(e.isConnected)e.click();land();return true}
+ e.dispatchEvent(new PointerEvent("pointerdown",o));e.dispatchEvent(new PointerEvent("pointerup",o));if(e.isConnected)e.dispatchEvent(new MouseEvent("click",{...o,view:window,detail:1}));land();return true}
 
 const key=n=>(SBY[n]||{}).k;
 async function type(e,text,ms){const ff=FF||!ms;let c=0;const v=e.value;if(text.startsWith(v))c=v.length;      // дописує, а не починає спочатку
@@ -132,27 +144,39 @@ addEventListener("DOMContentLoaded",()=>{const f0=window.filtered,b0=window.rend
 function bands(el,w){for(const b of el.querySelectorAll(":scope>.sband")){const m=w[b.dataset.k];if(!m)continue;const rail=b.querySelector(".srail"),L=[...rail.children].map(c=>c.dataset.k&&findRow(c.dataset.k)).filter(Boolean);
  patchKids(rail,mix(L,m),r=>fcard(r),rail.querySelector(".allc"));for(const c of rail.children)c.style.setProperty("--i",0)}}
 
+// перемалювати розмову, не збиваючи відгорнуті стрічки товарів
+const keepAi=f=>{const b=$("aiMsgs"),S=[...b.querySelectorAll(".aiprods[id]")].map(e=>[e.id,e.scrollLeft]),D=[...b.querySelectorAll("[data-ai] details[open]")].map(e=>e.closest("[data-ai]").dataset.ai);f();
+ for(const [i,x] of S){const e=$(i);if(e&&x)e.scrollLeft=x}for(const i of D){const e=b.querySelector(`[data-ai="${i}"] details`);if(e)e.open=true}};
 window.RP={
  // товари наступного екрана; якщо він уже намальований інакше — перемалювати на місці
  want(w){W=w},
- seen(g,L){const c=g[0],box=c==="g"?$("grid"):q(`#${c==="b"?"bands":"sbands"}>.sband[data-k="${CSS.escape(g.slice(2))}"] .srail`);if(!box)return;const off=c==="g"&&$("pager").innerHTML?CPAGE*CP:0;
+ seen(g,L){const c=g[0];if(c==="t")return;if(c==="a"){const i=+g.slice(2),m=AIM[i];if(!m||m.ask||m.role!=="ai"||m.only)return;const P=m.products||(m.products=[]);let ch=false;
+   for(const [n,k] of L){const r=findRow(k);if(!r||(P[n]||{}).key===k)continue;const j=P.findIndex(x=>x.key===k);if(j>=0)P.splice(j,1);n<P.length?P.splice(n,j<0?1:0,r):P.push(r);ch=true}if(ch)keepAi(()=>aiRender());return}
+  const box=c==="g"?$("grid"):q(`#${c==="b"?"bands":"sbands"}>.sband[data-k="${CSS.escape(g.slice(2))}"] .srail`);if(!box)return;const off=c==="g"&&$("pager").innerHTML?CPAGE*CP:0;
   if(L.every(([i,k])=>{const e=box.children[i-off];return !e||e.dataset.k===k||!findRow(k)}))return;
   if(c==="g"){const y=scrollY;renderList(true);scrollTo(0,y)}else bands($(c==="b"?"bands":"sbands"),c==="b"?W.b:W.s)},
  // розмова з ШІ: повідомлення під номером i, як його бачив гість. Сам помічник тут нічого не питає й не шукає
- ai(i,m){if(!m)AIM.length=Math.min(AIM.length,i);else{AIM[i]=m;for(let n=0;n<i;n++)AIM[n]??={role:"ai",text:"…"};if(m.role==="user"){$("aiText").value="";$("aiText").style.height=""}}AIKEY="-";AIKEYUI=false;AIHIST=false;aiRender();const b=$("aiMsgs");b.scrollTo({top:b.scrollHeight,behavior:FF?"auto":"smooth"})},
+ ai(i,m){const b=$("aiMsgs"),low=!m||!AIM[i]||m.role==="user"||b.scrollHeight-b.scrollTop-b.clientHeight<160;if(m&&AIM[i]&&AIM[i].only)m.only=AIM[i].only;if(m&&m.run)m.t0=Date.now()-(m.el||0);
+  if(!m)AIM.length=Math.min(AIM.length,i);else{AIM[i]=m;for(let n=0;n<i;n++)AIM[n]??={role:"ai",text:"…"};if(m.role==="user"){$("aiText").value="";$("aiText").style.height=""}}if(!AIKEYUI)AIKEY="-";AIHIST=false;keepAi(()=>aiRender());if(low)b.scrollTo({top:b.scrollHeight,behavior:FF?"auto":"smooth"})},
+ // магазин, за яким гість відфільтрував знайдене, і вікно з ключем ШІ (сам ключ не записується)
+ aiOnly(i,k){const m=AIM[i];if(m&&(m.only||"")!==k){m.only=k||null;keepAi(()=>aiRender());const p=$("aip"+i);if(p)p.scrollLeft=0}},
+ aiKey(v){AIKEYUI=!!v;AIKEY=v?"":"-";aiRender();if(v){const b=$("aiMsgs");b.scrollTop=b.scrollHeight}},
+ settle,
+ // «Статистика»: те саме вибране й ті самі відкриті ряди товарів, що були в гостя
+ async stats(v){if(!cls("statp"))return;await settle(6000);if(window.STATS&&STATS.put)STATS.put(v)},
  // набір у пошуку літера за літерою
  input(cmp,text){if(cmp===2){const e=$("aiText");e.value=text;e.style.height="";e.style.height=Math.min(120,e.scrollHeight)+"px";return point(e,.4,.5)}const e=cmp?q("#cmp .cmp-q"):$("q");if(!e||text.trim().toLowerCase()==="admin")return null;e.value=text;e.dispatchEvent(new Event("input",{bubbles:true}));return point(e,.4,.5)},
  ready:async()=>{const t=Date.now();for(;;){try{if(READY&&(FULL||Date.now()-t>20000||!DBV&&Date.now()-t>3000))break}catch(e){}if(Date.now()-t>40000)throw new Error("Сайт не завантажився");await sleep(60)}await sleep(80)},
  // ціни на той момент, товари, яких уже немає, кошик і обране на початок візиту
  prep({prod,cart,fav}){let ch=0,gone=0;const old=(p,d)=>d>0&&d<100?Math.round(p/(1-d/100)*100)/100:null;
   for(const [k,p] of Object.entries(prod)){const r=findRow(k);
-   if(!r){gone++;BYK.set(k,{key:k,name:p.name||"Товар",store:p.store||"",new_price:p.price??null,old_price:old(p.price,p.disc),discount:p.disc||0,image:p.image||"",volume:p.volume||"",url:"",promo:"",category:"",unit_price:null,_gone:1});continue}
-   if(p.price!=null&&Math.abs(r.new_price-p.price)>.009){ch++;r.new_price=p.price;r.old_price=old(p.price,p.disc);r.discount=p.disc||0;r.unit_price=null}}
+   if(!r){gone++;BYK.set(k,{key:k,name:p.name||"Товар",store:p.store||"",new_price:p.price??null,old_price:p.old||old(p.price,p.disc),discount:p.disc||0,image:p.image||"",volume:p.volume||"",url:"",promo:"",category:"",unit_price:null,_gone:1});continue}
+   if(p.price!=null&&Math.abs(r.new_price-p.price)>.009){ch++;r.new_price=p.price;r.old_price=p.old||old(p.price,p.disc);r.discount=p.disc||0;r.unit_price=null}}
   CART={};for(const [k,n] of Object.entries(cart)){const r=findRow(k);if(r&&n>0)CART[k]={q:n,r:cartSnap(r),p0:r.new_price,t:Date.now(),db:1}}
   FAV={};for(const k of fav)FAV[k]=1;LS.set("cart",CART);LS.set("fav",FAV);badges();renderAll();scrollTo(0,0);return {ch,gone}},
  ff(v){FF=v;document.documentElement.classList.toggle("rpff",v);if(v)land()},
  // натискання: знайти, показати, повернути точку; саме натискання — окремо, щоб програвач устиг підвести палець
- async aim(k,z,l,x,y,ms){let e=find(k,z,l);
+ async aim(k,z,l,x,y,ms){if(z==="stats"){if(!cls("statp")){await shut();openStats()}await settle(FF?2500:6000)}let e=find(k,z,l);
   if(!e&&!ZL[z]&&z!=="menu"){if(await shut())e=find(k,z,l)}
   for(let i=0;!e&&i<(FF?4:8);i++){await sleep(60);e=find(k,z,l)}
   if(!e)return null;const moved=await show(e,ms);let p=point(e,x,y);await clear(e,...p);if(!e.isConnected)e=find(k,z,l);if(!e)return null;p=point(e,x,y);return {e,p,moved,k,z}},
@@ -164,7 +188,7 @@ window.RP={
  // гортання: до позиції; на головній прив'язуємось до смуги магазину, бо її місце могло змінитися
  scroll(k,top,left,an,ms){let e;if(k==="w")e=window;else{const i=k.lastIndexOf("|"),s=i<0||k[0]!=="#"?k:k.slice(0,i),n=i<0?0:+k.slice(i+1);try{e=document.querySelectorAll(s)[n]}catch(x){}}
   if(!e)return false;const gx=()=>e===window?scrollX:e.scrollLeft,gy=()=>e===window?scrollY:e.scrollTop,set=(x,y)=>e.scrollTo({left:x,top:y,behavior:"auto"});
-  let ty=top;if(an&&an.length>=3){const a=document.querySelector(an[0]==="b"?`#homeTop:not(.hidden) .sband[data-k="${CSS.escape(an[1])}"],#sbands .sband[data-k="${CSS.escape(an[1])}"]`:`#grid .card[data-k="${CSS.escape(an[1])}"]`);if(a&&vis(a))ty=a.getBoundingClientRect().top+scrollY-an[2]}
+  let ty=top;if(an&&an.length>=3){const a=an[0]==="t"?/^stat-\w+$/.test(an[1])&&$(an[1]):document.querySelector(an[0]==="b"?`#homeTop:not(.hidden) .sband[data-k="${CSS.escape(an[1])}"],#sbands .sband[data-k="${CSS.escape(an[1])}"]`:`#grid .card[data-k="${CSS.escape(an[1])}"]`);if(a&&vis(a))ty=a.getBoundingClientRect().top+gy()-an[2]}
   const x0=gx(),y0=gy();if(FF||!ms){set(left,ty);return true}
   const t0=performance.now(),my=e.__rp=(e.__rp||0)+1;const f=()=>{if(e.__rp!==my)return;const p=Math.min(1,(performance.now()-t0)/ms);set(x0+(left-x0)*p,y0+(ty-y0)*p);if(p<1)requestAnimationFrame(f)};f();return true},
  // звірити зі станом, який записав телефон гостя: зайве закрити, магазин і вкладку вирівняти
