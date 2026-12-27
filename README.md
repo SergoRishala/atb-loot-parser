@@ -6,7 +6,7 @@
 ## Як це влаштовано
 - `server.py` — Flask-сервер: парсери магазинів, база `tovars.json`, щоденне оновлення о 00:01, адмін-панель, додавання магазинів (ШІ/автоаналіз).
 - `mobile.html` — сайт для покупців (`/`), `index.html` + `app.js` + `style.css` — парсер і адмін-панель (`/parser`).
-- `studio.html` + `studio.js` + `studio-draw.js` — редактор реклами, банерів і відео (`/admin/studio`); `mp4-muxer.js` — чужа бібліотека (MIT), складає файл .mp4.
+- `studio.html` + `studio.js` + `studio-draw.js` — редактор реклами, банерів і відео (`/admin/studio`); `mp4-muxer.js` — чужа бібліотека (MIT), складає файл .mp4. `studio-ai.js` + `studio_ai.py` — вкладка «ШІ» (сценарій, стилі, референси; ключ Gemini лише на сервері). Звуки реклами: `public/sounds/ad-*`.
 - `public/tovars.json` — знімок бази для публічного сайту.
 
 ## Локально (Mac)

@@ -21,9 +21,10 @@ const TH={
  "Бузок":{bg:"#ece6ff",bg2:"#c5b2ff",title:"#1d1040",sub:"#73659c",ac:"#7c3aed",ac2:"#e0409b",frame:"#1d1040",screen:"#ffffff",card:"#f4f0ff",photo:"#ffffff",ctext:"#1d1040",price:"#7c3aed",badge:"#e0409b",dock:"#f4f0ff",dic:"#988cba",don:"#7c3aed"},
  "Зима":{bg:"#0d2b52",bg2:"#3f8fd6",title:"#ffffff",sub:"#c4def5",ac:"#ff5a5f",ac2:"#ffd1d3",frame:"#061730",screen:"#ffffff",card:"#eaf3fb",photo:"#ffffff",ctext:"#0b2240",price:"#d3202b",badge:"#d3202b",dock:"#eaf3fb",dic:"#7f98b3",don:"#0d2b52"}};
 const base=()=>({id:uid(),view:"phone",title:"Карта з кур’єром",sub:"і більше нічого",foot:"",font:"Google Sans",wt:700,ts:100,ss:100,fs:100,al:"center",logo:true,pos:{},c:cp(TH["Макет"]),bg:{k:"solid",ang:160,pat:"none",dim:30},fx:"none",
- phone:{on:true,cut:"top",scale:100,fade:100,bar:true,head:true,frame:50,rot:0,sh:true,qr:true,q:"Пошук знижок"},cards:{cols:2,r:86,name:true,price:true,old:true,disc:true,store:true,plus:false,sh:false,tint:false,cut:false,bare:false},
+ phone:{shot:"",on:true,cut:"top",scale:100,fade:100,bar:true,head:true,frame:50,rot:0,sh:true,qr:true,q:"Пошук знижок"},cards:{cols:2,r:86,name:true,price:true,old:true,disc:true,store:true,plus:false,sh:false,tint:false,cut:false,bare:false},
  dock:{on:true,items:["home","promo","cats","cart"],act:0,lab:false,st:"flat",size:100,pill:false,badge:false},products:[],st:[],
- an:{title:"words",phone:"up",cards:"pop",dock:"tour",scroll:0,tap:false,count:true,pulse:true,float:false,spd:1},dur:6,tr:"fade"});
+ tc:{st:"ring",c:"#8f909f",s:100,still:false,link:true,list:[]},say:"",
+ an:{title:"blur",out:"blur",phone:"up",cards:"pop",dock:"tour",scroll:0,tap:false,count:true,pulse:true,float:false,spd:1},dur:6,tr:"fade"});
 function ext(a,b){for(const k in b)if(b[k]&&typeof b[k]==="object"&&!Array.isArray(b[k]))ext(a[k]=a[k]||{},b[k]);else a[k]=b[k];return a}
 const TPL=[
  ["Макет",{}],
@@ -42,20 +43,22 @@ const mkT=i=>{const s=ext(base(),cp(TPL[i][1]));return s};
 const SLOG=[["Один пошук,\n*усі ціни*","магазини поруч на одному екрані"],["Не купуй\n*за повну*","спершу глянь на радар"],["Переплачувати\nбільше *не в тренді*","порівнюй перед покупкою"],["Де *дешевше?*","радар підкаже"],["Знижки знайшлись *самі*","тобі лишилось обрати"],["Менше *чек,*\nбільше *смаку*","акції на продукти поруч"],["Спершу *радар,*\nпотім магазин","так вигідніше"],["Той самий товар.\n*Менша ціна*","порівняй магазини"],["Список є?\n*Знижки теж*","збери кошик наперед"],["Твій гаманець\n*скаже дякую*","порівнюй ціни щодня"],["Акції без *біганини*","усі магазини в телефоні"],["Відкрив. Глянув.\n*Зекономив*","без завантажень"],["Полюй на *знижки*","ціль уже на радарі"],["Ціни *впали*","радар помітив"],["Продукти, побут,\n*аптека*","усе порівняєш тут"]];
 
 // ── проєкт, історія змін, збереження в браузері ──
-let P=null,AUD={music:null,voice:null},PID=null,cur=0,tab="tpl",sel=null,slot=-1,HI=[],HP=-1,T=null,playing=false;
+let P=null,AUD={music:null,voice:null},PID=null,cur=0,tab="ai",sel=null,slot=-1,HI=[],HP=-1,T=null,playing=false;
 const S=()=>P.scenes[cur];
-const newP=()=>({name:"Моя реклама",fmt:"story",scenes:[mkT(0)],music:"none",mv:70,voice:false,vv:100,sfx:true});
+const newP=()=>({name:"Моя реклама",fmt:"story",scenes:[mkT(0)],music:"none",mv:70,voice:false,vv:100,sfx:true,sv:80,sm:{}});
 function snap(){const j=JSON.stringify(P);if(HI[HP]===j)return;HI=HI.slice(0,HP+1);HI.push(j);if(HI.length>50)HI.shift();HP=HI.length-1;hist();saveSoon()}
 let snapT=0;const snapSoon=()=>{clearTimeout(snapT);snapT=setTimeout(snap,350)};
 const hist=()=>{$("bUndo").disabled=HP<=0;$("bRedo").disabled=HP>=HI.length-1};
 function jump(d){clearTimeout(snapT);snap();const i=HP+d;if(i<0||i>=HI.length)return;HP=i;P=JSON.parse(HI[i]);cur=Math.min(cur,P.scenes.length-1);sel=null;slot=-1;hist();saveSoon();all()}
-const idb=()=>idb.p||(idb.p=new Promise((ok,no)=>{const r=indexedDB.open("studio",1);r.onupgradeneeded=()=>r.result.createObjectStore("p",{keyPath:"id"});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}));
-const db=async(m,f)=>{const d=await idb();return new Promise((ok,no)=>{const t=d.transaction("p",m),q=f(t.objectStore("p"));t.oncomplete=()=>ok(q.result);t.onerror=t.onabort=()=>no(t.error)})};
+const idb=()=>idb.p||(idb.p=new Promise((ok,no)=>{const r=indexedDB.open("studio",2);r.onupgradeneeded=()=>["p","r"].forEach(n=>r.result.objectStoreNames.contains(n)||r.result.createObjectStore(n,{keyPath:"id"}));r.onblocked=()=>toast("Закрий інші вкладки з редактором, щоб проєкти відкрилися",7000);r.onsuccess=()=>{r.result.onversionchange=()=>r.result.close();ok(r.result)};r.onerror=()=>no(r.error)}));
+const db=async(m,f,n="p")=>{const d=await idb();return new Promise((ok,no)=>{const t=d.transaction(n,m),q=f(t.objectStore(n));t.oncomplete=()=>ok(q.result);t.onerror=t.onabort=()=>no(t.error)})};
 let saveT=0;const saveSoon=()=>{clearTimeout(saveT);saveT=setTimeout(save,700)};
 async function save(){clearTimeout(saveT);try{const c=mk(240,Math.round(240*FMT[P.fmt].h/FMT[P.fmt].w));paint(c,P,0,null,5);let th="";try{th=c.toDataURL("image/jpeg",.8)}catch(e){}
   await db("readwrite",s=>s.put({id:PID,name:P.name,json:JSON.stringify(P),thumb:th,upd:Date.now(),music:AUD.music,voice:AUD.voice}));localStorage.setItem("studio",PID)}
  catch(e){if(!save.w){save.w=1;toast("Браузер не дає зберігати проєкт. Збережи його файлом у «Мої проєкти»",7000)}}}
-function open_(r){PID=r.id;P=JSON.parse(r.json);P.name=r.name;AUD={music:r.music||null,voice:r.voice||null};reset()}
+// проєкти, збережені до появи дотиків і зникнення тексту, доповнюємо новими полями без зміни вигляду
+const fresher=p=>({...newP(),...p,scenes:p.scenes.map(s=>{const o=ext(base(),s);if(!s.an?.out)o.an.out="none";return o})});
+function open_(r){PID=r.id;P=fresher(JSON.parse(r.json));P.name=r.name;AUD={music:r.music||null,voice:r.voice||null};reset()}
 function fresh(){PID=uid()+Date.now().toString(36);P=newP();AUD={music:null,voice:null};reset();if(ROWS.length)autofill()}
 function reset(){stop();cur=0;sel=null;slot=-1;T=null;HI=[];HP=-1;snap();all()}
 
@@ -68,30 +71,30 @@ let last=0,thT=0;
 function loop(now){requestAnimationFrame(loop);if(!P)return;
  if(playing){const D=total(P);T=SND.ac&&SND.on?SND.t0+(SND.ac.currentTime-SND.a0):T+Math.min(.1,(now-last)/1000);if(T>=D){T=0;stop(true);play()}dirty=true}
  last=now;if(!dirty)return;dirty=false;
- if(T===null)HIT=paint(cv,P,cur,null);else{frame(cv,P,T);const i=sceneAt(P,T).i;if(i!==loop.i){loop.i=i;markSc(i)}$("seek").value=T/total(P)*1000;tm()}
+ if(T===null)HIT=paint(cv,P,cur,null,0,tab==="tc");else{frame(cv,P,T);const i=sceneAt(P,T).i;if(i!==loop.i){loop.i=i;markSc(i)}$("seek").value=T/total(P)*1000;tm()}
  box();if(!playing){clearTimeout(thT);thT=setTimeout(thumbs,160)}}
 const mmss=s=>`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,"0")}`;
 const tm=()=>$("tm").textContent=mmss(T||0)+" / "+mmss(total(P));
 const hitOf=id=>HIT.find(h=>h.id===id);
-function box(){const e=$("sel"),h=T===null&&sel&&hitOf(sel);e.hidden=!h;if(!h)return;const k=fitW/FMT[P.fmt].w,p=sel==="phone"||sel==="dock"||sel.startsWith("card:")?0:8;e.style.cssText=`left:${h.x*k-p}px;top:${h.y*k-p}px;width:${h.w*k+2*p}px;height:${h.h*k+2*p}px;transform:rotate(${h.r||0}deg)`;$("hd").hidden=sel==="dock"||sel.startsWith("card:")}
+function box(){const e=$("sel"),h=T===null&&sel&&hitOf(sel);e.hidden=!h;if(!h)return;const k=fitW/FMT[P.fmt].w,p=/^(phone|dock|card:|tc:)/.test(sel)?0:8;e.style.cssText=`left:${h.x*k-p}px;top:${h.y*k-p}px;width:${h.w*k+2*p}px;height:${h.h*k+2*p}px;transform:rotate(${h.r||0}deg)`;$("hd").hidden=/^(dock|card:|tc:)/.test(sel)}
 const toTab={title:"text",sub:"text",foot:"text",phone:"phone",dock:"dock"};
-function pick(id){sel=id;if(id&&id.startsWith("card:")){slot=+id.slice(5);tab="goods"}else{if(id)tab=id.startsWith("st:")?"st":toTab[id]}rail();panel();draw()}
+function pick(id){sel=id;if(id&&id.startsWith("card:")){slot=+id.slice(5);tab="goods"}else{if(id)tab=id.startsWith("st:")?"st":id.startsWith("tc:")?"tc":toTab[id];if(id?.startsWith("tc:"))TCI=+id.split(":")[1]}rail();panel();draw()}
 {let g=null;const pt=e=>{const r=$("wrap").getBoundingClientRect(),F=FMT[P.fmt];return {x:(e.clientX-r.left)/r.width*F.w,y:(e.clientY-r.top)/r.height*F.h}};
  const sizeRef=id=>id.startsWith("st:")?[S().st[+id.slice(3)],"s"]:{title:[S(),"ts"],sub:[S(),"ss"],foot:[S(),"fs"],phone:[S().phone,"scale"]}[id];
  stage.addEventListener("pointerdown",e=>{if(e.button)return;if(playing){stop();return}if(T!==null){T=null;cur=Math.max(0,loop.i||0);loop.i=-1;all();return}
   const p=pt(e),F=FMT[P.fmt];stage.setPointerCapture(e.pointerId);
   if(e.target.id==="hd"){const h=hitOf(sel),[o,k]=sizeRef(sel);if(!h||!o)return;const cx=h.x+h.w/2,cy=h.y+h.h/2;g={z:1,o,k,v:o[k]||100,cx,cy,d:Math.hypot(p.x-cx,p.y-cy)};return}
-  const pad=F.w*.012,L=[...HIT].reverse().filter(h=>p.x>h.x-pad&&p.x<h.x+h.w+pad&&p.y>h.y-pad&&p.y<h.y+h.h+pad),st=L.find(h=>h.id.startsWith("st:")),tx=L.find(h=>/^(title|sub|foot)$/.test(h.id));
-  const h=st||tx||L.find(h=>h.id==="dock")||L.find(h=>h.id.startsWith("card:"))||L.find(h=>h.id==="phone");
+  const pad=F.w*.012,L=[...HIT].reverse().filter(h=>p.x>h.x-pad&&p.x<h.x+h.w+pad&&p.y>h.y-pad&&p.y<h.y+h.h+pad),tc=tab==="tc"&&L.find(h=>h.id.startsWith("tc:")),st=L.find(h=>h.id.startsWith("st:")),tx=L.find(h=>/^(title|sub|foot)$/.test(h.id));
+  const h=tc||st||tx||L.find(h=>h.id==="dock")||L.find(h=>h.id.startsWith("card:"))||L.find(h=>h.id==="phone");
   // телефон рухаємо, тягнучи за картку; натискання без руху обирає місце для товару
-  const mv=h&&(h.id.startsWith("card:")||h.id==="dock"?"phone":h.id);let o=null;if(mv){if(mv.startsWith("st:")){const s=S().st[+mv.slice(3)];o=[s.x,s.y]}else o=S().pos[mv]||[0,0]}
+  const mv=h&&(h.id.startsWith("card:")||h.id==="dock"?"phone":h.id);let o=null;if(mv){if(mv.startsWith("st:")){const s=S().st[+mv.slice(3)];o=[s.x,s.y]}else if(mv.startsWith("tc:")){const [,i,e]=mv.split(":"),q=S().tc.list[i];o=e==="1"?[q.x2,q.y2]:[q.x,q.y]}else o=S().pos[mv]||[0,0]}
   g={id:h&&h.id,mv,o,p,m:false,h:mv&&hitOf(mv)}});
  stage.addEventListener("pointermove",e=>{if(!g)return;const p=pt(e),F=FMT[P.fmt];
   if(g.z){g.o[g.k]=Math.round(clamp(g.v*Math.hypot(p.x-g.cx,p.y-g.cy)/Math.max(1,g.d),20,400));draw();return}
   if(!g.mv)return;const dx=p.x-g.p.x,dy=p.y-g.p.y;if(!g.m&&Math.hypot(dx,dy)<F.w*.012)return;if(!g.m){g.m=true;sel=g.mv}
   let nx=g.o[0]+dx/F.w,ny=g.o[1]+dy/F.h;const c=g.h.x+g.h.w/2+dx,sn=Math.abs(c-F.w/2)<F.w*.014;if(sn)nx-=(c-F.w/2)/F.w;$("gx").style.display=sn?"block":"none";
-  if(g.mv.startsWith("st:")){const s=S().st[+g.mv.slice(3)];s.x=nx;s.y=ny}else S().pos[g.mv]=[nx,ny];draw()});
- const end=()=>{if(!g)return;const q=g;g=null;$("gx").style.display="none";if(q.z||q.m){if(!q.z&&toTab[sel]!==tab&&!(sel.startsWith("st:")&&tab==="st"))pick(sel);else panel();snap()}else pick(q.id||null)};
+  if(g.mv.startsWith("st:")){const s=S().st[+g.mv.slice(3)];s.x=nx;s.y=ny}else if(g.mv.startsWith("tc:")){const [,i,e]=g.mv.split(":"),q=S().tc.list[i];delete q.to;TCI=+i;if(e==="1"){q.x2=nx;q.y2=ny}else{q.x2+=nx-q.x;q.y2+=ny-q.y;q.x=nx;q.y=ny}}else S().pos[g.mv]=[nx,ny];draw()});
+ const end=()=>{if(!g)return;const q=g;g=null;$("gx").style.display="none";if(q.z||q.m){if(!q.z&&toTab[sel]!==tab&&!(sel.startsWith("st:")&&tab==="st")&&!sel.startsWith("tc:"))pick(sel);else panel();snap()}else pick(q.id||null)};
  stage.addEventListener("pointerup",end);stage.addEventListener("pointercancel",end)}
 
 // ── сцени внизу ──
@@ -102,7 +105,7 @@ function thumbs(){const F=FMT[P.fmt],h=144,w=Math.round(h*F.w/F.h);$("scs").quer
 // ── поля інструментів ──
 const get=(o,p)=>p.split(".").reduce((a,k)=>a?.[k],o);
 function put(o,p,v){const k=p.split("."),l=k.pop();k.reduce((a,x)=>a[x]=a[x]||{},o)[l]=v}
-const root=p=>p[0]==="@"?[P,p.slice(1)]:p[0]==="^"?[S().st[+sel?.slice(3)],p.slice(1)]:[S(),p];
+const root=p=>p[0]==="@"?[P,p.slice(1)]:p[0]==="^"?[S().st[+sel?.slice(3)],p.slice(1)]:p[0]==="&"?[S().tc.list[TCI],p.slice(1)]:[S(),p];
 const val=p=>{const [o,k]=root(p);return get(o,k)};
 const rng=(p,l,a,b,st=1,u="")=>`<label class="f"><span>${l}<output>${val(p)??0}${u}</output></span><input type="range" data-p="${p}" data-u="${u}" min="${a}" max="${b}" step="${st}" value="${val(p)??0}"></label>`;
 const tog=(p,l)=>`<label class="t">${l}<input type="checkbox" role="switch" data-p="${p}" ${val(p)?"checked":""}></label>`;
@@ -110,10 +113,16 @@ const seg=(p,L)=>`<div class="sg">${L.map(([v,n])=>`<button data-v="${p}" data-x
 const txt=(p,l,r=1)=>`<label class="f"><span>${l}</span>${r>1?`<textarea data-p="${p}" rows="${r}">${esc(val(p))}</textarea>`:`<input type="text" data-p="${p}" value="${esc(val(p))}">`}</label>`;
 const col=(p,l)=>`<label><input type="color" data-p="${p}" value="${val(p)||"#000000"}">${l}</label>`;
 const btn=(a,n,c="",x="")=>`<button class="b ${c}" data-a="${a}" ${x}>${n}</button>`;
-const TABS=[["tpl","Шаблони",'<rect x="4" y="4" width="7" height="16" rx="2"/><rect x="14" y="4" width="6" height="7" rx="2"/><rect x="14" y="14" width="6" height="6" rx="2"/>'],["goods","Товари",ICO.cart[1]],["text","Текст",'<path d="M5 7V5h14v2M12 5v14M9 19h6"/>'],["phone","Екран",'<rect x="6.5" y="2.5" width="11" height="19" rx="3"/><path d="M11 18.500h2"/>'],["dock","Док",'<rect x="2.5" y="8" width="19" height="8.5" rx="4.2"/><path d="M7 12.200h.01M12 12.200h.01M17 12.200h.01" stroke-width="3"/>'],["bg","Кольори",'<path d="M12 3.500s6.5 6.5 6.5 11a6.5 6.5 0 0 1-13 0c0-4.5 6.5-11 6.5-11z"/>'],["st","Наліпки",'<path d="M20 12.500V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h6.500zM20 12.500h-5.500a2 2 0 0 0-2 2V20"/>'],["an","Рух",'<path d="M13 2.5 5 13.500h6l-1 8 8-11h-6z"/>'],["snd","Звук",'<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>']];
+const TABS=[["ai","ШІ",'<path d="M11 3.500l1.900 5.600 5.600 1.900-5.600 1.900L11 18.500l-1.900-5.600L3.500 11l5.600-1.900zM18.500 15.500l.8 2.200 2.200.8-2.200.8-.8 2.200-.8-2.200-2.200-.8 2.200-.8z"/>'],["tpl","Шаблони",'<rect x="4" y="4" width="7" height="16" rx="2"/><rect x="14" y="4" width="6" height="7" rx="2"/><rect x="14" y="14" width="6" height="6" rx="2"/>'],["goods","Товари",ICO.cart[1]],["text","Текст",'<path d="M5 7V5h14v2M12 5v14M9 19h6"/>'],["phone","Екран",'<rect x="6.5" y="2.5" width="11" height="19" rx="3"/><path d="M11 18.500h2"/>'],["dock","Док",'<rect x="2.5" y="8" width="19" height="8.5" rx="4.2"/><path d="M7 12.200h.01M12 12.200h.01M17 12.200h.01" stroke-width="3"/>'],["bg","Кольори",'<path d="M12 3.500s6.5 6.5 6.5 11a6.5 6.5 0 0 1-13 0c0-4.5 6.5-11 6.5-11z"/>'],["st","Наліпки",'<path d="M20 12.500V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h6.500zM20 12.500h-5.500a2 2 0 0 0-2 2V20"/>'],["tc","Дотики",'<circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="3.500"/>'],["an","Рух",'<path d="M13 2.5 5 13.500h6l-1 8 8-11h-6z"/>'],["snd","Звук",'<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>']];
 const rail=()=>$("rail").innerHTML=TABS.map(([k,n,d])=>`<button data-tab="${k}" class="${k===tab?"on":""}" ${k===tab?'aria-current="page"':""}>${svg(d)}${n}</button>`).join("");
-let EDIT=-1,ST_ADD=false;
+let EDIT=-1,TCI=0;
+const TCN={tap:"Натиск",dbl:"Подвійний",hold:"Утримання",swipe:"Свайп"};
 const PAN={
+ai:()=>aiPanel(),
+tc:()=>{const C=S().tc,g=C.list[TCI],sw=g?.k==="swipe",D=Math.max(1,S().dur-.4);return `<h2>Дотики</h2><p class="mut">Кільце показує, куди натискає або веде палець. Синій кружечок тягни по макету.</p><div class="row">${Object.entries(TCN).map(([k,n])=>btn("tcAdd",n,"",`data-k="${k}"`)).join("")}</div>
+ ${C.list.map((q,i)=>`<div class="li${i===TCI?" on":""}"><button class="lb" data-a="tcSel" data-i="${i}">${i+1}. ${TCN[q.k]}, ${String(q.t).replace(".",",")} с</button><button class="ib" data-a="tcDel" data-i="${i}" aria-label="Видалити дотик ${i+1}">${svg(U.x)}</button></div>`).join("")}
+ ${g?`<h3>Дотик ${TCI+1}</h3>${rng("&t","Коли",0,D,.1," с")}${/swipe|hold/.test(g.k)?rng("&d","Скільки триває",.2,2,.05," с"):""}<h3>${sw?"Напрям":"Куди"}</h3><div class="sg">${(sw?[["up","Угору"],["down","Униз"],["left","Ліворуч"],["right","Праворуч"]]:[...Array.from({length:Math.min(4,S().products.length)},(_,i)=>["card"+(i+1),"Картка "+(i+1)]),...(S().view==="phone"&&S().dock.on?S().dock.items.slice(0,7).map((k,i)=>["dock"+(i+1),ICO[k][0]]):[]),["center","Центр"]]).map(([k,n])=>`<button data-a="tcTo" data-k="${k}" class="${g.to===k?"on":""}" aria-pressed="${g.to===k}">${n}</button>`).join("")}</div>`:""}
+ <h3>Вигляд</h3>${seg("tc.st",[["ring","Кільце"],["dot","Кружок"],["hand","Палець"]])}${rng("tc.s","Розмір",40,220,5,"%")}<div class="cl">${col("tc.c","Колір")}</div><div style="height:8px"></div>${tog("tc.link","Екран реагує на дотики")}${tog("tc.still","Показувати й на картинці")}<div class="row">${btn("tcAll","Цей вигляд для всіх сцен","w")}</div><p class="mut">Свайп гортає картки, натиск на док перемикає кнопку, натиск на картку з «+» додає в кошик. Якщо наступна сцена відкривається переходом «Коло», воно росте з місця останнього дотику.</p>`},
 tpl:()=>`<h2>Шаблони</h2><div class="tp">${TPL.map((t,i)=>`<button data-tpl="${i}"><canvas></canvas>${t[0]}</button>`).join("")}</div><p class="mut">Шаблон міняє вигляд цієї сцени. Обрані товари лишаються.</p>
  <h3>Готовий ролик</h3><div class="row">${btn("reel","Скласти ролик із 5 сцен","w")}</div><h3>Ця сцена</h3>${rng("dur","Тривалість",1,20,.5," с")}<div class="row">${btn("scL","Лівіше")}${btn("scR","Правіше")}${btn("scC","Копія")}${btn("scD","Видалити")}</div><div class="row">${btn("styleAll","Цей вигляд для всіх сцен","w")}</div>`,
 goods:()=>`<h2>Товари на картках</h2><div class="slots">${slotsH()}</div>${EDIT>=0&&S().products[EDIT]?editH():""}
@@ -123,7 +132,7 @@ goods:()=>`<h2>Товари на картках</h2><div class="slots">${slotsH(
 text:()=>`<h2>Текст</h2>${txt("title","Заголовок (*слово* буде кольоровим)",2)}${txt("sub","Підзаголовок",2)}${txt("foot","Підпис унизу")}<div class="row">${btn("slog","Інший слоган")}${btn("site","Адреса сайту")}</div>${tog("logo","Лого біля підпису")}
  <h3>Шрифт</h3>${seg("font",FONTS.map(f=>[f,`<span style="font-family:'${f}'">${f}</span>`]))}${seg("wt",[[500,"Середній"],[600,"Напівжирний"],[700,"Жирний"],[800,"Найжирніший"]])}${rng("ts","Розмір заголовка",30,250,1,"%")}${rng("ss","Розмір підзаголовка",30,250,1,"%")}${S().foot?rng("fs","Розмір підпису",30,250,1,"%"):""}${seg("al",[["left","Ліворуч"],["center","По центру"],["right","Праворуч"]])}<div class="cl">${col("c.title","Заголовок")}${col("c.sub","Підзаголовок")}${col("c.ac","Виділене")}${col("c.ac2","Кінець градієнта")}</div><div class="row" style="margin-top:8px">${btn("pos0","Повернути на місце","w")}</div>`,
 phone:()=>`<h2>Що в кадрі</h2>${seg("view",[["phone","Телефон"],["grid","Картки"],["hero","Один товар"],["list","Список цін"],["radar","Радар"],["logo","Лого і QR"],["none","Лише текст"]])}${S().view==="none"?"":rng("phone.scale","Розмір",30,200,1,"%")}
- ${S().view==="phone"?`<h3>Телефон</h3>${seg("phone.cut",[["top","Тане вгорі"],["bottom","Тане внизу"],["none","Цілий"]])}${tog("phone.on","Контур телефона")}${tog("phone.bar","Смужка внизу")}${S().phone.cut!=="top"?tog("phone.head","Лого й пошук угорі")+txt("phone.q","Текст у пошуку"):rng("phone.fade","Градієнт",0,200,1,"%")}${rng("phone.frame","Товщина контуру",10,90)}${rng("phone.rot","Нахил",-30,30,1,"°")}<div class="cl">${col("c.frame","Контур")}${col("c.screen","Екран")}</div><h3>Карток у рядку</h3>${seg("cards.cols",[[1,"1"],[2,"2"],[3,"3"]])}`:""}${S().view==="logo"?tog("phone.qr","QR-код на сайт"):""}`,
+ ${S().view==="phone"?`<h3>Телефон</h3>${seg("phone.cut",[["top","Тане вгорі"],["bottom","Тане внизу"],["none","Цілий"]])}${tog("phone.on","Контур телефона")}${tog("phone.bar","Смужка внизу")}${S().phone.cut!=="top"?tog("phone.head","Лого й пошук угорі")+txt("phone.q","Текст у пошуку"):rng("phone.fade","Градієнт",0,200,1,"%")}<h3>Свій скриншот на екрані</h3><div class="row">${btn("shotF",S().phone.shot?"Інший скриншот":"Додати скриншот")}${S().phone.shot?btn("shotX","Прибрати"):""}</div>${rng("phone.frame","Товщина контуру",10,90)}${rng("phone.rot","Нахил",-30,30,1,"°")}<div class="cl">${col("c.frame","Контур")}${col("c.screen","Екран")}</div><h3>Карток у рядку</h3>${seg("cards.cols",[[1,"1"],[2,"2"],[3,"3"]])}`:""}${S().view==="logo"?tog("phone.qr","QR-код на сайт"):""}`,
 dock:()=>{const D=S().dock;return `<h2>Док</h2>${S().view==="phone"?"":`<p class="mut">Док видно, коли в кадрі телефон.</p>`}${tog("dock.on","Показувати док")}<div class="row">${btn("siteDock","Узяти док із сайту","w")}</div><h3>У доку зараз</h3>${D.items.map((k,i)=>`<div class="li">${svg(ICO[k][i===D.act?2:1])}<span>${ICO[k][0]}</span><button class="ib" data-a="dAct" data-i="${i}" aria-label="Зробити активною" title="Зробити активною">${svg(i===D.act?'<circle cx="12" cy="12" r="6" fill="currentColor"/>':'<circle cx="12" cy="12" r="6"/>')}</button><button class="ib" data-a="dUp" data-i="${i}" aria-label="Лівіше" ${i?"":"disabled"}>${svg(U.up)}</button><button class="ib" data-a="dDn" data-i="${i}" aria-label="Правіше" ${i<D.items.length-1?"":"disabled"}>${svg(U.dn)}</button><button class="ib" data-a="dDel" data-i="${i}" aria-label="Прибрати">${svg(U.x)}</button></div>`).join("")}
  <h3>Іконки</h3><div class="ic">${Object.keys(ICO).map(k=>`<button data-ico="${k}" class="${D.items.includes(k)?"on":""}" aria-pressed="${D.items.includes(k)}">${svg(ICO[k][1])}${ICO[k][0]}</button>`).join("")}</div>
  <h3>Вигляд</h3>${seg("dock.st",[["flat","Рівний"],["sh","З тінню"],["glass","Скло"]])}${tog("dock.lab","Підписи")}${tog("dock.pill","Підсвітка активної")}${tog("dock.badge","Лічильник на кошику")}${rng("dock.size","Розмір іконок",50,150,1,"%")}<div class="cl">${col("c.dock","Док")}${col("c.dic","Іконки")}${col("c.don","Активна")}${col("c.badge","Лічильник")}</div>`},
@@ -135,24 +144,27 @@ st:()=>{const L=S().st,e=sel?.startsWith("st:")?L[+sel.slice(3)]:null;return `<h
  <h3>Додати</h3><div class="row">${[["text","Напис"],["pill","Плашка"],["burst","Знижка"],["site","Адреса сайту"],["arrow","Стрілка"],["qr","QR-код"],["img","Своє фото"]].map(([k,n])=>btn("stAdd",n,"",`data-k="${k}"`)).join("")}</div>
  <h3>Емодзі</h3><div class="em">${[..."🔥💸🛒🎁⚡😍🤑👀✅❗⭐💚🎯📡🏷🥳🍎🥐🧀🥑🍫☕🧃🥩🧴💊🧦🛋🎄❄🎅👇"].map(x=>`<button data-a="stEm" data-k="${x}">${x}</button>`).join("")}</div>
  <h3>Лого магазинів</h3><div class="hs">${Object.keys(SH).map(n=>`<button data-a="stShop" data-k="${esc(n)}">${esc(shop(n)[0])}</button>`).join("")}</div>`},
-an:()=>`<h2>Рух у відео</h2><p class="mut">Діє у відео. Картинка завжди показує готовий кадр.</p><h3>Заголовок</h3>${seg("an.title",[["words","За словами"],["up","Знизу"],["type","Друкується"],["drop","Падає"],["wave","Хвиля"],["zoom","Наближення"],["flip","Розкриття"],["none","Без"]])}
+an:()=>`<h2>Рух у відео</h2><p class="mut">Діє у відео. Картинка завжди показує готовий кадр.</p><h3>Поява тексту</h3>${seg("an.title",[["blur","З розмиття"],["words","За словами"],["up","Знизу"],["type","Друкується"],["drop","Падає"],["wave","Хвиля"],["zoom","Наближення"],["flip","Розкриття"],["none","Без"]])}<h3>Зникнення тексту</h3>${seg("an.out",[["blur","У розмиття"],["fade","Тане"],["up","Угору"],["down","Униз"],["none","Лишається"]])}${cur===P.scenes.length-1?`<p class="mut">В останній сцені текст лишається до кінця.</p>`:""}
  <h3>Картки</h3>${seg("an.cards",[["pop","Вистрибують"],["up","Знизу"],["side","Збоку"],["flip","Гортаються"],["spin","З обертом"],["none","Без"]])}
  ${S().view==="phone"?`<h3>Телефон</h3>${seg("an.phone",[["up","Виїжджає"],["swing","З розгоном"],["zoom","Наближення"],["turn","Поворот"],["fade","Проявляється"],["none","Без"]])}<h3>Док</h3>${seg("an.dock",[["tour","Перемикається"],["pop","Вистрибує"],["up","Виїжджає"],["wave","Хвиля"],["none","Без"]])}${rng("an.scroll","Гортання карток",0,100)}${tog("an.tap","Палець додає в кошик")}`:""}
  ${tog("an.count","Ціна спадає від старої")}${tog("an.pulse","Знижка пульсує")}${tog("an.float","Легке плавання")}${rng("an.spd","Швидкість появи",.5,2,.1,"×")}
- ${cur?`<h3>Перехід від попередньої сцени</h3>${seg("tr",[["fade","Розчинення"],["slide","Збоку"],["up","Знизу"],["cover","Накриває"],["zoom","Наближення"],["circle","Коло"],["bars","Смуги"],["none","Без"]])}`:""}${rng("dur","Тривалість сцени",1,20,.5," с")}`,
-snd:()=>`<h2>Звук</h2><h3>Музика</h3>${seg("@music",[["none","Без"],["pop","Бадьорий поп"],["lofi","Спокійний біт"],["synth","Синтвейв"],["house","Хаус"],...(AUD.music?[["file","Мій файл"]]:[])])}<p class="mut">Ці мелодії редактор складає сам, тож чужих авторських прав на них немає.</p><div class="row">${btn("musF",AUD.music?"Інший файл":"Додати свій файл","w")}</div>${P.music!=="none"?rng("@mv","Гучність музики",0,100,1,"%"):""}
- <h3>Озвучка</h3><div class="row">${btn("rec",REC?"Зупинити запис":"Записати голос",REC?"k":"")}${btn("voiF","Файл із голосом")}</div>${AUD.voice?tog("@voice","Додати озвучку")+rng("@vv","Гучність голосу",0,150,1,"%"):""}<h3>Ефекти</h3>${tog("@sfx","Звуки появи й переходів")}`};
+ ${cur?`<h3>Перехід від попередньої сцени</h3>${seg("tr",[["fade","Розчинення"],["slide","Збоку"],["up","Знизу"],["cover","Накриває"],["zoom","Наближення"],["circle","Коло"],["blur","Розмиття"],["bars","Смуги"],["none","Без"]])}`:""}${rng("dur","Тривалість сцени",1,20,.5," с")}`,
+snd:()=>`<h2>Звук</h2><h3>Музика</h3>${seg("@music",[["none","Без"],["pop","Бадьорий поп"],["lofi","Спокійний біт"],["synth","Синтвейв"],["house","Хаус"],["final","Мій фінал"],...(AUD.music?[["file","Мій файл"]]:[])])}<p class="mut">Перші чотири мелодії редактор складає сам, тож чужих авторських прав на них немає. «Мій фінал» зі твоєї папки «звуки».</p><div class="row">${btn("musF",AUD.music?"Інший файл":"Додати свій файл","w")}</div>${P.music!=="none"?rng("@mv","Гучність музики",0,100,1,"%"):""}
+ <h3>Озвучка</h3><div class="row">${btn("rec",REC?"Зупинити запис":"Записати голос",REC?"k":"")}${btn("voiF","Файл із голосом")}</div>${AUD.voice?tog("@voice","Додати озвучку")+rng("@vv","Гучність голосу",0,150,1,"%"):""}<h3>Ефекти</h3>${tog("@sfx","Звуки появи, дотиків і переходів")}${P.sfx?rng("@sv","Гучність ефектів",0,150,1,"%")+SEV.map(([k,n,d])=>{const v=P.sm[k]??d;return `<div class="sr"><label><span>${n}</span><select data-sm="${k}">${k==="tr"?`<option value="auto" ${v==="auto"?"selected":""}>За переходом</option>`:""}${Object.entries(SFN).map(([f,l])=>`<option value="${f}" ${v===f?"selected":""}>${l}</option>`).join("")}<option value="" ${v===""?"selected":""}>Без звуку</option></select></label><button class="ib" data-a="sPlay" data-k="${k}" aria-label="Послухати: ${n}">${svg(U.play)}</button></div>`}).join(""):""}${P.scenes.some(s=>s.say)?`<h3>Текст для голосу</h3><p class="mut" style="font-size:16px;color:#000">${P.scenes.map(s=>esc(s.say)).filter(Boolean).join("<br>")}</p>`:""}`};
 function panel(){const p=$("panel"),y=p.dataset.t===tab?p.scrollTop:0,dt=p.dataset.t===tab?[...p.querySelectorAll("details")].map(d=>d.open):[];p.innerHTML=PAN[tab]();p.dataset.t=tab;[...p.querySelectorAll("details")].forEach((d,i)=>d.open=!!dt[i]);p.scrollTop=y;
- if(tab==="tpl")tplPrev();if(tab==="goods"){shopsRow();goods();loadAll()}}
+ if(tab==="tpl")tplPrev();if(tab==="ai")aiPrev();if(tab==="goods"){shopsRow();goods();loadAll()}}
 function tplPrev(){const F=FMT[P.fmt],pr_=S().products.length?S().products:best(8);$("panel").querySelectorAll("[data-tpl]").forEach(b=>{const s=mkT(+b.dataset.tpl);s.products=topUp(pr_,s);const c=b.firstChild;c.width=220;c.height=Math.round(220*F.h/F.w);paint(c,{...P,scenes:[s]},0,null,4)})}
 function all(){fit();$("name").value=P.name;$("bFmt").textContent=FMT[P.fmt].s;$("bFmt").setAttribute("aria-label","Формат "+FMT[P.fmt].s);rail();panel();strip();draw()}
 function changed(re){T=null;loop.i=-1;draw();if(re)panel();snapSoon()}
 
 $("panel").addEventListener("input",e=>{const i=e.target,p=i.dataset.p;if(i.id==="gq"){GQ.q=i.value;GQ.n=40;clearTimeout(goods.t);goods.t=setTimeout(goods,160);return}
+ if(i.id==="aiB"){aiP().brief=i.value;snapSoon();return}if(i.id==="aiW"){AI.wish=i.value;return}
+ if(i.dataset.as){P.scenes[+i.dataset.as][i.dataset.k]=i.value;if(+i.dataset.as===cur)draw();snapSoon();return}
+ if(i.dataset.sm){P.sm[i.dataset.sm]=i.value;SND.key="";snapSoon();preview(i.dataset.sm);return}
  if(i.dataset.e){const o=S().products[EDIT];if(!o)return;o[i.dataset.e]=i.type==="number"?(i.value===""?null:+i.value):i.value;if(/price/.test(i.dataset.e))o.discount=o.old_price>o.new_price?Math.round((1-o.new_price/o.old_price)*100):null;changed();return}
  if(!p)return;const [o,k]=root(p);if(!o)return;put(o,k,i.type==="checkbox"?i.checked:i.type==="range"?+i.value:i.value);const out=i.closest(".f")?.querySelector("output");if(out)out.textContent=i.value+(i.dataset.u||"");
- if(p==="dur"){strip()}if(p==="phone.head"||p==="dock.on"||p==="@voice")return changed(true);changed()});
-$("rail").addEventListener("click",e=>{const b=e.target.closest("[data-tab]");if(!b)return;tab=b.dataset.tab;if(tab!=="goods"){slot=-1;EDIT=-1}if(sel&&!(toTab[sel]===tab||sel.startsWith("st:")&&tab==="st"))sel=null;rail();panel();draw();b.scrollIntoView?.({block:"nearest",inline:"nearest"})});
+ if(p==="dur"){strip()}if(p==="&t"){const e=$("panel").querySelector(".li.on .lb");if(e)e.textContent=`${TCI+1}. ${TCN[o.k]}, ${String(o.t).replace(".",",")} с`}if(p==="@sfx"||p==="phone.head"||p==="dock.on"||p==="@voice")return changed(true);changed()});
+$("rail").addEventListener("click",e=>{const b=e.target.closest("[data-tab]");if(!b)return;tab=b.dataset.tab;if(tab!=="goods"){slot=-1;EDIT=-1}if(tab==="tc")TCI=0;if(sel&&!(toTab[sel]===tab||sel.startsWith("st:")&&tab==="st"))sel=null;rail();panel();draw();b.scrollIntoView?.({block:"nearest",inline:"nearest"})});
 $("scs").addEventListener("click",e=>{const b=e.target.closest("[data-sc]");if(b){stop();T=null;loop.i=-1;cur=+b.dataset.sc;sel=null;slot=EDIT=-1;all()}else if(e.target.closest("[data-a=addSc]"))ACT.addSc()});
 $("panel").addEventListener("click",e=>{const q=s=>e.target.closest(s);let b;
  if(b=q("[data-v]")){const [o,k]=root(b.dataset.v);if(!o)return;const v=JSON.parse(b.dataset.x);put(o,k,v);if(b.dataset.v==="view"){sel=null;S().pos.phone=[0,0]}if(b.dataset.v==="bg.k"&&v==="img"&&!S().bg.src)ACT.bgImg();if(b.dataset.v==="font")fonts(v);changed(true)}
@@ -167,11 +179,19 @@ $("panel").addEventListener("click",e=>{const q=s=>e.target.closest(s);let b;
 
 const move=(L,i,d)=>{const j=i+d;if(j<0||j>=L.length)return i;[L[i],L[j]]=[L[j],L[i]];return j};
 const ACT={
+ aiGo:()=>AI.go(),aiPart:b=>AI.part(b.dataset.k),aiOne:b=>AI.one(+b.dataset.i),aiSt1:b=>AI.st1(+b.dataset.i),aiSc(b){stop();T=null;loop.i=-1;cur=+b.dataset.i;sel=null;all()},
+ aiStyle(b){stop();wear(+b.dataset.i);aiDone()},aiLocal(){const A=aiP();A.styles=LOOKS();A.on=-1;changed(true)},
+ refAdd:()=>refAdd(),refOn(b){const r=AI.refs[+b.dataset.i];if(!r.on&&AI.refs.filter(q=>q.on).length>=6)return toast("ШІ бере до 6 референсів за раз");r.on=!r.on;refPut(r);panel()},refKind(b){const r=AI.refs[+b.dataset.i];r.kind=r.kind==="shot"?"style":"shot";refPut(r);panel()},
+ async refX(b){const [r]=AI.refs.splice(+b.dataset.i,1);panel();await db("readwrite",s=>s.delete(r.id),"r")},
+ tcAdd(b){const k=b.dataset.k,L=S().tc.list;if(L.length>=8)return toast("В одній сцені до 8 дотиків");const t=Math.min(Math.max(0,S().dur-.7),Math.round(((L.length?Math.max(...L.map(tcEnd)):.6)+.8)*10)/10);L.push({k,t,d:k==="hold"?.8:.45,to:k==="swipe"?"up":S().products.length&&S().view!=="logo"?"card"+(L.length%Math.min(4,S().products.length)+1):"center",x:.5,y:.6,x2:.5,y2:.4});if(k==="swipe")S().an.scroll=0;S().an.tap=false;TCI=L.length-1;aimAll(cur);changed(true)},
+ tcSel(b){TCI=+b.dataset.i;sel=`tc:${TCI}:0`;panel();draw()},tcDel(b){S().tc.list.splice(+b.dataset.i,1);TCI=Math.max(0,TCI-1);sel=null;changed(true)},tcTo(b){S().tc.list[TCI].to=b.dataset.k;aimAll(cur);changed(true)},
+ tcAll(){const {list,...v}=S().tc;P.scenes.forEach(s=>Object.assign(s.tc,v));snap();toast("Вигляд дотиків перенесено на всі сцени")},
+ async shotF(){const d=await pickImg(1600);if(d){S().phone.shot=d;if(S().phone.cut==="top")S().phone.cut="bottom";changed(true)}},shotX(){S().phone.shot="";changed(true)},sPlay:b=>preview(b.dataset.k),
  addSc(){stop();const s=cp(S());s.id=uid();s.st=[];const n=best(60).slice(P.scenes.length*8%48),k=s.products.length||4;s.products=n.length>=k?n.slice(0,k):s.products;P.scenes.splice(cur+1,0,s);cur++;tab="tpl";sel=null;slot=EDIT=-1;T=null;snap();all()},
  scC(){const s=cp(S());s.id=uid();P.scenes.splice(++cur,0,s);snap();all()},
  scD(){if(P.scenes.length<2)return toast("У ролику має лишитись хоча б одна сцена");P.scenes.splice(cur,1);cur=Math.max(0,cur-1);sel=null;snap();all()},
  scL(){cur=move(P.scenes,cur,-1);snap();all()},scR(){cur=move(P.scenes,cur,1);snap();all()},
- styleAll(){const o=S();P.scenes=P.scenes.map(s=>s===o?s:{...cp(o),id:s.id,title:s.title,sub:s.sub,foot:s.foot,products:s.products,st:s.st,dur:s.dur,tr:s.tr,view:s.view});snap();all();toast("Вигляд перенесено на всі сцени")},
+ styleAll(){const o=S();P.scenes=P.scenes.map(s=>s===o?s:{...cp(o),id:s.id,title:s.title,sub:s.sub,foot:s.foot,products:s.products,st:s.st,dur:s.dur,tr:s.tr,view:s.view,tc:s.tc,say:s.say,ai:s.ai,phone:{...cp(o.phone),shot:s.phone.shot}});snap();all();toast("Вигляд перенесено на всі сцени")},
  colAll(){P.scenes.forEach(s=>s.c=cp(S().c));snap();all();toast("Кольори перенесено на всі сцени")},
  reel(){const g=best(40),take=(a,n)=>g.slice(a,a+n);const mkS=(i,o)=>ext(mkT(i),o);
   P.scenes=[mkS(1,{title:"Ціни *впали*",sub:"радар помітив",products:take(0,4),dur:4,an:{phone:"swing"}}),mkS(5,{products:take(4,3),dur:6,tr:"up",c:cp(TH["Жовтий"])}),mkS(3,{products:take(7,12),dur:5,tr:"slide",an:{scroll:60}}),mkS(8,{products:take(19,8),dur:5,tr:"circle"}),mkS(11,{tr:"zoom",dur:4})];if(P.music==="none")P.music="pop";cur=0;sel=null;SND.key="";snap();all();toast("Ролик готовий. Натисни ▶, щоб подивитись")},
@@ -192,7 +212,7 @@ const dmv=(i,d)=>{const D=S().dock,a=D.items[D.act];move(D.items,i,d);D.act=D.it
 function addSt(o){S().st.push(o);sel="st:"+(S().st.length-1);tab="st";changed(true);rail()}
 
 // ── файли з пристрою ──
-function pickFile(acc){return new Promise(ok=>{const f=$("file");f.value="";f.accept=acc;f.onchange=()=>ok(f.files[0]||null);f.oncancel=()=>ok(null);f.click()})}
+function pickFile(acc,many=false){return new Promise(ok=>{const f=$("file");f.value="";f.accept=acc;f.multiple=many;f.onchange=()=>ok(many?[...f.files]:f.files[0]||null);f.oncancel=()=>ok(null);f.click()})}
 async function pickImg(m=1100){const f=await pickFile("image/*");if(!f)return null;const u=URL.createObjectURL(f);try{const im=new Image();im.src=u;await im.decode();const k=Math.min(1,m/Math.max(im.naturalWidth,im.naturalHeight)),c=mk(Math.round(im.naturalWidth*k),Math.round(im.naturalHeight*k));c.getContext("2d").drawImage(im,0,0,c.width,c.height);const w=c.toDataURL("image/webp",.88);return w.startsWith("data:image/webp")?w:c.toDataURL("image/png")}catch(e){toast("Не вдалося відкрити це фото. Спробуй JPG або PNG");return null}finally{URL.revokeObjectURL(u)}}
 
 // ── товари з бази сайту: спершу вітрина, потім уся база частинами, як на самому сайті ──
@@ -235,16 +255,36 @@ function synth(c,out,st,D){const q=STY[st],s=60/q.b/4,hz=n=>440*2**((n-69)/12),n
  for(let i=0,t=0;t<D;i++,t=i*s){const p=i%16,bar=Math.floor(i/16),C=q.ch[bar%4],full=bar>0||D<8;if(full&&q.k[p]==="x"){const o=tone(t,140,.28,.75,"sine",900);o.frequency.setValueAtTime(140,t);o.frequency.exponentialRampToValueAtTime(44,t+.12)}
   if(full&&q.s[p]==="x")ns(t,.16,.28,1400);if(q.h[p]==="x")ns(t,.045,.1,7000);if(p%4===2||st==="synth"&&p%2===0)tone(t,hz(C[0]-24),s*2.4,.34,st==="lofi"?"sine":"sawtooth",420);
   if(p===0)C.forEach(n=>tone(t,hz(n),s*15,.055,"sawtooth",st==="lofi"?700:1300));if(q.ar[p]==="x")tone(t,hz(C[(i*5+bar)%C.length]+12+(p%8===6?12:0)),s*2.6,st==="synth"?.05:.1,q.w,2600)}}
-async function mixAudio(){const D=total(P),k=JSON.stringify([D,P.music,P.mv,P.voice,P.vv,P.sfx,P.sfx&&P.scenes.map(s=>[s.dur,s.tr,s.view,s.products.length,s.an.spd,s.an.cards])]);if(SND.key===k)return SND.buf;
+// твої звуки (public/sounds/ad-*): яка подія чим звучить. Третє поле — типовий звук
+const SFN={pop:"Поп",dotyk:"Дотик",klats:"Клац",tik:"Тік",zmakh:"Змах",hup:"Гуп",udar:"Удар",svyst1:"Свист 1",svyst2:"Свист 2",svyst3:"Свист 3",nablyzhennia:"Наближення",viddalennia:"Віддалення",rozhin:"Розгін",blysk:"Блиск",kasa:"Каса",hotovo:"Готово",spovishchennia:"Сповіщення",radar:"Радар",klavisha1:"Клавіша 1",klavisha2:"Клавіша 2",klavisha3:"Клавіша 3",klavisha4:"Клавіша 4"};
+const SEV=[["tr","Перехід між сценами","auto"],["card","Поява картки","pop"],["tap","Натиск","dotyk"],["swipe","Свайп","zmakh"],["dock","Перемикання дока","tik"],["type","Друк тексту","klavisha1"],["price","Ціна","kasa"],["st","Наліпка","blysk"],["radar","Радар","radar"],["end","Фінал","hotovo"]];
+const STR={fade:"viddalennia",slide:"svyst1",up:"svyst2",cover:"svyst3",zoom:"nablyzhennia",circle:"nablyzhennia",blur:"viddalennia",bars:"zmakh"},SWAV=/^(pop|dotyk|klats|tik|zmakh|klavisha\d)$/;
+// де у звуці найгучніше місце: переходи ставимо так, щоб воно припало на середину руху
+const SPK={svyst1:.34,svyst2:.2,svyst3:.4,nablyzhennia:.64,viddalennia:.18,zmakh:.14,rozhin:1.24,kasa:.12};
+const sUrl=f=>`/sounds/ad-${f}.${SWAV.test(f)?"wav":"mp3"}`;
+const sGet=f=>sGet[f]||(sGet[f]=fetch(sUrl(f)).then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).catch(e=>{delete sGet[f];throw e}));
+// усі звуки ролика: [секунда, звук, гучність]
+function sEvents(P){const E=[],m=k=>P.sm?.[k]??SEV.find(s=>s[0]===k)[2],add=(t,f,v)=>{if(f)E.push([Math.max(0,Math.round((t-(SPK[f]||0))*1000)/1000),f,v])};let a=0;
+ P.scenes.forEach((s,i)=>{const sp=s.an.spd||1,cards=!/logo|none/.test(s.view)&&!s.phone.shot,n=s.products.filter(Boolean).length;
+  if(i&&s.tr!=="none"){const f=m("tr");add(a+.28,f==="auto"?STR[s.tr]:f,.8)}
+  if(s.an.title==="type"){const L=(s.title||"").replace(/[*\s]/g,"").length,f=m("type");for(let j=0;j<Math.min(L,40);j+=2)add(a+.1+j*.035/sp,/^klavisha/.test(f)?"klavisha"+(j/2%4+1):f,.5)}
+  if(cards&&s.an.cards!=="none")for(let j=0;j<Math.min(s.view==="hero"?1:6,n,need(s));j++){const t=(.5+j*.13)/sp;if(t<s.dur-.3)add(a+t,m("card"),.45-.04*j)}
+  if(s.view==="hero"&&s.an.count&&s.dur>2.4)add(a+1.5/sp,m("price"),.6);
+  if(s.view==="radar")add(a+.25,m("radar"),.6);if(s.st.length)add(a+.9,m("st"),.4);
+  if(s.view==="phone"&&s.dock.on&&s.an.dock==="tour"&&!s.phone.shot&&!s.tc.list.some(g=>/^dock/.test(g.to||""))&&s.dur>3)add(a+2,m("dock"),.5);
+  for(const g of s.tc.list){if(g.t>s.dur)continue;add(a+g.t+(g.k==="swipe"?.12:0),m(g.k==="swipe"?"swipe":"tap"),.9);if(g.k==="dbl")add(a+g.t+.33,m("tap"),.9)}
+  if(i&&i===P.scenes.length-1)add(a+.7,m("end"),.7);a+=s.dur});return E}
+async function preview(k){let f=P.sm[k]??SEV.find(s=>s[0]===k)[2];if(f==="auto")f=STR[S().tr]||"svyst1";if(!f)return;try{if(preview.a)preview.a.pause();preview.a=new Audio(sUrl(f));preview.a.volume=Math.min(1,P.sv/100);await preview.a.play()}catch(e){}}
+async function mixAudio(){const D=total(P),k=JSON.stringify([D,P.music,P.mv,P.voice,P.vv,P.sfx,P.sfx&&[P.sv,sEvents(P)]]);if(SND.key===k)return SND.buf;
  const has=P.music!=="none"||P.voice&&AUD.voice||P.sfx;if(!has){SND.key=k;return SND.buf=null}
  const c=new OfflineAudioContext(2,Math.ceil(D*48000),48000),lim=c.createDynamicsCompressor();lim.threshold.value=-8;lim.ratio.value=8;lim.connect(c.destination);const dec=async b=>c.decodeAudioData(await b.arrayBuffer());
  let vb=null;if(P.voice&&AUD.voice)try{vb=await dec(AUD.voice)}catch(e){toast("Не вдалося прочитати озвучку")}
  if(P.music!=="none"){const g=c.createGain(),v=P.mv/100;g.connect(lim);g.gain.setValueAtTime(v,0);if(vb){const e=Math.min(D,vb.duration);g.gain.setValueAtTime(v*.3,0);g.gain.setValueAtTime(v*.3,Math.max(0,e-.1));g.gain.linearRampToValueAtTime(v,Math.max(.1,e+.4))}
   const f=c.createGain();f.connect(g);f.gain.setValueAtTime(1,Math.max(0,D-1.2));f.gain.linearRampToValueAtTime(0,D);
-  if(P.music==="file"&&AUD.music){try{const b=c.createBufferSource();b.buffer=await dec(AUD.music);b.loop=true;b.connect(f);b.start(0)}catch(e){toast("Не вдалося прочитати файл із музикою")}}else if(STY[P.music])synth(c,f,P.music,D)}
+  if(P.music==="file"&&AUD.music){try{const b=c.createBufferSource();b.buffer=await dec(AUD.music);b.loop=true;b.connect(f);b.start(0)}catch(e){toast("Не вдалося прочитати файл із музикою")}}else if(P.music==="final"){try{const b=c.createBufferSource();b.buffer=await c.decodeAudioData((await sGet("muzyka-final")).slice(0));b.loop=true;b.loopEnd=12;f.gain.setValueAtTime(1.6,0);f.gain.setValueAtTime(1.6,Math.max(0,D-1.2));b.connect(f);b.start(0)}catch(e){toast("Музика не завантажилась")}}else if(STY[P.music])synth(c,f,P.music,D)}
  if(vb){const b=c.createBufferSource(),g=c.createGain();g.gain.value=P.vv/100;b.buffer=vb;b.connect(g).connect(lim);b.start(.15)}
- if(P.sfx){const n=c.createBuffer(1,48000,48000),d=n.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;let a=0;P.scenes.forEach((s,i)=>{if(i&&s.tr!=="none"){const b=c.createBufferSource(),z=c.createBiquadFilter(),g=c.createGain();b.buffer=n;z.type="bandpass";z.Q.value=1.2;z.frequency.setValueAtTime(300,a);z.frequency.exponentialRampToValueAtTime(4200,a+.45);g.gain.setValueAtTime(.001,a);g.gain.exponentialRampToValueAtTime(.3,a+.3);g.gain.exponentialRampToValueAtTime(.001,a+.6);b.connect(z).connect(g).connect(lim);b.start(a);b.stop(a+.62)}
-   if(s.an.cards!=="none"&&!/logo|none|hero/.test(s.view))for(let j=0;j<Math.min(8,s.products.length);j++){const t=a+(.5+j*.13)/s.an.spd,o=c.createOscillator(),g=c.createGain();if(t>a+s.dur-.2)break;o.frequency.setValueAtTime(420+j*45,t);o.frequency.exponentialRampToValueAtTime(900+j*60,t+.07);g.gain.setValueAtTime(.11,t);g.gain.exponentialRampToValueAtTime(.001,t+.1);o.connect(g).connect(lim);o.start(t);o.stop(t+.11)}a+=s.dur})}
+ if(P.sfx){const E=sEvents(P),B={};let miss=0;await Promise.all([...new Set(E.map(e=>e[1]))].map(async f=>{try{B[f]=await c.decodeAudioData((await sGet(f)).slice(0))}catch(e){miss++}}));if(miss)toast("Частина звуків не завантажилась");
+  for(const [t,f,v] of E){if(!B[f]||t>=D)continue;const b=c.createBufferSource(),g=c.createGain();b.buffer=B[f];g.gain.value=v*(P.sv??80)/100;b.connect(g).connect(lim);b.start(t)}}
  SND.buf=await c.startRendering();SND.key=k;return SND.buf}
 async function play(){if(play.b)return;play.b=true;clearTimeout(snapT);snap();const AC=window.AudioContext||window.webkitAudioContext;SND.ac=SND.ac||new AC();SND.ac.resume().catch(()=>{});let b=null;try{b=await mixAudio()}catch(e){}play.b=false;
  if(T===null)T=P.scenes.slice(0,cur).reduce((a,s)=>a+s.dur,0);if(T>=total(P)-.05)T=0;SND.on=false;if(b&&SND.ac.state==="running"){const s=SND.src=SND.ac.createBufferSource();s.buffer=b;s.connect(SND.ac.destination);s.start(0,T);SND.t0=T;SND.a0=SND.ac.currentTime;SND.on=true}
@@ -281,7 +321,7 @@ function zip(L){const T_=zip.t||(zip.t=Uint32Array.from({length:256},(_,n)=>{for
  const cl=cd.reduce((a,x)=>a+x.length,0),v=new DataView(new ArrayBuffer(22));v.setUint32(0,0x06054b50,true);v.setUint16(8,L.length,true);v.setUint16(10,L.length,true);v.setUint32(12,cl,true);v.setUint32(16,off,true);return new Blob([...out,...cd,v.buffer],{type:"application/zip"})}
 async function video(my){const F=FMT[P.fmt],[w,h]=outSize(F),fps=EX.fps,D=total(P),N=Math.round(D*fps),c=mk(w,h);prog(0,"Завантажую фото");
  // тричі, бо замість недоступних фото редактор підбирає інші товари, і їх теж треба дочекатися
- for(let k=0;k<3;k++){P.scenes.forEach((s,i)=>s.products.forEach(q=>q&&img(q.image)));P.scenes.forEach((s,i)=>paint(c,P,i,null,7));await imgsReady();badPhotos()}SCR[7]=null;const p=cp(P);
+ for(let k=0;k<3;k++){P.scenes.forEach((s,i)=>{if(s.phone.shot)img(s.phone.shot);s.products.forEach(q=>q&&img(q.image))});P.scenes.forEach((s,i)=>paint(c,P,i,null,7));await imgsReady();badPhotos()}SCR[7]=null;const p=cp(P);
  const au=await mixAudio();let cfg=null,ac=null;const br=Math.round(Math.min(40e6,w*h*fps*.16));
  if(window.VideoEncoder)for(const codec of ["avc1.640028","avc1.64002a","avc1.640033","avc1.4d0028","avc1.42e028","avc1.42e033"]){const q={codec,width:w,height:h,bitrate:br,framerate:fps,avc:{format:"avc"}};try{if((await VideoEncoder.isConfigSupported(q)).supported){cfg=q;break}}catch(e){}}
  if(au&&window.AudioEncoder)for(const codec of ["mp4a.40.2","opus"]){const q={codec,sampleRate:48000,numberOfChannels:2,bitrate:codec==="opus"?128000:192000};try{if((await AudioEncoder.isConfigSupported(q)).supported){ac=q;break}}catch(e){}}
@@ -314,13 +354,14 @@ dlg.addEventListener("click",async e=>{const q=(s,k)=>{const b=e.target.closest(
  else if(v=q("rm")){const b=e.target.closest("[data-rm]");if(!b.dataset.sure){b.dataset.sure=1;b.style.cssText="background:var(--red);color:#fff";toast("Натисни ще раз, щоб видалити назавжди");return}await db("readwrite",s=>s.delete(v));b.parentNode.remove()}
  else if(v=q("pj")){if(v==="new"){dlg.close();fresh()}else if(v==="copy"){PID=uid()+Date.now().toString(36);P.name+=" (копія)";dlg.close();snap();all()}
   else if(v==="exp"){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify({naradari:1,p:P})],{type:"application/json"}));a.download=fname(".json");a.click();if(AUD.music||AUD.voice)toast("Свою музику й голос на іншому пристрої додай ще раз",5000)}
-  else{const f=await pickFile(".json,application/json");if(!f)return;try{const j=JSON.parse(await f.text());if(!j.naradari||!j.p.scenes.length||!FMT[j.p.fmt])throw 0;const p={...newP(),...j.p,scenes:j.p.scenes.map(s=>ext(base(),s))};if(p.music==="file")p.music="none";p.voice=false;PID=uid()+Date.now().toString(36);P=p;AUD={music:null,voice:null};dlg.close();reset()}catch(x){toast("Це не файл проєкту")}}}});
+  else{const f=await pickFile(".json,application/json");if(!f)return;try{const j=JSON.parse(await f.text());if(!j.naradari||!j.p.scenes.length||!FMT[j.p.fmt])throw 0;const p=fresher(j.p);if(p.music==="file")p.music="none";p.voice=false;PID=uid()+Date.now().toString(36);P=p;AUD={music:null,voice:null};dlg.close();reset()}catch(x){toast("Це не файл проєкту")}}}});
 $("name").onchange=e=>{P.name=e.target.value.trim()||"Моя реклама";e.target.value=P.name;snap()};
 $("bUndo").onclick=()=>jump(-1);$("bRedo").onclick=()=>jump(1);
 addEventListener("keydown",e=>{if(dlg.open||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)&&e.target.type!=="range"&&e.target.type!=="checkbox")return;const m=e.metaKey||e.ctrlKey;
  if(m&&e.code==="KeyZ"){e.preventDefault();jump(e.shiftKey?1:-1)}else if(m&&e.code==="KeyS"){e.preventDefault();$("bExp").click()}else if(e.code==="Space"&&e.target.tagName!=="BUTTON"){e.preventDefault();playing?stop():play()}
  else if((e.key==="Delete"||e.key==="Backspace")&&sel?.startsWith("st:")){e.preventDefault();ACT.stDel()}
- else if(/^Arrow/.test(e.key)&&sel&&!/^(card|dock)/.test(sel)&&e.target.type!=="range"){e.preventDefault();const k=(e.shiftKey?.02:.003),d={ArrowLeft:[-k,0],ArrowRight:[k,0],ArrowUp:[0,-k],ArrowDown:[0,k]}[e.key];if(sel.startsWith("st:")){const s=S().st[+sel.slice(3)];s.x+=d[0];s.y+=d[1]}else{const o=S().pos[sel]||[0,0];S().pos[sel]=[o[0]+d[0],o[1]+d[1]]}changed()}});
+ else if((e.key==="Delete"||e.key==="Backspace")&&sel?.startsWith("tc:")){e.preventDefault();ACT.tcDel({dataset:{i:TCI}})}
+ else if(/^Arrow/.test(e.key)&&sel&&!/^(card|dock|tc)/.test(sel)&&e.target.type!=="range"){e.preventDefault();const k=(e.shiftKey?.02:.003),d={ArrowLeft:[-k,0],ArrowRight:[k,0],ArrowUp:[0,-k],ArrowDown:[0,k]}[e.key];if(sel.startsWith("st:")){const s=S().st[+sel.slice(3)];s.x+=d[0];s.y+=d[1]}else{const o=S().pos[sel]||[0,0];S().pos[sel]=[o[0]+d[0],o[1]+d[1]]}changed()}});
 
 // ── шрифти, лого магазинів, запуск ──
 const fonts=f=>Promise.all([500,600,700,800].map(w=>document.fonts.load(`${w} 40px "${f}"`,"Абвїґ Abc 123 ₴%"))).then(draw).catch(()=>{});
@@ -330,7 +371,7 @@ const BADT=new Set();
 function badPhotos(){let ch=false;P.scenes.forEach(s=>s.products.forEach((p,i)=>{if(!p||!p.image||imgState(p.image)!=="bad")return;
   if(p.auto){const n=best(90).find(q=>!s.products.some(z=>z&&z.key===q.key));if(n){s.products[i]=n;ch=true}}else if(!BADT.has(p.key)){BADT.add(p.key);toast(`${shop(p.store)[0]} не дає взяти це фото. Обери інший товар або «Інше фото»`,6000)}}));
  if(ch){if(HI.length===1){HI=[JSON.stringify(P)];saveSoon()}else snapSoon();if(tab==="goods"){clearTimeout(badPhotos.t);badPhotos.t=setTimeout(panel,300)}}}
-onImg=()=>{badPhotos();draw();if(tab==="tpl"){clearTimeout(onImg.t);onImg.t=setTimeout(()=>{if(tab==="tpl"&&!playing)tplPrev()},400)}};
+onImg=()=>{badPhotos();draw();if(tab==="tpl"||tab==="ai"){clearTimeout(onImg.t);onImg.t=setTimeout(()=>{if(playing)return;if(tab==="tpl")tplPrev();if(tab==="ai")aiPrev()},400)}};
 new ResizeObserver(()=>P&&fit()).observe(stage);
 addEventListener("visibilitychange",()=>{if(document.hidden&&P&&!EXP){stop();clearTimeout(snapT);snap();save()}});
 (async()=>{let r=null;try{const id=localStorage.getItem("studio");if(id)r=await db("readonly",s=>s.get(id))}catch(e){}

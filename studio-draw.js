@@ -69,6 +69,7 @@ function cut(src){const im=img(src);if(!im)return null;if(CUTS.has(src))return C
 // ── дрібниці ──
 const mk=(w,h)=>{const c=document.createElement("canvas");c.width=w;c.height=h;return c};
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)),mix=(a,b,k)=>a+(b-a)*k;
+const smooth=x=>x*x*(3-2*x);
 const eo=x=>1-(1-x)**3,eb=x=>{const c=1.6;return x<=0?0:x>=1?1:1+(c+1)*(x-1)**3+c*(x-1)**2},eio=x=>x<.5?4*x**3:1-(-2*x+2)**3/2;
 const pr=(t,d,l)=>t===null?1:clamp((t-d)/l);
 const rnd=i=>{const x=Math.sin(i*127.1+11.7)*43758.5453;return x-Math.floor(x)};
@@ -95,22 +96,27 @@ function lines(x,s,w,max=99){const out=[];let acc=false;
  if(out.length>max){out.length=max;const l=out[max-1].L;if(l.length){const e=l[l.length-1];e.s=ell(x,e.s+"…",Math.max(40,w-e.x))}}
  return out}
 
-// напис з анімацією за словами чи літерами
-function words(x,o,t){const {s,cx,y,w,size,wt,f,col,ac,ac2,al="center",an="none",d=0,sp=1,max=99}=o;if(!s)return null;
+// слово не в фокусі: малюємо лише розмиту тінь (сам текст за краєм полотна), бо фільтри canvas є не в кожному Safari
+function soft(x,s,a,b,col,bl){const k=kOf(x),m=x.getTransform();x.save();x.shadowColor=typeof col==="string"?col:"#888";x.shadowBlur=bl*k*2;x.shadowOffsetX=2e4;x.shadowOffsetY=0;x.fillStyle="#000";x.setTransform(m.a,m.b,m.c,m.d,m.e-2e4,m.f);x.fillText(s,a,b);x.restore()}
+// напис з анімацією за словами чи літерами; end — коли сцена закінчується (тоді текст зникає), null — лишається
+function words(x,o,t){const {s,cx,y,w,size,wt,f,col,ac,ac2,al="center",an="none",d=0,sp=1,max=99,end=null,out="none"}=o;if(!s)return null;
  x.font=fnt(size,wt,f);x.textAlign="left";x.textBaseline="alphabetic";const L=lines(x,s,w,max),lh=size*1.16,mw=Math.max(1,...L.map(l=>l.w)),x0=al==="center"?cx-mw/2:al==="right"?cx+w/2-mw:cx-w/2;
  let n=0,ch=0;const step=(an==="type"?.045:.09)/sp;
  L.forEach((l,i)=>{const by=y+i*lh+size*.36,lx=al==="center"?cx-l.w/2:al==="right"?cx+w/2-l.w:cx-w/2;
   l.L.forEach(e=>{let c=col;if(e.a){c=ac;if(ac2&&ac2!==ac){c=x.createLinearGradient(lx+e.x,by-size,lx+e.x+e.w,by);c.addColorStop(0,ac);c.addColorStop(1,ac2)}}
-   x.save();x.fillStyle=c;let tx=e.s;
+   x.save();x.fillStyle=c;let tx=e.s,foc=1;
    if(t!==null&&an!=="none"){
+    let sharp=1;if(an==="blur"){const p=pr(t,d+n*.08/sp,.4/sp),q=smooth(p);sharp=q;x.translate(0,(1-eo(p))*size*.28)}
     if(an==="type"){tx=e.s.slice(0,Math.max(0,Math.floor((t-d)/step)-ch));ch+=e.s.length+1}
-    else{const by1=an==="words"||an==="drop"||an==="wave",p=pr(t,d+(by1?n*step:0),.6/sp),q=eo(p),mx=lx+e.x+e.w/2,k0=x.globalAlpha;x.globalAlpha=k0*clamp(p*1.6);
+    else if(an==="blur")foc=sharp;else{const by1=an==="words"||an==="drop"||an==="wave",p=pr(t,d+(by1?n*step:0),.6/sp),q=eo(p),mx=lx+e.x+e.w/2,k0=x.globalAlpha;x.globalAlpha=k0*clamp(p*1.6);
      if(an==="up"||an==="words")x.translate(0,(1-q)*size*.9);
      else if(an==="drop")x.translate(0,-(1-eb(p))*size*1.4);
      else if(an==="wave")x.translate(0,(1-q)*size*.6+Math.sin(t*3+n*.7)*size*.05);
      else if(an==="zoom"){const k=mix(.5,1,eb(p)),yy=y+(L.length-1)*lh/2;x.translate(cx,yy);x.scale(k,k);x.translate(-cx,-yy)}
      else if(an==="flip"){x.translate(mx,by);x.scale(1,eb(p));x.translate(-mx,-by)}}}
-   x.fillText(tx,lx+e.x,by);x.restore();n++})});
+   if(t!==null&&end!==null&&out!=="none"){const p=pr(t,end-.34+Math.min(n,6)*.015,.22),q=smooth(p);if(out==="blur"){foc=Math.min(foc,1-q);x.translate(0,-q*size*.1)}else{x.globalAlpha*=1-q;if(out==="up")x.translate(0,-q*size*.8);if(out==="down")x.translate(0,q*size*.8)}}
+   if(foc<.995){const k0=x.globalAlpha,bl=(1-foc)*size*.3;if(foc>.002){x.globalAlpha=k0*clamp(foc*1.7);soft(x,tx,lx+e.x,by,e.a?ac:col,bl);x.globalAlpha=k0*clamp((foc-.55)/.45);if(foc>.55)x.fillText(tx,lx+e.x,by)}}else x.fillText(tx,lx+e.x,by);
+   x.restore();n++})});
  return {x:x0,y:y-size*.55,w:mw,h:(L.length-1)*lh+size*1.1}}
 
 const SCR=[];                                         // запасні полотна, щоб не створювати нові щокадру
@@ -175,11 +181,11 @@ function enter(x,S,t,n,cx,cy,h){const an=S.an.cards;if(t===null||an==="none")ret
  else{x.translate(cx,cy);if(an==="pop"){const k=mix(.4,1,eb(p));x.scale(k,k)}else if(an==="flip")x.scale(Math.max(.001,eb(p)),1);else if(an==="spin"){x.rotate((1-eo(p))*-.7);const k=mix(.3,1,eo(p));x.scale(k,k)}x.translate(-cx,-cy)}}
 
 // ── док ──
-function drawDock(x,S,a,b,w,h,t,cart){const D=S.dock,c=S.c,n=D.items.length,k=h/246;if(!n&&!D.on)return;
+function drawDock(x,S,a,b,w,h,t,cart,force=-1){const D=S.dock,c=S.c,n=D.items.length,k=h/246;if(!n&&!D.on)return;
  x.save();if(D.st==="glass"){shadow(x,"rgba(20,24,50,.22)",60*k,20*k);fr(x,a,b,w,h,h/2,rgba(c.dock,.72));noSh(x);const g=x.createLinearGradient(0,b,0,b+h);g.addColorStop(0,"rgba(255,255,255,.75)");g.addColorStop(.5,"rgba(255,255,255,.08)");g.addColorStop(1,"rgba(255,255,255,.4)");x.strokeStyle=g;x.lineWidth=5*k;rr(x,a+2,b+2,w-4,h-4,h/2);x.stroke()}
  else{if(D.st==="sh")shadow(x,"rgba(20,24,50,.2)",60*k,20*k);fr(x,a,b,w,h,h/2,c.dock)}noSh(x);
- const pad=40*k,cw=(w-pad*2)/Math.max(1,n),is=100*k*(D.size||100)/100;let act=D.act;
- const tour=S.an.dock==="tour"&&t!==null&&n>1,q=tour?Math.max(0,t-1.2)/.95:0,i0=tour?(D.act+Math.floor(q))%n:act;let pos=i0;if(tour){act=i0;const f=q%1,nx=(i0+1)%n;if(f>.72){const e=eio((f-.72)/.28);pos=mix(i0,nx,e);if(e>.5)act=nx}}
+ const pad=40*k,cw=(w-pad*2)/Math.max(1,n),is=100*k*(D.size||100)/100;let act=force>=0?force:D.act;
+ const tour=force<0&&S.an.dock==="tour"&&t!==null&&n>1,q=tour?Math.max(0,t-1.2)/.95:0,i0=tour?(D.act+Math.floor(q))%n:act;let pos=i0;if(tour){act=i0;const f=q%1,nx=(i0+1)%n;if(f>.72){const e=eio((f-.72)/.28);pos=mix(i0,nx,e);if(e>.5)act=nx}}
  if(D.pill&&act>=0&&n){const pw=Math.min(cw*.94,240*k),ph=h-44*k;fr(x,a+pad+(pos+.5)*cw-pw/2,b+22*k,pw,ph,ph/2,rgba(c.don,.12))}
  D.items.forEach((key,i)=>{const on=i===act,cx=a+pad+(i+.5)*cw,col=on?c.don:c.dic;let cy=b+h/2-(D.lab?24*k:0),z=on?1.06:1;
   if(t!==null){if(S.an.dock==="pop"){z*=eb(pr(t,(.7+i*.09)/S.an.spd,.5/S.an.spd))}else if(S.an.dock==="wave")cy-=Math.max(0,Math.sin(t*3.2-i*.6))*20*k}
@@ -188,13 +194,33 @@ function drawDock(x,S,a,b,w,h,t,cart){const D=S.dock,c=S.c,n=D.items.length,k=h/
   const bd=key==="cart"?(cart||(D.badge?3:0)):0;if(bd){const bx=cx+is*.42,by=cy-is*.4;x.beginPath();x.arc(bx,by,31*k,0,7);x.fillStyle=c.badge;x.fill();x.fillStyle=onC(c.badge);x.font=fnt(40*k,700,S.font);x.textAlign="center";x.textBaseline="middle";x.fillText(bd,bx,by+3*k)}});
  x.restore()}
 
+// ── дотики: кільце, як у прикладах Вані. З'являється велике, стискається в мить натискання, їде за свайпом і розходиться, коли палець відпустили ──
+const tcEnd=g=>g.t+(g.k==="swipe"||g.k==="hold"?g.d||.5:g.k==="dbl"?.42:.13);
+const swK=(g,t)=>eio(clamp((t-g.t-.05)/Math.max(.1,(g.d||.5)-.05)));
+function ring(x,cx,cy,R,hole,a,T){if(a<=0||R<=0)return;x.save();x.globalAlpha*=a;x.translate(cx,cy);const c=T.c||"#8f909f";
+ if(T.st==="hand"){x.font=`${R*2.2}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;x.textAlign="center";x.textBaseline="top";x.fillStyle="#000";x.fillText("👆",R*.12,-R*.25);x.restore();return}
+ const O=Math.PI*2;x.beginPath();x.arc(0,0,R,0,O);if(T.st!=="dot"){x.moveTo(R*hole,0);x.arc(0,0,R*hole,0,O)}x.fillStyle=rgba(c,T.st==="dot"?.5:.62);x.fill("evenodd");if(T.st==="dot"){x.lineWidth=R*.07;x.strokeStyle="rgba(255,255,255,.85)";x.stroke()}x.restore()}
+// один натиск у момент t: T0 — натиснули, T1 — відпустили
+function press(x,cx,cy,u,t,T0,T1,T){const B=200*u,Q=125*u;if(t<T0-.32||t>T1+.32)return;
+ if(t<T0){const p=clamp((t-T0+.32)/.2),q=smooth(clamp((t-T0+.09)/.09));ring(x,cx,cy,mix(mix(B*.72,B,eo(p)),Q,q),mix(mix(.86,.5,p),.47,q),p,T)}
+ else if(t<=T1)ring(x,cx,cy,Q,.47,1,T);else{const p=eo((t-T1)/.32);ring(x,cx,cy,mix(Q,Q*1.35,p),mix(.47,.94,p),1-p,T)}}
+function drawTouch(x,S,W,H,t,hit,edit){const T=S.tc;if(!T||!T.list.length)return;const u=W/2165*(H>W?1:.5)*(T.s||100)/100;
+ T.list.forEach((g,i)=>{const ax=g.x*W,ay=g.y*H,bx=(g.x2??g.x)*W,by=(g.y2??g.y)*H;
+  if(t===null){if(!T.still&&!edit)return;const sw=g.k==="swipe";
+   if(sw){x.save();x.strokeStyle=rgba(T.c||"#b9bac4",.7);x.lineWidth=16*u;x.lineCap="round";x.setLineDash([2*u,44*u]);x.beginPath();x.moveTo(ax,ay);x.lineTo(bx,by);x.stroke();x.restore();ring(x,bx,by,125*u,.9,.7,T.st==="hand"?{...T,st:"ring"}:T);if(edit)hit.push({id:`tc:${i}:1`,x:bx-125*u,y:by-125*u,w:250*u,h:250*u})}
+   ring(x,ax,ay,125*u,.47,1,T);if(edit){x.save();x.fillStyle="#2F6BFF";x.beginPath();x.arc(ax,ay,44*u,0,7);x.fill();x.fillStyle="#fff";x.font=fnt(56*u,700,"Google Sans");x.textAlign="center";x.textBaseline="middle";x.fillText(i+1,ax,ay+4*u);x.restore();hit.push({id:`tc:${i}:0`,x:ax-125*u,y:ay-125*u,w:250*u,h:250*u})}return}
+  if(g.k==="dbl"){t<g.t+.24?press(x,ax,ay,u,t,g.t,g.t+.09,T):press(x,ax,ay,u,Math.max(t,g.t+.24),g.t+.33,g.t+.42,T);return}
+  const q=g.k==="swipe"?swK(g,t):0;press(x,mix(ax,bx,q),mix(ay,by,q),u,t,g.t,tcEnd(g),T)})}
+// на скільки свайпи вгору-вниз прогортали вміст телефона (одиниці телефона), з інерцією після відпускання
+function swipeOff(S,t,H,s){if(t===null||!S.tc||S.tc.link===false)return 0;let o=0;for(const g of S.tc.list)if(g.k==="swipe"&&t>g.t){const dy=(g.y-(g.y2??g.y))*H/s;if(Math.abs(dy)<60)continue;o=Math.max(0,o+dy*(swK(g,t)+.55*eo(clamp((t-tcEnd(g))/.7))))}return o}
+
 // ── телефон: свої одиниці, ширина корпусу 1783, як у макеті ──
 const PW=1783,PFULL=3720;
 function phoneGeo(S,R){const cut=S.phone.cut,Lh=cut==="none"?PFULL:2497,s=Math.min(R.w/PW,R.h/Lh)*(S.phone.scale||100)/100,w=PW*s,h=Lh*s;
  return {s,Lh,x:R.x+(R.w-w)/2,y:cut==="top"?R.y+R.h-h:cut==="bottom"?R.y+(R.h>h?(R.h-h)/2:0):R.y+(R.h-h)/2,w,h}}
 // усі місця карток на екрані (з урахуванням гортання)
-function cardSlots(S,Lh,t){const n=S.cards.cols||2,g=43*(n>2?.7:1),cw=(1543-g*(n-1))/n,ch=995*cw/750,pit=ch+g,cut=S.phone.cut,bot=(cut==="bottom"?PFULL:Lh)-(S.dock.on?566:160),head=cut==="top"?0:S.phone.head?600:290,
- vis=cut==="top"?Math.max(1,Math.round(2077/pit)):Math.max(1,Math.ceil((bot-head)/pit)),off=t===null?0:Math.max(0,t-1.1)*(S.an.scroll||0)*9,rows0=Math.ceil(off/pit),out=[];
+function cardSlots(S,Lh,t,so=0){const n=S.cards.cols||2,g=43*(n>2?.7:1),cw=(1543-g*(n-1))/n,ch=995*cw/750,pit=ch+g,cut=S.phone.cut,bot=(cut==="bottom"?PFULL:Lh)-(S.dock.on?566:160),head=cut==="top"?0:S.phone.head?600:290,
+ vis=cut==="top"?Math.max(1,Math.round(2077/pit)):Math.max(1,Math.ceil((bot-head)/pit)),off=so+(t===null?0:Math.max(0,t-1.1)*(S.an.scroll||0)*9),rows0=Math.ceil(off/pit),out=[];
  const cnt=Math.max(S.products.length,1),shift=off;
  // рядки зверху вниз; під час гортання вміст іде вгору, а товари повторюються по колу
  for(let r=cut==="top"&&!off?0:-1;r<vis+rows0+1;r++){const y=(cut==="top"?bot-(vis-r)*pit+g:head+r*pit)-shift;if(y>Lh||y+ch<(cut==="top"?0:head-ch))continue;if(r<0)continue;if(!off&&r>=vis)continue;
@@ -207,22 +233,27 @@ function drawPhone(x,S,R,t,hit,W,H,PX){const G=phoneGeo(S,R),P=S.phone,c=S.c,D=S
  const by=cut==="top"?Lh-PFULL:0,fw=P.frame??50,ri=348-fw;
  if(P.on){fr(l,0,by,PW,PFULL,348,c.frame);l.save();rr(l,fw,by+fw,PW-fw*2,PFULL-fw*2,ri);l.clip()}
  l.fillStyle=c.screen;if(P.on)l.fillRect(0,by,PW,PFULL);
- const ink=c.ctext,taps=[];let cart=0,press=-1,fin=null;const slots=cardSlots(S,Lh,t);
+ const ink=c.ctext,taps=[];let cart=0,press=-1,fin=null;const so=v=>swipeOff(S,v,H,G.s),slots=P.shot?[]:cardSlots(S,Lh,t,so(t));let dact=-1;
+ // натиски з вкладки «Дотики» справді щось роблять: перемикають док, додають товар
+ if(t!==null&&S.tc)S.tc.list.forEach(g=>{if(g.k==="swipe"||t<g.t)return;const lx=(g.x*W-ox)/G.s,ly=(g.y*H-oy)/G.s,db=Lh-484;
+  if(S.dock.on&&cut!=="bottom"&&ly>db&&ly<db+246&&lx>112&&lx<1671){const n=S.dock.items.length;if(n)dact=Math.max(0,Math.min(n-1,Math.floor((lx-152)/(1479/n))));return}
+  const c=P.shot?null:cardSlots(S,Lh,g.t,so(g.t)).find(q=>lx>q.x&&lx<q.x+q.w&&ly>q.y&&ly<q.y+q.h);if(!c||!S.products[c.i])return;if(t<g.t+.22)press=c.k;if(S.cards.plus){taps.push(c.k);cart++}});
  if(S.an.tap&&t!==null){const T0=1.7,q=(t-T0)/1.250,vis=slots.filter(s=>s.y>(cut==="top"?500:0)&&s.y+s.h<Lh-(S.dock.on?380:60)&&S.products[s.i]);
   const at=k=>{const s=vis.length?vis[k%vis.length]:null;return s?{s,x:s.x+s.w*(S.cards.plus?.873:.5),y:s.y+s.h*(S.cards.plus?.905:.4)}:null};
   const max=S.an.scroll?1e9:vis.length,k=Math.floor(q);if(q>-.6&&vis.length){const f=q-k,A=at(Math.max(0,Math.min(k,max-1))),B=at(Math.max(0,Math.min(k+1,max-1))),e=eio(clamp((f-.35)/.6));const from=k<0?{x:PW/2,y:Lh}:A;fin={x:mix(from.x,(k<0?at(0):B).x,e),y:mix(from.y,(k<0?at(0):B).y,e),z:k>=0&&k<max&&f<.2?.72:1,a:clamp((q+.6)*3)};if(k>=0&&k<max&&f<.2)press=A.s.k}
   if(q>=0){cart=Math.min(Math.floor(q)+1,max);for(let i=0;i<cart&&i<99;i++){const a=at(i);if(a&&!S.an.scroll)taps.push(a.s.k)}}}
- slots.forEach((s,j)=>{const p=S.products[s.i];l.save();enter(l,S,t,Math.min(j,9),s.x+s.w/2,s.y+s.h/2,s.h);drawCard(l,S,p,s.x,s.y,s.w,{t,d:(.45+Math.min(j,9)*.13)/sp,n:j,press:press===s.k,tapped:taps.includes(s.k)||press===s.k});l.restore();
+ slots.forEach((s,j)=>{const p=S.products[s.i];l.save();enter(l,S,t,Math.min(j,9),s.x+s.w/2,s.y+s.h/2,s.h);if(press===s.k){l.translate(s.x+s.w/2,s.y+s.h/2);l.scale(.965,.965);l.translate(-s.x-s.w/2,-s.y-s.h/2)}drawCard(l,S,p,s.x,s.y,s.w,{t,d:(.45+Math.min(j,9)*.13)/sp,n:j,press:press===s.k,tapped:taps.includes(s.k)||press===s.k});l.restore();
   if(!p||t===null)hit.push({id:"card:"+s.i,x:ox+s.x*G.s,y:oy+s.y*G.s,w:s.w*G.s,h:s.h*G.s})});
- if(cut!=="top"){const g=l.createLinearGradient(0,0,0,P.head?600:290);g.addColorStop(0,c.screen);g.addColorStop(.88,c.screen);g.addColorStop(1,rgba(c.screen,0));l.fillStyle=g;l.fillRect(0,0,PW,P.head?600:290);
+ if(P.shot){const im=img(P.shot),sw=PW-fw*2,sh=PFULL-fw*2;if(im){const h=Math.max(1,sw*im.naturalHeight/im.naturalWidth);l.drawImage(im,fw,by+fw-Math.min(so(t)+(t===null?0:Math.max(0,t-1.1)*(S.an.scroll||0)*9),Math.max(0,h-sh)),sw,h)}}
+ if(cut!=="top"&&!P.shot){const g=l.createLinearGradient(0,0,0,P.head?600:290);g.addColorStop(0,c.screen);g.addColorStop(.88,c.screen);g.addColorStop(1,rgba(c.screen,0));l.fillStyle=g;l.fillRect(0,0,PW,P.head?600:290);
   l.fillStyle=ink;l.font=fnt(76,600,S.font);l.textBaseline="middle";l.textAlign="center";l.fillText("9:41",300,175);fr(l,PW/2-260,110,520,140,70,c.frame);
   [0,1,2,3].forEach(i=>fr(l,1350+i*22,195-i*13,14,13+i*13,4,ink));rr(l,1470,145,120,60,18);l.lineWidth=7;l.strokeStyle=rgba(ink,.4);l.stroke();fr(l,1480,155,88,40,10,ink);fr(l,1596,165,9,20,4,rgba(ink,.4));
   if(P.head){const lg=img("/icons/icon-512.png");l.save();rr(l,120,320,190,190,48);l.clip();if(lg)l.drawImage(lg,120,320,190,190);l.restore();fr(l,345,320,1318,190,95,c.card);const si=icon("search",c.dic,0);if(si)l.drawImage(si,400,365,100,100);l.fillStyle=rgba(ink,.5);l.font=fnt(70,500,S.font);l.textAlign="left";l.fillText(P.q||"Пошук знижок",530,418)}}
  const db=(cut==="bottom"?PFULL:Lh)-484;
- if(S.dock.on&&cut!=="bottom"){if(S.phone.on||1){const g=l.createLinearGradient(0,db-150,0,db+160);g.addColorStop(0,rgba(c.screen,0));g.addColorStop(1,c.screen);if(S.an.scroll||cut==="none"){l.fillStyle=g;l.fillRect(0,db-150,PW,700)}}
-  const q=S.an.dock==="up"&&t!==null?1-eb(pr(t,.8/sp,.7/sp)):0;l.save();l.translate(0,q*620);drawDock(l,S,112,db,1559,246,t,cart);l.restore();hit.push({id:"dock",x:ox+112*G.s,y:oy+db*G.s,w:1559*G.s,h:246*G.s})}
+ if(S.dock.on&&cut!=="bottom"&&!P.shot){{const g=l.createLinearGradient(0,db-150,0,db+160);g.addColorStop(0,rgba(c.screen,0));g.addColorStop(1,c.screen);if(S.an.scroll||so(t)||cut==="none"){l.fillStyle=g;l.fillRect(0,db-150,PW,700)}}
+  const q=S.an.dock==="up"&&t!==null?1-eb(pr(t,.8/sp,.7/sp)):0;l.save();l.translate(0,q*620);drawDock(l,S,112,db,1559,246,t,cart,dact);l.restore();hit.push({id:"dock",x:ox+112*G.s,y:oy+db*G.s,w:1559*G.s,h:246*G.s})}
  if(cut!=="bottom"&&P.bar&&P.on)fr(l,(PW-700)/2,Lh-107,700,30,15,c.frame===c.screen?ink:lum(c.screen)>.5?"#000":"#fff");
- if(fin){l.globalAlpha=fin.a;l.beginPath();l.arc(fin.x,fin.y,78*fin.z,0,7);l.fillStyle="rgba(120,125,140,.38)";l.fill();l.lineWidth=8;l.strokeStyle="rgba(255,255,255,.9)";l.stroke();l.globalAlpha=1}
+ if(fin)ring(l,fin.x,fin.y,fin.z<1?95:118,.47,fin.a,S.tc||{});
  if(P.on)l.restore();l.restore();                      // маску накладаємо вже без обрізки, інакше на її краю лишається волосинка
  if(cut!=="none"&&P.fade){const f=652*P.fade/100,g=cut==="top"?l.createLinearGradient(0,0,0,f):l.createLinearGradient(0,Lh,0,Lh-f);g.addColorStop(0,"rgba(0,0,0,0)");g.addColorStop(1,"#000");l.globalCompositeOperation="destination-in";l.fillStyle=g;l.fillRect(-1e4,-1e4,3e4,3e4);l.globalCompositeOperation="source-over"}
  l.restore();
@@ -294,22 +325,22 @@ function drawSt(x,S,e,W,H,t,hit,i){const u=Math.min(W,H)/2165*(e.s||100)/100,cx=
 
 // ── сцена цілком. x уже розтягнутий на W×H; PX — справжній розмір полотна ──
 function drawScene(x,F,S,t,PX,hit=[]){const W=F.w,H=F.h,L=layout(F,S),c=S.c,R={...L.r,W,H};x.save();drawBg(x,S,W,H,t);
- const P=k=>S.pos[k]||[0,0],T=S.an.title,sp=S.an.spd,solo=S.view==="logo"&&!L.side,ts=148*L.k*(S.ts||100)/100,ss=100*L.k*(S.ss||100)/100;
+ const E=PX.last?null:S.dur,P=k=>S.pos[k]||[0,0],T=S.an.title,sp=S.an.spd,solo=S.view==="logo"&&!L.side,ts=148*L.k*(S.ts||100)/100,ss=100*L.k*(S.ss||100)/100;
  if(S.view!=="none"){if(S.view==="phone")drawPhone(x,S,R,t,hit,W,H,PX);else V[S.view](x,S,R,t,hit)}
  const al=S.al||"center",tx=L.tx;let ty=L.ty,extra=0;x.font=fnt(ts,S.wt||700,S.font);const n=lines(x,S.title,L.tw).length;
  if(L.side){ty-=(n-1)*ts*.58;extra=(n-1)*ts*.58}else if(n>1){const up=Math.min((n-1)*ts*.58,ty-ts*.9);ty-=up;extra=(n-1)*ts*1.16-up}
- const a=words(x,{s:S.title,cx:tx+P("title")[0]*W,y:ty+P("title")[1]*H,w:L.tw,size:ts,wt:S.wt||700,f:S.font,col:c.title,ac:c.ac,ac2:c.ac2,al,an:T,d:.1,sp},t);if(a&&S.title)hit.push({id:"title",...a});
- const b=words(x,{s:S.sub,cx:tx+P("sub")[0]*W,y:L.sy+extra+P("sub")[1]*H,w:L.tw,size:ss,wt:500,f:S.font,col:c.sub,ac:c.ac,ac2:c.ac2,al,an:T==="type"?"up":T,d:.45/sp,sp},t);if(b&&S.sub)hit.push({id:"sub",...b});
+ const a=words(x,{s:S.title,cx:tx+P("title")[0]*W,y:ty+P("title")[1]*H,w:L.tw,size:ts,wt:S.wt||700,f:S.font,col:c.title,ac:c.ac,ac2:c.ac2,al,an:T,d:.1,sp,end:E,out:S.an.out},t);if(a&&S.title)hit.push({id:"title",...a});
+ const b=words(x,{s:S.sub,cx:tx+P("sub")[0]*W,y:L.sy+extra+P("sub")[1]*H,w:L.tw,size:ss,wt:500,f:S.font,col:c.sub,ac:c.ac,ac2:c.ac2,al,an:T==="type"?"up":T,d:.45/sp,sp,end:E,out:S.an.out},t);if(b&&S.sub)hit.push({id:"sub",...b});
  if(S.foot){const s=66*L.k*(S.fs||100)/100,fx=tx+P("foot")[0]*W,fy=L.fy+P("foot")[1]*H,q=eo(pr(t,.9,.6));x.font=fnt(s,600,S.font);const tw=x.measureText(S.foot).width,lw=S.logo?s*1.7:0,w=tw+lw,x0=fx-w/2;x.save();x.globalAlpha=q;x.translate(0,(1-q)*60);
   if(S.logo){const lg=img("/icons/icon-512.png");x.save();rr(x,x0,fy-s*.65,s*1.3,s*1.3,s*.36);x.clip();if(lg)x.drawImage(lg,x0,fy-s*.65,s*1.3,s*1.3);x.restore()}
   x.fillStyle=c.title;x.textAlign="left";x.textBaseline="middle";x.fillText(S.foot,x0+lw,fy+s*.05);x.restore();hit.push({id:"foot",x:x0,y:fy-s*.7,w,h:s*1.4})}
- S.st.forEach((e,i)=>drawSt(x,S,e,W,H,t,hit,i));drawFx(x,S,W,H,t);x.restore();return hit}
+ S.st.forEach((e,i)=>drawSt(x,S,e,W,H,t,hit,i));drawFx(x,S,W,H,t);drawTouch(x,S,W,H,t,hit,PX.edit);x.restore();return hit}
 
 // ── кадр усього ролика в момент T: сцени по черзі й переходи між ними ──
 const TR=.6;
 const total=P=>P.scenes.reduce((a,s)=>a+s.dur,0);
 function sceneAt(P,T){let a=0;for(let i=0;i<P.scenes.length;i++){const d=P.scenes[i].dur;if(T<a+d||i===P.scenes.length-1)return {i,t:T-a,a};a+=d}}
-function paint(cv,P,i,t,lv=0){const F=FMT[P.fmt],x=cv.getContext("2d");x.setTransform(cv.width/F.w,0,0,cv.height/F.h,0,0);x.globalAlpha=1;return drawScene(x,F,P.scenes[i],t,{w:cv.width,h:cv.height,lv})}
+function paint(cv,P,i,t,lv=0,edit=false){const F=FMT[P.fmt],x=cv.getContext("2d");x.setTransform(cv.width/F.w,0,0,cv.height/F.h,0,0);x.globalAlpha=1;return drawScene(x,F,P.scenes[i],t,{w:cv.width,h:cv.height,lv,edit,last:i===P.scenes.length-1})}
 function frame(cv,P,T){const {i,t}=sceneAt(P,T),S=P.scenes[i],w=cv.width,h=cv.height;
  if(!i||t>=TR||!S.tr||S.tr==="none")return paint(cv,P,i,t,0);
  const [A]=scr(2,w,h),[B]=scr(3,w,h);paint(A,P,i-1,P.scenes[i-1].dur+t,0);paint(B,P,i,t,1);
@@ -318,7 +349,10 @@ function frame(cv,P,T){const {i,t}=sceneAt(P,T),S=P.scenes[i],w=cv.width,h=cv.he
  if(S.tr==="slide"){D(A,-q*w,0);D(B,(1-q)*w,0)}else if(S.tr==="up"){D(A,0,-q*h);D(B,0,(1-q)*h)}
  else if(S.tr==="cover"){D(A,0,-q*h*.25);x.fillStyle=`rgba(0,0,0,${q*.4})`;x.fillRect(0,0,w,h);D(B,0,(1-q)*h)}
  else if(S.tr==="zoom"){const k=1+q*1.5;x.drawImage(A,(w-w*k)/2,(h-h*k)/2,w*k,h*k);x.globalAlpha=clamp(q*1.6-.3);const m=mix(.7,1,q);x.fillStyle=S.c.bg;x.fillRect(0,0,w,h);x.drawImage(B,(w-w*m)/2,(h-h*m)/2,w*m,h*m)}
- else if(S.tr==="circle"){D(A,0,0);x.save();x.beginPath();x.arc(w/2,h/2,q*Math.hypot(w,h)/2,0,7);x.clip();D(B,0,0);x.restore()}
+ else if(S.tr==="circle"){D(A,0,0);        // коло з м'яким краєм розходиться від останнього дотику попередньої сцени
+  const L=(P.scenes[i-1].tc||{}).list||[],g=L.length?L.reduce((a,b)=>b.t>a.t?b:a):null,cx=(g?g.x2??g.x:.5)*w,cy=(g?g.y2??g.y:.5)*h,sf=w*.09,R=q*(Math.max(Math.hypot(cx,cy),Math.hypot(w-cx,cy),Math.hypot(cx,h-cy),Math.hypot(w-cx,h-cy))+sf)+1,b=B.getContext("2d"),G=b.createRadialGradient(cx,cy,Math.max(0,R-sf),cx,cy,R);
+  G.addColorStop(0,"#000");G.addColorStop(1,"rgba(0,0,0,0)");b.setTransform(1,0,0,1,0,0);b.globalAlpha=1;b.globalCompositeOperation="destination-in";b.fillStyle=G;b.fillRect(0,0,w,h);b.globalCompositeOperation="source-over";D(B,0,0)}
+ else if(S.tr==="blur"){const z=(c,p)=>{const k=Math.max(.012,1/(1+p*46)),[m,y]=scr(8,Math.ceil(w*k),Math.ceil(h*k));y.imageSmoothingQuality="high";y.drawImage(c,0,0,m.width,m.height);x.imageSmoothingEnabled=true;x.imageSmoothingQuality="high";const al=x.globalAlpha,sx=w/m.width,n=p>.005?9:1;for(let j=0;j<n;j++){const a=j*2.4,r=j?Math.sqrt(j/9)*1.5*sx:0;x.globalAlpha=al/(al*j+1);const e=n>1?1.6*sx:0;x.drawImage(m,Math.cos(a)*r-e,Math.sin(a)*r-e,w+2*e,h+2*e)}x.globalAlpha=al};z(A,q);x.globalAlpha=smooth(q);z(B,1-q);if(q>.97)D(B,0,0)}
  else if(S.tr==="bars"){D(A,0,0);const n=6;x.save();x.beginPath();for(let j=0;j<n;j++){const e=eio(clamp(t/TR*1.6-j*.1)),bh=h*e;x.rect(j*w/n,j%2?0:h-bh,Math.ceil(w/n)+1,bh)}x.clip();D(B,0,0);x.restore()}
  else{D(A,0,0);x.globalAlpha=q;D(B,0,0)}
  x.globalAlpha=1}

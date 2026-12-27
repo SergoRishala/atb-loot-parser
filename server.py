@@ -4315,7 +4315,12 @@ def ai_set(on):
 # ── звуки сайту й фарбування сторінки магазину (адмінка → Supabase meta k=ui; без бази — admin.json) ──
 UI_FILES = {"smiley1.mp3": "Смайлик 1", "smiley2.mp3": "Смайлик 2", "smiley3.mp3": "Смайлик 3", "smiley4.mp3": "Смайлик 4",
             "click.wav": "Клац", "tick.wav": "Тік", "longclick.mp3": "Довгий клац", "hover.wav": "Легкий дотик", "switch.mp3": "Перемикач",
-            "close.mp3": "Закриття", "homelink.mp3": "Перехід додому", "aboutlink.mp3": "Перехід на вкладку", "list.mp3": "Список", "spiral.mp3": "Спіраль"}
+            "close.mp3": "Закриття", "homelink.mp3": "Перехід додому", "aboutlink.mp3": "Перехід на вкладку", "list.mp3": "Список", "spiral.mp3": "Спіраль",
+            # звуки Вані для реклами (/admin/studio); їх так само можна поставити на кнопки сайту
+            "ad-pop.wav": "Поп", "ad-dotyk.wav": "Дотик", "ad-klats.wav": "Клац 2", "ad-tik.wav": "Тік 2", "ad-zmakh.wav": "Змах", "ad-hup.mp3": "Гуп", "ad-udar.mp3": "Удар",
+            "ad-svyst1.mp3": "Свист 1", "ad-svyst2.mp3": "Свист 2", "ad-svyst3.mp3": "Свист 3", "ad-nablyzhennia.mp3": "Наближення", "ad-viddalennia.mp3": "Віддалення",
+            "ad-rozhin.mp3": "Розгін", "ad-blysk.mp3": "Блиск", "ad-kasa.mp3": "Каса", "ad-hotovo.mp3": "Готово", "ad-spovishchennia.mp3": "Сповіщення", "ad-radar.mp3": "Радар",
+            "ad-klavisha1.wav": "Клавіша 1", "ad-klavisha2.wav": "Клавіша 2", "ad-klavisha3.wav": "Клавіша 3", "ad-klavisha4.wav": "Клавіша 4"}
 UI_ACTS = {"add": ("Додати в кошик", "smiley1.mp3"), "dec": ("Зменшити або прибрати з кошика", "tick.wav"), "fav": ("Додати в обране", "smiley2.mp3"),
            "open": ("Відкрити товар або магазин", "longclick.mp3"), "close": ("Закрити вікно", "close.mp3"), "home": ("Кнопка «Головна»", "homelink.mp3"),
            "tab": ("Інші кнопки нижнього меню", "aboutlink.mp3"), "view": ("Кнопка виду карток", "alt"), "radar": ("Відкрити радар", "switch.mp3"),
@@ -6634,7 +6639,7 @@ def api_refresh():
 
 HERE = Path(__file__).resolve().parent
 STATIC = {"admin.js": "application/javascript; charset=utf-8", "index.html": "text/html", "style.css": "text/css", "app.js": "application/javascript", "mobile.html": "text/html",
-          "analytics.html": "text/html", "replay.html": "text/html", "studio.html": "text/html", "studio.js": "application/javascript; charset=utf-8", "studio-draw.js": "application/javascript; charset=utf-8", "mp4-muxer.js": "application/javascript; charset=utf-8", "replay-in.js": "application/javascript; charset=utf-8", "heat.js": "application/javascript", "shopedit.js": "application/javascript; charset=utf-8",
+          "analytics.html": "text/html", "replay.html": "text/html", "studio.html": "text/html", "studio.js": "application/javascript; charset=utf-8", "studio-draw.js": "application/javascript; charset=utf-8", "studio-ai.js": "application/javascript; charset=utf-8", "mp4-muxer.js": "application/javascript; charset=utf-8", "replay-in.js": "application/javascript; charset=utf-8", "heat.js": "application/javascript", "shopedit.js": "application/javascript; charset=utf-8",
           "cast.js": "application/javascript; charset=utf-8", "shopstats.js": "application/javascript; charset=utf-8", "sw.js": "application/javascript; charset=utf-8",
           "guest.js": "application/javascript; charset=utf-8", "ios.js": "application/javascript; charset=utf-8", "glass.js": "application/javascript; charset=utf-8", "guest-admin.js": "application/javascript; charset=utf-8"}
 
@@ -6710,7 +6715,7 @@ def studio_page():
     return _static("studio.html")
 
 
-@app.route("/admin/<any('studio.js', 'studio-draw.js', 'mp4-muxer.js'):fn>")
+@app.route("/admin/<any('studio.js', 'studio-draw.js', 'studio-ai.js', 'mp4-muxer.js'):fn>")
 def studio_js(fn):
     return _static(fn)
 
@@ -7625,7 +7630,7 @@ def api_site():
 @app.route("/sounds/<fn>")
 def sounds_file(fn):
     """Звуки сайту на комп'ютері; на Vercel їх віддає сам хостинг із папки public."""
-    if fn not in UI_FILES and fn != "ambient.mp3":
+    if fn not in UI_FILES and fn not in ("ambient.mp3", "ad-muzyka-final.mp3"):
         return "", 404
     try:
         return Response((_ROOT / "public" / "sounds" / fn).read_bytes(), mimetype="audio/wav" if fn.endswith("wav") else "audio/mpeg",
@@ -7948,6 +7953,8 @@ import history  # noqa: E402  — щоденні файли історії ді�
 history.init(globals())
 import contacts  # noqa: E402  — кружечок «Контакти» і відгуки гостей
 contacts.init(globals())
+import studio_ai  # noqa: E402  — ШІ в редакторі реклами
+studio_ai.init(globals())
 
 
 if __name__ == "__main__":
