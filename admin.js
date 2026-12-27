@@ -11,7 +11,7 @@ const getJ=async url=>{const r=await fetch(url,{cache:"no-store"}),d=await r.jso
 const LOGO={"АТБ":"atb.png","Сільпо":"silpo.png","Сімі":"simi.png","Аврора":"avrora.png","Копійочка":"kopiyochka.png","Ева":"eva.png","Брокард":"brocard.png","Мейкап":"makeup.png","JYSK":"jysk.png","Sinsay":"sinsay.png","Ашан":"auchan.png","Аптека 3і":"apteka3i.png","Подорожник":"podorozhnyk.png",
  "Епіцентр":"https://epicentrk.ua/favicon.ico","Rozetka":"https://rozetka.com.ua/favicon.ico","Varus":"https://varus.ua/favicon.ico","Фора":"https://fora.ua/favicon.ico","АНЦ":"https://anc.net.ua/favicon.ico","Аптека 9-1-1":"https://apteka911.ua/favicon.ico","Бажаємо здоров'я":"https://apteka.net.ua/sites/default/files/favicon_2.ico","Близенько":"https://blyzenko.ua/wp-content/uploads/2024/09/fav_icon_b.svg","Рукавичка":"https://market.rukavychka.ua/image/catalog/logo/favicon.png"};
 const shopLogo=n=>`<span class="lg" style="--c:${storeColor(n)}"><b>${esc(n[0]||"?")}</b>${LOGO[n]?`<img src="${/^http/.test(LOGO[n])?LOGO[n]:"/icons/stores/"+LOGO[n]}" alt="" loading="lazy" onload="this.previousElementSibling.remove()" onerror="this.remove()">`:""}</span>`;
-const sw=(on,js,label,id="")=>`<label class="sw"><input type="checkbox" role="switch" ${id?`id="${id}"`:""} ${on?"checked":""} onchange="${js}" aria-label="${esc(label)}"><i></i></label>`;
+const sw=(on,js,label,id="")=>`<label class="sw"><input type="checkbox" role="switch" ${id?`id="${id}"`:""} ${on?"checked":""} onchange="${js}" aria-label="${esc(label)}"><ios-sw></ios-sw></label>`;
 // кільце з часткою: p — 0..1
 const ring=(p,inner,c="#2563eb",s=92)=>{const L=2*Math.PI*42;return `<span class="ring" style="width:${s/16}rem;height:${s/16}rem"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="none" stroke="#e9ebef" stroke-width="9"/>${p>0?`<circle cx="50" cy="50" r="42" fill="none" stroke="${c}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${Math.min(1,p)*L} ${L}" transform="rotate(-90 50 50)"/>`:""}</svg><span>${inner}</span></span>`};
 const spark=v=>{const m=Math.max(1,...v),n=v.length;return `<svg class="spark" viewBox="0 0 ${n*10} 34" preserveAspectRatio="none" aria-hidden="true">${v.map((x,i)=>`<rect x="${i*10+1.5}" width="7" rx="2" y="${33-Math.max(x?3:1,x/m*31)}" height="${Math.max(x?3:1,x/m*31)}" fill="${x?"#2563eb":"#dfe3e9"}"/>`).join("")}</svg>`};
@@ -124,7 +124,7 @@ AFTER.head=async()=>{try{HB=await getJ("/api/admin/head")}catch(e){$("admin").in
  dkFit();hdDraw();const f=$("phf");f.onload=()=>hdLoad(f,0)};
 // магазини беремо із самого сайту; чекаємо, доки він застосує налаштування магазинів
 function hdLoad(f,n){if(CUR!=="head"||$("phf")!==f)return;const w=f.contentWindow;if(!w||!w.headSet){$("hts").textContent="Сайт у рамці не відкрився. Онови сторінку.";return}
- if(!n){const s=w.document.createElement("style");s.textContent="@media(max-height:400px){.tabs{visibility:hidden!important}}html{scrollbar-width:none}::-webkit-scrollbar{display:none}";w.document.head.appendChild(s)}
+ if(!n){const s=w.document.createElement("style");s.textContent="@media(max-height:400px){.tabs,.dglass{visibility:hidden!important}}html{scrollbar-width:none}::-webkit-scrollbar{display:none}";w.document.head.appendChild(s)}
  w.headSet(H,true);if(!w.document.querySelector("#stories .st")&&n<60){setTimeout(()=>hdLoad(f,n+1),250);return}
  HL=w.headStores();hdTiles();hdChips()}
 const hdW=()=>{const f=$("phf");return f&&f.contentWindow&&f.contentWindow.headSet?f.contentWindow:null};
@@ -187,7 +187,7 @@ AFTER.dock=async()=>{try{DB0=await getJ("/api/admin/dock")}catch(e){$("admin").i
    ${card("📐 Розміри дока",DKR.map(([k,t,a,b])=>dkRange(k,t,a,b,k==="up"?1:5)).join(""),{r:'<button class="gray sm" onclick="dkRz()">Скинути</button>'})}
    ${card('🏷 Вигляд слова «Бета»',`<div class="bpos" id="bpos"></div><div class="cols" id="bcol"></div>`)}
    <div class="savebar" id="sbar"><span id="sbt"></span><button class="gray" onclick="dkReset()">Як було спочатку</button><button id="dksave" onclick="dkSave()">💾 Зберегти на сайт</button></div></div></div>`;
- const f=$("phf");f.onload=()=>{try{const s=f.contentDocument.createElement("style");s.textContent=".tabs{visibility:hidden!important}html{scrollbar-width:none}::-webkit-scrollbar{display:none}";f.contentDocument.head.appendChild(s)}catch(e){}};
+ const f=$("phf");f.onload=()=>{try{const s=f.contentDocument.createElement("style");s.textContent=".tabs,.dglass{visibility:hidden!important}html{scrollbar-width:none}::-webkit-scrollbar{display:none}";f.contentDocument.head.appendChild(s)}catch(e){}};
  dkFit();dkDraw()};
 const dkRange=(k,t,lo,hi,st)=>`<label class="rng"><span>${t}<b id="rv_${k}"></b></span><input type="range" id="r_${k}" min="${lo}" max="${hi}" step="${st}" oninput="dkSet('${k}',+this.value)"></label>`;
 function dkScr(d){$("dk").scrollBy({left:d*140,behavior:"smooth"})}

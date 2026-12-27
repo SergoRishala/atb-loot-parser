@@ -466,6 +466,15 @@ body:not(.alok) .alx{display:none!important}
 .tabs{background:rgba(38,26,64,.42);border-color:rgba(255,255,255,.28)}
 .tabs button{color:rgba(255,255,255,.7)}
 
+/* док зі скла (glass.js): саме скло лежить окремим шаром під кнопками, бо док гортається. Поки воно не завантажилось, діє матовий фон вище.
+   Числа скла ті самі, що в player.html: край 9.5, сила 23 */
+.dglass{position:fixed;z-index:30;pointer-events:none;left:50%;transform:translateX(-50%);bottom:calc(14px + var(--up,2)*1vh + var(--safe-b));width:var(--dw,calc(100% - 28px));height:var(--dh,63px);border-radius:calc(34px*var(--ds,1));
+ --glass-tint:rgba(34,24,56,.56);--glass-tone:dark;--glass-blur:2;--glass-saturate:1.25;--glass-profile:bowl;--glass-bezel:9.5;--glass-depth:23;--glass-gap:0;
+ --glass-light:0;--glass-shine:.46;--glass-back:1.2;--glass-side:.07;--glass-rim:1.05;--glass-glow:.09;--glass-shade:.36;box-shadow:0 10px 30px rgba(20,10,40,.2)}
+.glassy .tabs button:not(.on){color:rgba(255,255,255,.88)}
+.glassy .tabs{background:none;border-color:transparent;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+body.rdopen .dglass{visibility:hidden}body.edshops .dglass{display:none}
+
 /* ═══ Порівняння цін ═══ (вигляд картки — лише .cc* і функція cmpCard) */
 .nocmp #tCmp,.nocmp #cmp{display:none!important}
 .beta{display:inline-block;font-size:9px;font-weight:800;line-height:1;letter-spacing:.02em;color:#fff;background:var(--beta,#7c3aed);border-radius:7px;padding:3px 5px;text-shadow:none;vertical-align:middle}
@@ -710,9 +719,6 @@ svg.fxbg path{fill:var(--bc)}
 .pd-pr .onl{position:static;transform:none;font-size:13px;padding:6px 11px;align-self:center}
 .onlr{display:flex;width:100%;justify-content:space-between;align-items:center;gap:12px;text-align:left;padding:12px 2px;border:0;border-bottom:1px solid var(--line);background:none;font:inherit;color:inherit;cursor:pointer}
 .onlr b{display:block;font-size:16px;font-weight:600}.onlr small{display:block;font-size:13px;color:var(--mut);margin-top:3px}
-.onlr i{flex:none;width:50px;height:30px;border-radius:15px;background:#d5d7dc;position:relative;transition:background .2s}
-.onlr i::after{content:"";position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.25);transition:transform .2s}
-.onlr[aria-checked=true] i{background:#1557d6}.onlr[aria-checked=true] i::after{transform:translateX(20px)}
 .sp-hexr{display:flex;align-items:center;gap:8px;width:100%;margin-top:10px}
 .sp-hexr span{font-size:13px;color:#777;min-width:96px}
 .sp-hex{width:110px;height:38px;border-radius:10px;border:1.5px solid #e4e5e8;padding:0 10px;font:600 15px ui-monospace,monospace;text-transform:uppercase;background:#fafafa}
@@ -720,13 +726,7 @@ svg.fxbg path{fill:var(--bc)}
 .prf{padding:4px 2px 14px;border-bottom:1px solid #eee;margin-bottom:8px}
 .prh{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px}.prh b{font-size:16px}.prh span{font-size:14px;color:#555;font-weight:600}
 .prs{position:relative;height:30px}
-.prt{position:absolute;left:12px;right:12px;top:13px;height:5px;border-radius:3px;background:#e6e7ea}
-.prt i{position:absolute;top:0;bottom:0;background:#111;border-radius:3px}
-.prs input[type=range]{position:absolute;inset:0;width:100%;margin:0;background:none;pointer-events:none;-webkit-appearance:none;appearance:none;height:30px}
-.prs input[type=range]::-webkit-slider-runnable-track{background:none;height:30px}
-.prs input[type=range]::-webkit-slider-thumb{pointer-events:auto;-webkit-appearance:none;width:26px;height:26px;border-radius:50%;background:#fff;border:2px solid #111;box-shadow:0 2px 6px rgba(0,0,0,.2);margin-top:2px;cursor:grab}
-.prs input[type=range]::-moz-range-thumb{pointer-events:auto;width:24px;height:24px;border-radius:50%;background:#fff;border:2px solid #111;cursor:grab}
-.prs input[type=range]::-moz-range-track{background:none}
+.prs{margin:0 6px}.prs input[type=range]{position:absolute;inset:0;width:100%;height:30px;margin:0;opacity:0;pointer-events:none}   /* значення й клавіатура; малює ios-range (ios.js) */
 .prn{display:flex;align-items:center;gap:8px;margin-top:12px}.prn input{flex:1;min-width:0;height:42px;border-radius:12px;border:0;background:#f0f1f3;padding:0 12px;font:600 15px Inter,sans-serif}
 .prn button{border:0;background:none;color:#E30713;font:600 14px Inter,sans-serif;cursor:pointer;padding:0 4px}
 .prgo{display:block;width:100%;margin-top:12px;height:50px;border-radius:16px;border:0;background:#111;color:#fff;font:600 16px Inter,sans-serif;cursor:pointer}
@@ -1254,7 +1254,7 @@ body.shopson .shade{z-index:701}body.shopson .sheet{z-index:702}body.shopson .to
   <form class="sform" id="sform" action="javascript:void 0" onsubmit="event.preventDefault();doSearch();return false"><label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
    <input id="q" placeholder="Пошук товарів або брендів" autocomplete="off" enterkeyhint="search"><button type="button" class="clr hidden" id="qx" aria-label="Очистити">✕</button><button type="button" class="sgo ex hidden" id="qex">Точний</button><button type="submit" class="sgo" id="qgo">Пошук</button></label></form>
   <button class="round" onclick="openSort()" aria-label="Сортувати"><svg id="sortIc" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#222" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/></svg><span class="dot hidden" id="sortDot"></span></button>
-  <span class="sver" id="sver" title="Версія сайту">v 25.54</span>
+  <span class="sver" id="sver" title="Версія сайту">v 25.55</span>
  </div>
  <div id="dbView" class="dbv hidden"><div class="dbv-h"><b>🗄 База товарів</b><input id="dbq" placeholder="Пошук у базі: назва, магазин, акція…" oninput="dbRender(0)" autocomplete="off">
   <select id="dbs" onchange="dbRender(0)"></select><span id="dbn" class="dbn"></span><button class="xbtn" onclick="closeDbView()">✕</button></div>
@@ -2176,9 +2176,9 @@ const prT2V=t=>{const lo=prLo(),hi=prHi();const v=lo*Math.pow(hi/lo,t/1000);retu
 const prV2T=v=>{const lo=prLo(),hi=prHi();return Math.round(1000*Math.log(Math.min(hi,Math.max(lo,v))/lo)/Math.log(hi/lo))};
 function prHtml(){const a=PRICE.a??prLo(),b=PRICE.b??prHi();
  return `<div class="prf"><div class="prh"><b>Ціна</b><span id="prv">${prOn()?`${prFmt(a)} — ${prFmt(b)} ₴`:`усі ціни · ${prFmt(prLo())}–${prFmt(prHi())} ₴`}</span></div>
-  <div class="prs"><div class="prt"><i id="prfill"></i></div><input type="range" id="pra" min="0" max="1000" value="${prV2T(a)}" oninput="prSlide(0)"><input type="range" id="prb" min="0" max="1000" value="${prV2T(b)}" oninput="prSlide(1)"></div>
+  <div class="prs"><input type="range" id="pra" min="0" max="1000" value="${prV2T(a)}" oninput="prSlide(0)"><input type="range" id="prb" min="0" max="1000" value="${prV2T(b)}" oninput="prSlide(1)"><ios-range id="prr"></ios-range></div>
   <div class="prn"><input type="number" inputmode="decimal" id="pran" placeholder="від ${prFmt(prLo())}" value="${PRICE.a??""}" oninput="prNum()"><span>—</span><input type="number" inputmode="decimal" id="prbn" placeholder="до ${prFmt(prHi())}" value="${PRICE.b??""}" oninput="prNum()"><button onclick="setPrice(null,null,1)">Скинути</button></div></div>`}
-function prFill(){const a=+$("pra").value,b=+$("prb").value;$("prfill").style.left=Math.min(a,b)/10+"%";$("prfill").style.right=(100-Math.max(a,b)/10)+"%"}
+function prFill(){const r=$("prr");if(r&&r.sync)r.sync()}
 let prT=0;
 function prSlide(w){let a=+$("pra").value,b=+$("prb").value;if(a>b){if(w)$("prb").value=b=a;else $("pra").value=a=b}
  const va=a<=0?null:prT2V(a),vb=b>=1000?null:prT2V(b);$("pran").value=va??"";$("prbn").value=vb??"";prFill();setPrice(va,vb)}
@@ -2189,7 +2189,7 @@ function setPrice(a,b,redraw){PRICE={a,b};clearTimeout(prT);
  prT=setTimeout(()=>{renderList(!!SEARCH);const c=$("prcnt");if(c)c.textContent=VIEW.length.toLocaleString("uk")},140);
  if(redraw){const f=document.querySelector(".prf");if(f){f.outerHTML=prHtml();prFill()}}}
 function openSort(){sheet(`<div class="sh-h"><h3>Сортування і ціна</h3><button class="xbtn" onclick="closeSheet()">✕</button></div>
- <div class="sh-b">${prHtml()}<button class="onlr" id="onlsw" role="switch" aria-checked="${ONL}" onclick="setOnl(!ONL)"><span><b>🌐 Показувати «лише онлайн»</b><small id="onln">${onlTxt()}</small></span><i></i></button><div class="sortlist">${Object.entries(SORTS).map(([k,n])=>`<button class="${SORT===k?"on":""}" onclick="setSort('${k}')">${n}${SORT===k?"<span>✓</span>":""}</button>`).join("")}</div>
+ <div class="sh-b">${prHtml()}<button class="onlr" id="onlsw" role="switch" aria-checked="${ONL}" onclick="setOnl(!ONL)"><span><b>🌐 Показувати «лише онлайн»</b><small id="onln">${onlTxt()}</small></span><ios-sw></ios-sw></button><div class="sortlist">${Object.entries(SORTS).map(([k,n])=>`<button class="${SORT===k?"on":""}" onclick="setSort('${k}')">${n}${SORT===k?"<span>✓</span>":""}</button>`).join("")}</div>
  <button class="prgo" onclick="closeSheet()">Показати <b id="prcnt">${VIEW.length.toLocaleString("uk")}</b> товарів</button></div>`);prFill()}
 // ── розумний пошук: «.old spice» або "old spice" — слова мають стояти поруч ──
 const normT=s=>String(s||"").toLowerCase().replace(/ё/g,"е").replace(/[’ʼ`]/g,"'").replace(/[^\p{L}\p{N}']+/gu," ").trim();
@@ -3512,7 +3512,8 @@ const HM=(()=>{
   put("r",v.slice(0,120),VIEW.length,L.filter(a=>a[0].length<=300&&a[5].length<=300))}})();
 load();
 </script>
-<script src="/guest.js" defer></script>
+<script src="/guest.js" defer></script><script src="/ios.js" defer></script>
+<script>addEventListener("load",()=>setTimeout(()=>{const s=document.createElement("script");s.src="/glass.js?v=1";document.body.appendChild(s)},300))</script>
 <script>
 if(EDSHOPS){const s=document.createElement("script");s.src="/admin/shopedit.js";document.body.appendChild(s)}
 if(/[?&]heat=1/.test(location.search)){const s=document.createElement("script");s.src="/admin/heat.js";s.onerror=()=>location.replace("/admin/heatmap");document.body.appendChild(s)}

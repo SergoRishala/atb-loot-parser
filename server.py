@@ -6578,7 +6578,7 @@ HERE = Path(__file__).resolve().parent
 STATIC = {"admin.js": "application/javascript; charset=utf-8", "index.html": "text/html", "style.css": "text/css", "app.js": "application/javascript", "mobile.html": "text/html",
           "analytics.html": "text/html", "replay.html": "text/html", "replay-in.js": "application/javascript; charset=utf-8", "heat.js": "application/javascript", "shopedit.js": "application/javascript; charset=utf-8",
           "cast.js": "application/javascript; charset=utf-8", "shopstats.js": "application/javascript; charset=utf-8", "sw.js": "application/javascript; charset=utf-8",
-          "guest.js": "application/javascript; charset=utf-8", "guest-admin.js": "application/javascript; charset=utf-8"}
+          "guest.js": "application/javascript; charset=utf-8", "ios.js": "application/javascript; charset=utf-8", "glass.js": "application/javascript; charset=utf-8", "guest-admin.js": "application/javascript; charset=utf-8"}
 
 
 # Адмінка на комп'ютері на 15% більша без зміни масштабу браузера. У style.css пишемо звичайні px:
@@ -6669,6 +6669,21 @@ def guest_js():
     return _static("guest.js")
 
 
+@app.route("/ios.js")
+def ios_js():
+    """Перемикачі й повзунок цін як на айфоні, для сайту й адмінки."""
+    return _static("ios.js")
+
+
+@app.route("/glass.js")
+def glass_js():
+    """Скло нижнього дока. Файл великий, тому лежить у кеші браузера: після змін підняти ?v= у mobile.html."""
+    r = _static("glass.js")
+    if r.status_code == 200:
+        r.headers["Cache-Control"] = "public, max-age=2592000"
+    return r
+
+
 @app.route("/shopstats.js")
 def shopstats_js():
     """Сайт: сторінка «Статистика» (порівняння магазинів)."""
@@ -6716,7 +6731,7 @@ def mobile_page():
 
 # ═════════════════════════ БАЗА ТОВАРІВ tovars.json ═════════════════════════
 DB_FILE = DATA / "tovars.json"
-_PUBLIC_OK = ("/", "/m", "/api/stores", "/api/db", "/api/db/info", "/api/db/showcase", "/api/db/parts", "/api/db/page", "/api/recs", "/api/shopstats", "/api/shopstats/goods", "/shopstats.js", "/api/compare", "/api/site", "/favicon.ico", "/api/search1", "/api/promos", "/api/suggest", "/api/probe", "/api/shops", "/guest.js", "/sw.js", "/api/push", "/api/ai/history", "/manifest.webmanifest")
+_PUBLIC_OK = ("/", "/m", "/api/stores", "/api/db", "/api/db/info", "/api/db/showcase", "/api/db/parts", "/api/db/page", "/api/recs", "/api/shopstats", "/api/shopstats/goods", "/shopstats.js", "/api/compare", "/api/site", "/favicon.ico", "/api/search1", "/api/promos", "/api/suggest", "/api/probe", "/api/shops", "/guest.js", "/ios.js", "/glass.js", "/sw.js", "/api/push", "/api/ai/history", "/manifest.webmanifest")
 
 # ─────────── пароль адміністратора ───────────
 # У коді пароля немає (навіть хеша: репозиторій відкритий). Він береться лише зі змінної середовища ADMIN_PASSWORD:
