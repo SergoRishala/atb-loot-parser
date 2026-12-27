@@ -849,6 +849,7 @@ svg.fxbg path{fill:var(--bc)}
 .shint{font-size:12.5px;color:#8a8d93;margin:8px 2px 0}
 /* лого магазину на картці + вид 1/2/3 */
 .card.fc .flg{position:absolute;left:7px;top:7px;width:30px;height:30px;border-radius:50%;overflow:hidden;background:var(--c);display:flex;align-items:center;justify-content:center;box-shadow:0 3px 8px rgba(0,0,0,.18);z-index:2;pointer-events:none}
+.fseen{position:absolute;left:2px;bottom:0;width:22px;height:22px;border-radius:50%;background:rgba(255,255,255,.92);color:#6d6f76;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 4px rgba(0,0,0,.18);z-index:2;pointer-events:none}.fseen svg{width:14px;height:14px}
 .card.fc .flg img{width:100%;height:100%;object-fit:cover}
 .card.fc .flg svg{width:62%;height:62%}
 .card.fc .flg .lt{color:#fff;font:800 14px Inter,sans-serif;margin:0}
@@ -1255,7 +1256,7 @@ body.shopson .shade{z-index:701}body.shopson .sheet{z-index:702}body.shopson .to
   <form class="sform" id="sform" action="javascript:void 0" onsubmit="event.preventDefault();doSearch();return false"><label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
    <input id="q" placeholder="Пошук товарів або брендів" autocomplete="off" enterkeyhint="search"><button type="button" class="clr hidden" id="qx" aria-label="Очистити">✕</button><button type="button" class="sgo ex hidden" id="qex">Точний</button><button type="submit" class="sgo" id="qgo">Пошук</button></label></form>
   <button class="round" onclick="openSort()" aria-label="Сортувати"><svg id="sortIc" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#222" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/></svg><span class="dot hidden" id="sortDot"></span></button>
-  <span class="sver" id="sver" title="Версія сайту">v 25.62</span>
+  <span class="sver" id="sver" title="Версія сайту">v 25.63</span>
  </div>
  <div id="dbView" class="dbv hidden"><div class="dbv-h"><b>🗄 База товарів</b><input id="dbq" placeholder="Пошук у базі: назва, магазин, акція…" oninput="dbRender(0)" autocomplete="off">
   <select id="dbs" onchange="dbRender(0)"></select><span id="dbn" class="dbn"></span><button class="xbtn" onclick="closeDbView()">✕</button></div>
@@ -1477,7 +1478,7 @@ const SAMPLE=[
   unit_price:Math.round(new_price/base*100)/100,unit_label:u==="кг"||u==="г"?"за 100 г":u==="л"||u==="мл"?"за 1 л":"за 1 шт",pop:i}});
 
 // ── стан ──
-let ROWS=[],SRC="sample",GROUP="",STORE="",SORT="disc",TAB="home",VIEW=[],shown=0,REC=false;
+let ROWS=[],SRC="sample",GROUP="",STORE="",SORT="mix",TAB="home",VIEW=[],shown=0,REC=false;
 const mem={};const LS={get:(k,d)=>{try{const v=localStorage.getItem("m_"+k);return v?JSON.parse(v):d}catch(e){return mem[k]??d}},
  set:(k,v)=>{mem[k]=v;try{localStorage.setItem("m_"+k,JSON.stringify(v))}catch(e){}}};
 let CART=LS.get("cart",{}),FAV=LS.get("fav",{}),SEEN=LS.get("seen",{});
@@ -1491,6 +1492,45 @@ const onlTag=r=>isOnl(r)?'<span class="onl">🌐 Онлайн</span>':"";
 function setOnl(v){ONL=v;LS.set("onl",v);setRows(ALL);renderAll();
  const b=$("onlsw");if(b){b.setAttribute("aria-checked",v);const c=$("prcnt");if(c)c.textContent=VIEW.length.toLocaleString("uk");$("onln").textContent=onlTxt()}}
 const onlTxt=()=>{const n=ALL.filter(isOnl).length;return n?`${n.toLocaleString("uk")} у базі, ${ONL?"показуються":"зараз сховані"}`:"зараз таких немає"};
+
+// ── стрічка «щоразу інше»: при кожному вході людина бачить не ті товари, що минулого разу (адмінка → «Стрічка товарів», meta k=feed) ──
+// mode: new — великі знижки впереміш, rot — щовізиту інша добірка (by), disc — завжди найбільша знижка; seen — вже показане йде в кінець.
+// Що вже показували, пам'ятає лише браузер людини: FSH[код товару з ціною]=[скільки візитів, коли]. Нова ціна = новий код, тож подешевшале знову попереду
+let FEED={mode:"new",by:["disc","save","cheap"],seen:true,views:1,days:7,mix:50,eye:true},FEEDP=false;
+try{Object.assign(FEED,JSON.parse(localStorage.getItem("feed")||"{}"))}catch(e){}
+const FDRY=/[?&](preview=1|notrack=1|heat=1|edit=)/.test(location.search);      // адмінські рамки нічого не запам'ятовують
+const FBY={disc:["Найбільша знижка",r=>r.discount||0],save:["Найбільша економія",r=>r.old_price?Math.max(0,r.old_price-r.new_price):0],cheap:["Дешеві зі знижкою",r=>(r.discount>=20?1:.001)/Math.max(1,r.new_price||1e6)]};
+let FSH=FDRY?{}:LS.get("shown",{}),FV={id:0,n:0};
+const feedOn=()=>FEED.mode!=="disc",fmin=()=>Math.floor(Date.now()/6e4);
+const fhash=s=>{let h=2166136261;for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619);h=Math.imul(h^h>>>15,2246822507);h=Math.imul(h^h>>>13,3266489909);return (h^h>>>16)>>>0};
+const fcode=r=>fhash(r.key+"|"+r.new_price).toString(36);
+// новий візит: порядок рахуємо зі знімка пам'яті й до наступного візиту не міняємо, щоб товари не стрибали під пальцем
+function feedVisit(){const n=(FDRY?FV.n:LS.get("feedN",0))+1;if(!FDRY)LS.set("feedN",n);FV={id:FV.id+1,n,t:fmin(),seed:Math.random().toString(36).slice(2),was:{...FSH},done:new Set(),holdB:null,holdG:null}}
+feedVisit();
+const feedBy=()=>FEED.mode==="rot"&&FEED.by.length?FEED.by[FV.n%FEED.by.length]:"disc";
+function feedOf(r){if(r._f&&r._f.v===FV.id)return r._f;const c=fcode(r),x=FV.was[c];
+ return r._f={v:FV.id,s:FEED.seen&&x&&x[0]>=FEED.views&&x[1]>FV.t-FEED.days*1440?x[1]:0,p:FBY[feedBy()][1](r)*(1-FEED.mix/100*(fhash(FV.seed+c)/4294967296))}}
+// спершу те, чого ще не бачив; далі бачене, починаючи з найдавнішого
+function feedSort(L,hold){const h=r=>{const i=hold?hold.get(r.key):undefined;return i===undefined?1e9:i};
+ return L.sort((a,b)=>h(a)-h(b)||feedOf(a).s-feedOf(b).s||feedOf(b).p-feedOf(a).p)}
+// довантажилась уся база: нові картки, які людина вже бачить на екрані, лишаються на своїх місцях
+function feedHold(){if(!feedOn())return;const B=new Map(),G=new Map(),W=innerWidth,Y=innerHeight;
+ const take=(cs,M,vis)=>{let l=-1;cs.forEach((c,i)=>{if(vis(c.getBoundingClientRect()))l=i});cs.slice(0,l+1).forEach((c,i)=>{const r=findRow(c.dataset.k);if(r&&!feedOf(r).s)M.set(r.key,i)})};
+ document.querySelectorAll("#bands>.sband").forEach(b=>{const q=b.getBoundingClientRect();if(q.bottom>0&&q.top<Y)take([...b.querySelectorAll(".srail>.card[data-k]")],B,r=>r.left<W)});
+ take([...$("grid").querySelectorAll(":scope>.card[data-k]")],G,r=>r.top<Y&&r.width>0);
+ FV.holdB=B;FV.holdG=G}
+function feedMark(k){const r=findRow(k);if(!r)return;const c=fcode(r);if(FV.done.has(c))return;FV.done.add(c);const x=FSH[c],old=x&&x[1]>FV.t-FEED.days*1440?x[0]:0;FSH[c]=[old+1,FV.t];
+ if(!FDRY&&!feedMark.t)feedMark.t=setTimeout(feedSave,1500)}
+function feedSave(){clearTimeout(feedMark.t);feedMark.t=0;if(FDRY)return;let L=Object.entries(FSH).filter(x=>x[1][1]>fmin()-30*1440);if(L.length>4000)L=L.sort((a,b)=>b[1][1]-a[1][1]).slice(0,4000);FSH=Object.fromEntries(L);LS.set("shown",FSH)}
+// pre=true — жива копія в адмінці
+function feedSet(d,pre){if(pre)FEEDP=true;else if(FEEDP||!d)return;const was=JSON.stringify(FEED);FEED={...FEED,...d};
+ if(!pre)try{localStorage.setItem("feed",JSON.stringify(FEED))}catch(e){}
+ if(was!==JSON.stringify(FEED)){FV.id++;if($("stories").firstElementChild&&ROWS.length)renderAll()}}
+// адмінка показує, що людина побачить наступного разу: перші картки кожної смуги вважаємо переглянутими
+function feedNext(){document.querySelectorAll("#bands .srail").forEach(b=>[...b.querySelectorAll(".card[data-k]")].slice(0,3).forEach(c=>feedMark(c.dataset.k)));[...$("grid").querySelectorAll(":scope>.card[data-k]")].slice(0,6).forEach(c=>feedMark(c.dataset.k));FV.t=fmin();feedVisit();renderAll();return feedBy()}
+// сортування, яке діє зараз: у пошуку й «Обраному» замість «щоразу інше» — найбільша знижка
+const sortK=()=>SORT==="mix"&&(!feedOn()||QV||TAB==="fav")?"disc":SORT;
+const sortN=k=>k==="mix"?(FEED.mode==="rot"?"Добірка: "+FBY[feedBy()][0].toLowerCase():"Щоразу нові"):SORTS[k];
 
 function toast(t){const e=$("toast");e.textContent=t;e.classList.add("show");clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove("show"),1600)}
 // віброотклик: Android — navigator.vibrate; iPhone (iOS 18+) — «перемикач», що клацає з тактильним відгуком
@@ -1555,7 +1595,8 @@ const SND=(()=>{const AC=window.AudioContext||window.webkitAudioContext;let ac=n
  return {bg,mute}})();
 
 // ── сторіс ──
-function storiesOf(s){return ROWS.filter(r=>r.store===s.n&&r.image).sort((a,b)=>(b.discount||0)-(a.discount||0)).slice(0,10)
+function storiesOf(s){if(feedOn()){const L=feedSort(ROWS.filter(r=>r.store===s.n)),im=L.filter(r=>r.image);return im.slice(0,10).concat(L.filter(r=>!r.image).slice(0,3)).slice(0,10)}
+ return ROWS.filter(r=>r.store===s.n&&r.image).sort((a,b)=>(b.discount||0)-(a.discount||0)).slice(0,10)
  .concat(ROWS.filter(r=>r.store===s.n&&!r.image).sort((a,b)=>(b.discount||0)-(a.discount||0)).slice(0,3)).slice(0,10)}
 // закріплені й сховані магазини (налаштування цього відвідувача)
 let SPREF={pin:[],hide:[]};try{SPREF=Object.assign(SPREF,JSON.parse(localStorage.getItem("storePrefs")||"{}"))}catch(e){}
@@ -1706,7 +1747,7 @@ function storyShow(){
  const {list,i}=SV,page=list[i];SV.el=0;
  document.querySelectorAll(".bars i b").forEach((b,j)=>b.style.width=j<i?"100%":"0");
  $("svN").textContent=`· ${i+1}/${list.length}`;
- $("svTtl").innerHTML=i===0?"🔥 Найбільші знижки":"Ще акції";
+ $("svTtl").innerHTML=i===0?(feedOn()?"🔥 Найкращі знижки":"🔥 Найбільші знижки"):"Ще акції";page.forEach(r=>feedMark(r.key));
  $("svBody").innerHTML=page.map(svTile).join("");
 }
 function storyGo(d){
@@ -2192,7 +2233,7 @@ function setPrice(a,b,redraw){PRICE={a,b};clearTimeout(prT);
  prT=setTimeout(()=>{renderList(!!SEARCH);const c=$("prcnt");if(c)c.textContent=VIEW.length.toLocaleString("uk")},140);
  if(redraw){const f=document.querySelector(".prf");if(f){f.outerHTML=prHtml();prFill()}}}
 function openSort(){sheet(`<div class="sh-h"><h3>Сортування і ціна</h3><button class="xbtn" onclick="closeSheet()">✕</button></div>
- <div class="sh-b">${prHtml()}<button class="onlr" id="onlsw" role="switch" aria-checked="${ONL}" onclick="setOnl(!ONL)"><span><b>🌐 Показувати «лише онлайн»</b><small id="onln">${onlTxt()}</small></span><ios-sw></ios-sw></button><div class="sortlist">${Object.entries(SORTS).map(([k,n])=>`<button class="${SORT===k?"on":""}" onclick="setSort('${k}')">${n}${SORT===k?"<span>✓</span>":""}</button>`).join("")}</div>
+ <div class="sh-b">${prHtml()}<button class="onlr" id="onlsw" role="switch" aria-checked="${ONL}" onclick="setOnl(!ONL)"><span><b>🌐 Показувати «лише онлайн»</b><small id="onln">${onlTxt()}</small></span><ios-sw></ios-sw></button><div class="sortlist">${[...(feedOn()&&!QV&&TAB!=="fav"?["mix"]:[]),...Object.keys(SORTS)].map(k=>{const on=sortK()===k;return `<button class="${on?"on":""}" onclick="setSort('${k}')">${sortN(k)}${on?"<span>✓</span>":""}</button>`}).join("")}</div>
  <button class="prgo" onclick="closeSheet()">Показати <b id="prcnt">${VIEW.length.toLocaleString("uk")}</b> товарів</button></div>`);prFill()}
 // ── розумний пошук: «.old spice» або "old spice" — слова мають стояти поруч ──
 const normT=s=>String(s||"").toLowerCase().replace(/ё/g,"е").replace(/[’ʼ`]/g,"'").replace(/[^\p{L}\p{N}']+/gu," ").trim();
@@ -2295,7 +2336,8 @@ function filtered(){
   return true});
  PRANGE=pmax>0?{min:pmin,max:pmax}:PRANGE;
  if(recOn()&&!RECSORT)return L;               // порядок із сервера
- const by={cheap:[r=>r.new_price,1],exp:[r=>r.new_price,-1],disc:[r=>r.discount||0,-1],save:[r=>r.old_price?r.old_price-r.new_price:0,-1],unit:[r=>r.unit_price,1]}[SORT];
+ if(sortK()==="mix")return feedSort(L,TAB==="home"&&!THEME?FV.holdG:null);
+ const by={cheap:[r=>r.new_price,1],exp:[r=>r.new_price,-1],disc:[r=>r.discount||0,-1],save:[r=>r.old_price?r.old_price-r.new_price:0,-1],unit:[r=>r.unit_price,1]}[sortK()];
  if(by){const [f,d]=by;L.sort((a,b)=>{const x=f(a),y=f(b);if(x==null)return 1;if(y==null)return -1;return (x-y)*d})}
  return L;
 }
@@ -2347,11 +2389,12 @@ const WAVES=["M0 46V22C70 0 130 0 200 14s140 30 200 4V46Z","M0 46V8C60 30 130 34
 const WLINE=["M0 22C70 0 130 0 200 14s140 30 200 4","M0 8C60 30 130 34 210 18S340 0 400 20"];
 // картка-чек: фото, назва, рядки «ОБСЯГ / ЗА 100 г / БУЛО», пунктир, знижка і ціна зеленим
 const rp=v=>{if(v==null)return "—";const r=Math.round(v*100)/100;return (Number.isInteger(r)?String(r):r.toFixed(2).replace(".",","))+" ₴"};
+const FEYE='<span class="fseen" role="img" aria-label="Уже показували" title="Уже показували"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg></span>';
 function fcard(r,lg){                    // lg — показати лого магазину (у загальному списку, не в стрічці)
  const c=CART[r.key],s=st(r),ul=(r.unit_label||"").replace(/^за\s*/i,"").trim();
  const row=(a,b,cls="")=>`<div class="rr"><span>${a}</span><span class="${cls}">${b}</span></div>`;
  return `<div class="card fc" data-k="${esc(r.key)}" style="--sc:${BC(s)}"><div class="rc" data-open>
-  <div class="fph">${r.image?imgT(r.image):'<span class="ni">🛍</span>'}${onlTag(r)}</div>
+  <div class="fph">${r.image?imgT(r.image):'<span class="ni">🛍</span>'}${onlTag(r)}${feedOn()&&FEED.eye&&feedOf(r).s?FEYE:""}</div>
   <button class="fplus${c?" in":""}" data-inc aria-label="У кошик">${c?c.q:"+"}</button>
   ${lg?`<span class="flg${s.custom?(/^\/logos\//.test(s.logo||"")?" lg-own":" lg-custom"):""}" style="--c:${s.c}" title="${esc(s.l||r.store)}">${logoHtml(s)}</span>`:""}
   <div class="fnm">${esc(r.name)}</div>
@@ -2373,7 +2416,7 @@ function wireBand(b){b.querySelectorAll(".srail .card").forEach((c,i)=>c.style.s
  rail.addEventListener("scroll",()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;bandScroll(b,rail.scrollLeft)})},{passive:true});bandScroll(b,0)}
 function renderBands(el,src,found){                     // смуги магазинів: лого зліва, кольорова панель з картками справа
  const vis=storyOrder().filter(x=>!isHid(x.k)),by={};for(const r of src)(by[r.store]||(by[r.store]=[])).push(r);
- const want=[];for(const x of vis){const all=by[x.n]||[];if(all.length)want.push([x,all.slice().sort((a,b)=>(b.discount||0)-(a.discount||0)).slice(0,50),all])}
+ const want=[];for(const x of vis){const all=by[x.n]||[];if(all.length)want.push([x,(feedOn()&&found!==true?feedSort(all.slice(),found?null:FV.holdB):all.slice().sort((a,b)=>(b.discount||0)-(a.discount||0))).slice(0,50),all])}
  let h=el.querySelector(":scope>.sbh2");
  if(found){if(!h){h=document.createElement("div");h.className="sbh2";el.prepend(h)}h.textContent=found==="cat"?"По магазинах":"Знайдено в магазинах"}else if(h){h.remove();h=null}
  const old=new Map([...el.querySelectorAll(":scope>.sband")].map(b=>[b.dataset.k,b])),tp=document.createElement("template");
@@ -2510,7 +2553,7 @@ function renderList(keepScroll){
   sc.classList.remove("hidden")}else{sc.innerHTML="";sc.classList.add("hidden")}
  alHere(q);
  $("listTitle").textContent=TAB==="fav"?"❤️ Обране":PROMOF&&!q?`🏷 ${PROMOF.title}`:q?`Пошук «${esc(parseQ(q).q)}»`:CAT!=null?`${CATS[CAT].e} ${SUB!=null?CATS[CAT].subs[SUB].n:CATS[CAT].n}`:STORE?`Акції ${SBY[STORE].l}`:recOn()?HEADC.names.recs||"⭐ Рекомендації":"Усі акції";
- $("sortLbl").textContent=recOn()&&!RECSORT?"Обирають найчастіше":SORTS[SORT];$("sortDot").classList.toggle("hidden",SORT==="pop"&&!prOn()&&!ONL);
+ $("sortLbl").textContent=recOn()&&!RECSORT?"Обирають найчастіше":sortN(sortK());$("sortDot").classList.toggle("hidden",sortK()===(feedOn()&&!QV&&TAB!=="fav"?"mix":"disc")&&!prOn()&&!ONL);
  $("activeF").innerHTML=(ONL?`<button class="chip on" onclick="setOnl(false)">🌐 З товарами лише онлайн<span class="x">✕</span></button>`:"")+(prOn()?`<button class="chip on" onclick="setPrice(null,null)">₴ ${prFmt(PRICE.a??prLo())} — ${prFmt(PRICE.b??prHi())}<span class="x">✕</span></button>`:"")+(PROMOF?`<button class="chip on" onclick="openPromos()">← Усі акції<span class="x">✕</span></button>`:"")+(CAT!=null&&!q?`<button class="chip on" onclick="pickCat(null)">${CATS[CAT].e} ${esc(CATS[CAT].n)}<span class="x">✕</span></button>`:"")+(STORE&&!THEME?`<button class="chip on" onclick="setStore('${STORE}')"><img src="${SBY[STORE].logo||""}" alt="" ${SBY[STORE].logo?"":'style="display:none"'}>${esc(SBY[STORE].l)}<span class="x">✕</span></button>`:"");
  $("count").textContent="";$("listTitle").insertAdjacentHTML("beforeend",VIEW.length?` <small>${VIEW.length.toLocaleString("uk")}</small>`:"");
  if(!VIEW.length){shown=0;$("grid").innerHTML=`<div class="empty" style="grid-column:1/-1"><div>${TAB==="fav"?"🤍":recOn()?"⭐":"🔍"}</div>${recOn()?(RECERR?'Не вдалося завантажити. <button class="btn" onclick="recLoad()">Спробувати ще раз</button>':RECS?"Тут з'являться товари, які найчастіше кладуть у кошик":"Завантажую…"):TAB==="fav"?"Тут з'являться товари, які ти позначиш сердечком":(SEARCH&&SEARCH.status==="running"?"Шукаю…":"Нічого не знайдено")}</div>`;return}
@@ -2934,7 +2977,7 @@ async function load(){
  skeleton();
  try{
   if(!/^https?:/.test(location.protocol))throw 0;
-  try{const st=await (await fetch("/api/site",{cache:"no-store"})).json();PUBLIC=!!st.public&&!st.admin;IS_ADMIN=!!st.admin;document.body.classList.toggle("public",PUBLIC);DBV=st.db||null;AI_ON=!!st.ai;aiTab(st.ai_tab!==false);cmpTab(!!st.cmp_tab);if(st.dock)dockSet(st.dock);if(st.head)headSet(st.head);contactsSet(st.contacts);APPC=st.app||null;AI_FREE=!!st.ai_free;if($("aip").classList.contains("on"))aiRender();uiSet(st.ui)}catch(e){}
+  try{const st=await (await fetch("/api/site",{cache:"no-store"})).json();PUBLIC=!!st.public&&!st.admin;IS_ADMIN=!!st.admin;document.body.classList.toggle("public",PUBLIC);DBV=st.db||null;AI_ON=!!st.ai;aiTab(st.ai_tab!==false);cmpTab(!!st.cmp_tab);if(st.dock)dockSet(st.dock);if(st.head)headSet(st.head);feedSet(st.feed);contactsSet(st.contacts);APPC=st.app||null;AI_FREE=!!st.ai_free;if($("aip").classList.contains("on"))aiRender();uiSet(st.ui)}catch(e){}
   if(DBV){await loadShowcase();return afterLoad()}          // база — тільки через наш сервер, без запасних копій
   let r=PUBLIC?await fetch("/tovars.json").catch(()=>null):null;      // публічна версія: база як статичний файл (CDN)
   if(r&&r.ok){try{const [inf,st2]=await Promise.all([fetch("/api/db/info",{cache:"no-store"}).then(x=>x.json()),r.clone().json()]);
@@ -2972,6 +3015,7 @@ async function loadFull(){if(/[?&](preview=1|edit=shops)/.test(location.search))
    const d=await dbTry("page?a="+encodeURIComponent(ks[j])+"&b="+encodeURIComponent(ks[j+1]||""));if(d)out[j]=d.rows}}));
   if(Array.from(out).some(x=>!x)){if(!ALL.length&&!loadFull.retry){loadFull.retry=1;setTimeout(loadFull,1500)}return}
   const seen=new Set();                                     // база могла змінитися між частинами — той самий товар двічі не показуємо
+  feedHold();
   setRows(out.flat().filter(r=>!seen.has(r.key)&&seen.add(r.key)).sort((a,b)=>(a.pop??1e9)-(b.pop??1e9)).map(sbRow));FULL=true;indexRows(ALL);mvCart();cartSync(ALL);
   const y=scrollY,typing=document.activeElement===$("q");
   if(!typing){renderAll();requestAnimationFrame(()=>scrollTo(0,y))}else renderList(true);
@@ -3531,6 +3575,16 @@ const HM=(()=>{
  // перші товари, які показав пошук: три з кожної видимої смуги, щоб потім показати ті самі, навіть якщо їх уже немає в базі
  window.mvFound=v=>{const L=[];document.querySelectorAll("#sbands .sband").forEach((b,i)=>{if(i<7)b.querySelectorAll(".card[data-k]").forEach((c,j)=>{const r=j<3&&findRow(c.dataset.k);if(r)L.push([r.key,r.name,r.store,r.new_price,r.discount||0,r.image||"",r.volume||""])})});
   put("r",v.slice(0,120),VIEW.length,L.filter(a=>a[0].length<=300&&a[5].length<=300))}})();
+// ── що людина справді побачила: картка хоча б наполовину на екрані цілу секунду ──
+(()=>{if(FDRY||!window.IntersectionObserver||!window.MutationObserver)return;const W=new Map(),off=c=>{clearTimeout(W.get(c));W.delete(c)};
+ const io=new IntersectionObserver(L=>{for(const e of L){const c=e.target;off(c);if(e.isIntersecting)W.set(c,setTimeout(()=>{W.delete(c);if(c.isConnected&&document.visibilityState==="visible")feedMark(c.dataset.k)},1000))}},{threshold:.5});
+ const all=(e,f)=>{if(e.nodeType!==1)return;if(e.matches(".card[data-k]"))f(e);else e.querySelectorAll(".card[data-k]").forEach(f)};
+ const mo=new MutationObserver(L=>{for(const m of L){m.removedNodes.forEach(e=>{if(!e.isConnected)all(e,c=>{io.unobserve(c);off(c)})});m.addedNodes.forEach(e=>{if(e.isConnected)all(e,c=>io.observe(c))})}});
+ for(const id of ["bands","sbands","grid"]){all($(id),c=>io.observe(c));mo.observe($(id),{childList:true,subtree:true})}
+ // застосунок не перезавантажується: повернулись пізніше ніж за пів години — це новий візит
+ let hid=0;addEventListener("visibilitychange",()=>{if(document.visibilityState!=="visible"){hid=Date.now();if(feedMark.t)feedSave();return}
+  if(hid&&Date.now()-hid>18e5&&feedOn()&&READY&&!SV){feedVisit();if(TAB==="home"&&!THEME&&!QV&&CAT==null&&scrollY<400){renderHot();renderList()}}});
+ addEventListener("pagehide",()=>{if(feedMark.t)feedSave()})})();
 load();
 </script>
 <script src="/guest.js" defer></script><script src="/ios.js" defer></script>

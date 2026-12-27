@@ -22,7 +22,7 @@ function labelTables(){$("admin").querySelectorAll(".atable").forEach(t=>{const 
 
 // ── розділи ──
 const NAV=[["Головне",[["main","🏠","Огляд"],["upd","🔄","Оновлення"],["hist","🕘","Історія"]]],
- ["Сайт",[["head","🔝","Шапка сайту"],["dock","🧭","Нижній док"],["ai","🤖","ШІ-помічник"],["cmp","⚖️","Порівняння"],["snd","🔊","Звуки"],["look","🎨","Вигляд"],["app","📲","Застосунок"]]],
+ ["Сайт",[["head","🔝","Шапка сайту"],["dock","🧭","Нижній док"],["feed","🔀","Стрічка товарів"],["ai","🤖","ШІ-помічник"],["cmp","⚖️","Порівняння"],["snd","🔊","Звуки"],["look","🎨","Вигляд"],["app","📲","Застосунок"]]],
  ["Товари",[["parser","🔎","Пошук на сайтах"],["goods","🛍","Товари в базі"],["shops","🏪","Магазини"]]],
  ["Люди",[["cast","📣","Розсилка"],["/admin/analytics","📊","Аналітика"],["/admin/heatmap","🔥","Теплова карта"],["fb","📇","Контакти"],["tg","✈️","Telegram-бот"]]],
  ["Система",[["db","🗄","База й сервер"],["log","📜","Журнал"],["clear","🧹","Очищення"]]]];
@@ -176,6 +176,35 @@ document.addEventListener("pointerup",hdDrop);document.addEventListener("pointer
 let DOCKDIRTY=false,D=null,DB0=null;       // D — те, що зараз у редакторі; DB0 — відповідь сервера (кнопки, ліміт)
 const BCOL={violet:"#7c3aed",red:"#E30713",orange:"#c2410c",green:"#15803d",blue:"#2563eb",black:"#111"};
 const dv=()=>D.order.filter(k=>D.on.includes(k));
+// ── стрічка товарів: щоразу інше (у рамці справжній сайт, feedSet і feedNext у mobile.html) ──
+let FC=null,FB0=null;
+const FDM=[["new","✨ Щоразу нові","Великі знижки впереміш, кожен вхід інші товари"],["rot","🎡 Щоразу інша добірка","Раз найбільша знижка, раз економія, раз дешеві"],["disc","🔥 Найбільша знижка","Як було: завжди той самий порядок"]];
+const FDB=[["disc","Найбільша знижка у %"],["save","Найбільша економія в ₴"],["cheap","Дешеві товари зі знижкою від 20 %"]];
+const FDR={mix:["Наскільки перемішувати",0,90,10,v=>v?v+"%":"не перемішувати"],views:["Ховати в кінець після показів",1,5,1,v=>v+" "+plural(v,"візит","візити","візитів")],days:["Знову показувати через",1,30,1,v=>v+" "+plural(v,"день","дні","днів")]};
+PAGE.feed=()=>'<div class="wait">Завантажую стрічку…</div>';
+AFTER.feed=async()=>{try{FB0=await getJ("/api/admin/feed")}catch(e){$("admin").innerHTML=`<div class="err">${esc(e.message)}</div>`;return}
+ if(CUR!=="feed")return;FC=FB0.feed;DOCKDIRTY=false;const rng=k=>`<label class="rng" id="fl_${k}"><span>${FDR[k][0]}<b id="fv_${k}"></b></span><input type="range" id="f_${k}" min="${FDR[k][1]}" max="${FDR[k][2]}" step="${FDR[k][3]}" oninput="fdSet('${k}',+this.value)"></label>`;
+ $("admin").innerHTML=`<div class="dockp feedp"><div class="card phc"><div class="phone" id="phone"><iframe id="phf" src="/?preview=1&notrack=1" title="Сайт" tabindex="-1" aria-hidden="true"></iframe></div>
+   <button id="fdn" onclick="fdNext()">👤 Людина зайшла ще раз</button><p class="mut c" id="fdt">Натисни кнопку й побачиш, які товари будуть наступного разу.</p></div>
+  <div class="dcol">${card("🔀 Що показувати першим",'<div class="fdm" id="fdm"></div><div id="fdb"></div>'+rng("mix"))}
+   ${card("👁 Уже переглянуті товари",`<div class="dr"><b>Ставити в кінець</b><span id="fds"></span></div><div class="dr" id="fder"><b>Значок ока на картці</b><span id="fde"></span></div>${rng("views")}${rng("days")}<p class="mut">Переглянутий товар той, що був на екрані хоча б секунду. Якщо ціна змінилась, він знову вважається новим.</p>`)}
+   <div class="savebar" id="sbar"><span id="sbt"></span><button class="gray" onclick="F=JSON.parse(JSON.stringify(FB0.def));DOCKDIRTY=true;fdDraw()">Як було спочатку</button><button id="fdsave" onclick="fdSave()">💾 Зберегти на сайт</button></div></div></div>`;
+ dkFit();fdDraw();const f=$("phf");f.onload=()=>{const w=fdW();if(!w)return;const s=w.document.createElement("style");s.textContent=".tabs,.dglass{visibility:hidden!important}html{scrollbar-width:none}::-webkit-scrollbar{display:none}";w.document.head.appendChild(s);w.feedSet(FC,true)}};
+const fdW=()=>{const f=$("phf");return f&&f.contentWindow&&f.contentWindow.feedSet?f.contentWindow:null};
+function fdDraw(){const on=FC.mode!=="disc";
+ $("fdm").innerHTML=FDM.map(([k,t,d])=>`<button class="${FC.mode===k?"on":""}" aria-pressed="${FC.mode===k}" onclick="fdSet('mode','${k}')"><b>${t}</b><small>${d}</small></button>`).join("");
+ $("fdb").innerHTML=FC.mode==="rot"?FDB.map(([k,t])=>`<div class="dr"><b>${t}</b>${sw(FC.by.includes(k),`fdBy('${k}',this.checked)`,t)}</div>`).join(""):"";
+ $("fds").innerHTML=sw(FC.seen,"fdSet('seen',this.checked)","Переглянуті в кінець");$("fde").innerHTML=sw(FC.eye,"fdSet('eye',this.checked)","Значок ока");
+ for(const k in FDR){$("f_"+k).value=FC[k];$("fv_"+k).textContent=FDR[k][4](FC[k]);$("fl_"+k).hidden=!on||(k!=="mix"&&!FC.seen)}
+ $("fder").hidden=!FC.seen||!on;$("fdn").disabled=!on;
+ $("sbar").classList.toggle("dirty",DOCKDIRTY);$("sbt").textContent=DOCKDIRTY?"Є незбережені зміни":"На сайті зараз саме так";$("fdsave").disabled=!DOCKDIRTY;
+ const w=fdW();if(w)w.feedSet(FC,true)}
+function fdSet(k,v){FC[k]=v;DOCKDIRTY=true;fdDraw()}
+function fdBy(k,on){const L=FDB.map(x=>x[0]).filter(x=>x===k?on:FC.by.includes(x));if(!L.length){toast("Залиш хоча б одну добірку",true);fdDraw();return}fdSet("by",L)}
+function fdNext(){const w=fdW();if(!w||!w.document.querySelector("#bands .card[data-k]")){toast("Сайт у рамці ще відкривається",true);return}
+ const k=w.feedNext();$("fdt").textContent=FC.mode==="rot"?"Зараз добірка: "+FDB.find(x=>x[0]===k)[1].toLowerCase():"Так виглядає наступний вхід. Натисни ще раз."}
+async function fdSave(){$("fdsave").disabled=true;const d=await post("/api/admin/feed",FC,"Стрічку збережено, на сайті зміниться за хвилину");if(d){FB0=d;FC=d.feed;DOCKDIRTY=false}if(CUR==="feed")fdDraw()}
+
 PAGE.dock=()=>'<div class="wait">Завантажую док…</div>';
 AFTER.dock=async()=>{try{DB0=await getJ("/api/admin/dock")}catch(e){$("admin").innerHTML=`<div class="err">${esc(e.message)}</div>`;return}
  if(CUR!=="dock")return;D=DB0.dock;DOCKDIRTY=false;

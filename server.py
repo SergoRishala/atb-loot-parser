@@ -4495,6 +4495,50 @@ def api_admin_head():
     return jsonify({"ok": True, "head": head_cfg(), "icons": head_icons(), "def": clean_head(None)})
 
 
+# ── стрічка товарів: як сайт показує щоразу інше (правила виконує mobile.html, блок «щоразу інше») ──
+FEED_BY = ("disc", "save", "cheap")
+FEED_NUM = {"views": (1, 5, 1), "days": (1, 30, 7), "mix": (0, 90, 50)}
+_feed_c = {"t": 0, "v": None}
+
+
+def clean_feed(v):
+    v = v if isinstance(v, dict) else {}
+    by = [k for k in FEED_BY if k in v["by"]] if isinstance(v.get("by"), list) else []
+    flag = lambda k: v[k] if isinstance(v.get(k), bool) else True
+    return {"mode": v.get("mode") if v.get("mode") in ("new", "rot", "disc") else "new", "by": by or list(FEED_BY),
+            "seen": flag("seen"), "eye": flag("eye"), **clean_num(v, FEED_NUM)}
+
+
+def feed_cfg():
+    if _feed_c["v"] is None or time.time() - _feed_c["t"] > 60:
+        try:
+            _feed_c["v"] = clean_feed((supa_req("GET", "meta?k=eq.feed&select=v").json() or [{}])[0].get("v") if supa_on() else load_admin()["site"].get("feed"))
+        except Exception:
+            _feed_c["v"] = _feed_c["v"] or clean_feed(None)
+        _feed_c["t"] = time.time()
+    return _feed_c["v"]
+
+
+def api_admin_feed():
+    if request.method == "POST":
+        v = clean_feed(request.get_json(silent=True))
+        if PUBLIC and not supa_on():
+            return jsonify({"error": "Немає SUPABASE_SERVICE_KEY — зберегти ніде"}), 503
+        try:
+            if supa_on():
+                supa_req("POST", "meta?on_conflict=k", data=json.dumps([{"k": "feed", "v": v}], ensure_ascii=False).encode(),
+                         headers={"Prefer": "resolution=merge-duplicates,return=minimal"})
+            else:
+                with _admin_lock:
+                    ad = load_admin()
+                    ad["site"]["feed"] = v
+                    save_admin(ad)
+            _feed_c.update(t=time.time(), v=v)
+        except Exception as e:
+            return jsonify({"error": "База не відповіла, не збережено: " + str(e)[:150]}), 502
+    return jsonify({"ok": True, "feed": feed_cfg(), "def": clean_feed(None)})
+
+
 # ── застосунок: за яким словом у пошуку пропонувати поставити сайт на головний екран ──
 APP_DEF = {"on": True, "words": ["мівіна"], "title": "Постав «На радарі» на екран", "text": "Відкривай знижки одним дотиком, як звичайний застосунок. Без магазину застосунків і без реєстрації."}
 _app_c = {"t": 0, "v": None}
@@ -5132,6 +5176,7 @@ app.add_url_rule("/api/admin/ai_chats", view_func=api_admin_ai_chats, methods=["
 app.add_url_rule("/api/admin/ai_tab", view_func=api_admin_ai_tab, methods=["POST"])
 app.add_url_rule("/api/admin/dock", view_func=api_admin_dock, methods=["GET", "POST"])
 app.add_url_rule("/api/admin/head", view_func=api_admin_head, methods=["GET", "POST"])
+app.add_url_rule("/api/admin/feed", view_func=api_admin_feed, methods=["GET", "POST"])
 app.add_url_rule("/api/admin/app", view_func=api_admin_app, methods=["GET", "POST"])
 app.add_url_rule("/api/admin/ui", view_func=api_admin_ui, methods=["POST"])
 app.add_url_rule("/api/admin/ai_cfg", view_func=api_admin_ai_cfg, methods=["GET", "POST"])
@@ -6244,7 +6289,7 @@ def api_an_admin():
 _ADMIN_ACTIONS = [("/api/admin/login", "Вхід в адмінку"), ("/admin/logout", "Вихід з адмінки"), ("/api/admin/db/clear", "Очищення бази"),
                   ("/api/admin/shops", "Зміна магазинів і категорій"), ("/api/admin/supabase/push", "Вивантаження бази в Supabase"),
                   ("/api/admin/supabase/test", "Перевірка звʼязку з Supabase"), ("/api/admin/supabase", "Ключі Supabase"),
-                  ("/api/admin/intro", "Налаштування заставки"), ("/api/admin/ui", "Звуки й кольори сайту"), ("/api/admin/dock", "Нижній док"), ("/api/admin/head", "Верхня шапка"), ("/api/admin/contacts", "Контакти на сайті"), ("/api/admin/feedback", "Відгуки гостей"), ("/api/admin/app", "Підказка «На головний екран»"), ("/api/admin/ai_", "Налаштування ШІ"), ("/api/admin/compare", "Вкладка «Порівняння»"), ("/api/admin/an/pin", "Закріплення гостя"), ("/api/admin/an/label", "Мітка відвідувача"), ("/api/admin/guest", "Повідомлення гостю"), ("/api/admin/cast", "Розсилка гостям"), ("/api/admin/logs", "Журнал"),
+                  ("/api/admin/intro", "Налаштування заставки"), ("/api/admin/ui", "Звуки й кольори сайту"), ("/api/admin/dock", "Нижній док"), ("/api/admin/head", "Верхня шапка"), ("/api/admin/feedback", "Відгуки гостей"), ("/api/admin/feed", "Стрічка товарів"), ("/api/admin/contacts", "Контакти на сайті"), ("/api/admin/app", "Підказка «На головний екран»"), ("/api/admin/ai_", "Налаштування ШІ"), ("/api/admin/compare", "Вкладка «Порівняння»"), ("/api/admin/an/pin", "Закріплення гостя"), ("/api/admin/an/label", "Мітка відвідувача"), ("/api/admin/guest", "Повідомлення гостю"), ("/api/admin/cast", "Розсилка гостям"), ("/api/admin/logs", "Журнал"),
                   ("/api/admin", "Дія в адмінці"), ("/api/job", "Запуск задачі"), ("/api/update", "Оновлення бази"),
                   ("/api/custom", "Магазин користувача"), ("/api/site", "Налаштування сайту"), ("/api/github", "Публікація на GitHub")]
 _SECRET_KEYS = re.compile(r"pass|key|token|secret|pw", re.I)
@@ -7560,7 +7605,7 @@ def api_site():
     st = load_admin()["site"]
     it = get_intro()
     mq = ui_cfg()["mq"]
-    return jsonify({"marquee_speed": st.get("marquee_speed", 25) if mq is None else mq, "ai_chat": bool(ai_key()), "ai_tab": ai_enabled(), "cmp_tab": compare.enabled(), "dock": dock_cfg(), "head": head_cfg(), "contacts": contacts.cfg(), "app": app_cfg(),
+    return jsonify({"marquee_speed": st.get("marquee_speed", 25) if mq is None else mq, "ai_chat": bool(ai_key()), "ai_tab": ai_enabled(), "cmp_tab": compare.enabled(), "dock": dock_cfg(), "head": head_cfg(), "feed": feed_cfg(), "contacts": contacts.cfg(), "app": app_cfg(),
                     "ai_free": ai_cfg().get("key") == "site" and bool(ai_key()), "ai": bool((st.get("ai_key") or "").strip()) and not PUBLIC,
                     "public": PUBLIC, "admin": is_admin(), "intro": it["on"], "intro_cfg": it["cfg"], "ui": ui_cfg(),
                     "db": db_version()})
