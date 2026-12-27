@@ -4387,8 +4387,9 @@ def api_admin_ui():
 
 # ── нижній док сайту (адмінка → Supabase meta k=dock; без бази — admin.json) ──
 # Самі кнопки (іконка, назва, дія) лежать у mobile.html, <nav class="tabs">: id = "t" + ключ. Тут — порядок, видимість і «Бета».
-DOCK = ("home", "promo", "ai", "cmp", "cats", "cart", "radar", "fav", "shops")
-DOCK_ON = ("home", "promo", "ai", "cmp", "cats", "cart")
+DOCK = ("home", "promo", "ai", "cmp", "cats", "cart", "radar", "fav", "shops", "stats")
+DOCK_ON = ("home", "promo", "ai", "cmp", "cats", "cart", "stats")
+DOCK_NEW = ("stats",)                   # з'явилися після того, як док зберегли: поки їх немає в збереженому порядку, показуємо останніми
 DOCK_MAX = len(DOCK)                     # на екрані 4 кнопки з половиною, решта гортається
 DOCK_NUM = {"size": (80, 130, 100), "h": (80, 170, 100), "icon": (70, 160, 100), "gap": (80, 150, 100), "up": (0, 10, 2)}   # від, до, типово; up — % екрана над краєм
 DOCK_POS, DOCK_COL = ("tr", "tl", "b"), ("violet", "red", "orange", "green", "blue", "black")
@@ -4398,6 +4399,8 @@ _dock_c = {"t": 0, "v": None}
 def clean_dock(v):
     v = v if isinstance(v, dict) else {}
     order = [k for k in dict.fromkeys(x for x in (v.get("order") if isinstance(v.get("order"), list) else []) if isinstance(x, str)) if k in DOCK]
+    if isinstance(v.get("on"), list):
+        v = {**v, "on": v["on"] + [k for k in DOCK_NEW if k not in order]}
     pick = lambda name, d: [k for k in DOCK if k in (v[name] if isinstance(v.get(name), list) else d)]
     return {"order": order + [k for k in DOCK if k not in order], "on": list(dict.fromkeys(["home"] + pick("on", DOCK_ON))),
             "beta": pick("beta", ("ai", "cmp")), "pos": v.get("pos") if v.get("pos") in DOCK_POS else "tr",
@@ -6531,7 +6534,7 @@ def api_refresh():
 HERE = Path(__file__).resolve().parent
 STATIC = {"admin.js": "application/javascript; charset=utf-8", "index.html": "text/html", "style.css": "text/css", "app.js": "application/javascript", "mobile.html": "text/html",
           "analytics.html": "text/html", "heat.js": "application/javascript", "shopedit.js": "application/javascript; charset=utf-8",
-          "cast.js": "application/javascript; charset=utf-8", "sw.js": "application/javascript; charset=utf-8",
+          "cast.js": "application/javascript; charset=utf-8", "shopstats.js": "application/javascript; charset=utf-8", "sw.js": "application/javascript; charset=utf-8",
           "guest.js": "application/javascript; charset=utf-8", "guest-admin.js": "application/javascript; charset=utf-8"}
 
 
@@ -6611,6 +6614,12 @@ def guest_js():
     return _static("guest.js")
 
 
+@app.route("/shopstats.js")
+def shopstats_js():
+    """Сайт: сторінка «Статистика» (порівняння магазинів)."""
+    return _static("shopstats.js")
+
+
 @app.route("/admin/guest.js")
 def guest_admin_js():
     """Картка гостя в аналітиці: написати, заблокувати, запитати про другий акаунт."""
@@ -6652,7 +6661,7 @@ def mobile_page():
 
 # ═════════════════════════ БАЗА ТОВАРІВ tovars.json ═════════════════════════
 DB_FILE = DATA / "tovars.json"
-_PUBLIC_OK = ("/", "/m", "/api/stores", "/api/db", "/api/db/info", "/api/db/showcase", "/api/db/parts", "/api/db/page", "/api/recs", "/api/compare", "/api/site", "/favicon.ico", "/api/search1", "/api/promos", "/api/suggest", "/api/probe", "/api/shops", "/guest.js", "/sw.js", "/api/push", "/api/ai/history", "/manifest.webmanifest")
+_PUBLIC_OK = ("/", "/m", "/api/stores", "/api/db", "/api/db/info", "/api/db/showcase", "/api/db/parts", "/api/db/page", "/api/recs", "/api/shopstats", "/shopstats.js", "/api/compare", "/api/site", "/favicon.ico", "/api/search1", "/api/promos", "/api/suggest", "/api/probe", "/api/shops", "/guest.js", "/sw.js", "/api/push", "/api/ai/history", "/manifest.webmanifest")
 
 # ─────────── пароль адміністратора ───────────
 # У коді пароля немає (навіть хеша: репозиторій відкритий). Він береться лише зі змінної середовища ADMIN_PASSWORD:
@@ -7702,6 +7711,15 @@ def api_db_showcase():
 def api_recs():
     """Рекомендації: товари, які за 30 днів клало в кошик (потім — відкривало) найбільше різних людей."""
     return _db_answer(lambda: {"rows": supa_req("POST", "rpc/recs_page", data=b'{"p_lim":120}').json()})
+
+
+@app.route("/api/shopstats")
+def api_shopstats():
+    """Статистика магазинів: готовий рядок, який база рахує сама після кожного оновлення (supabase_shopstats.sql)."""
+    def make():
+        v = supa_req("GET", "meta?k=eq.shopstats&select=v").json()[0]["v"]
+        return {k: x for k, x in v.items() if k != "v"}
+    return _db_answer(make)
 
 
 @app.route("/api/db/parts")
