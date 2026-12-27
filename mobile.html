@@ -1255,7 +1255,7 @@ body.shopson .shade{z-index:701}body.shopson .sheet{z-index:702}body.shopson .to
   <form class="sform" id="sform" action="javascript:void 0" onsubmit="event.preventDefault();doSearch();return false"><label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
    <input id="q" placeholder="Пошук товарів або брендів" autocomplete="off" enterkeyhint="search"><button type="button" class="clr hidden" id="qx" aria-label="Очистити">✕</button><button type="button" class="sgo ex hidden" id="qex">Точний</button><button type="submit" class="sgo" id="qgo">Пошук</button></label></form>
   <button class="round" onclick="openSort()" aria-label="Сортувати"><svg id="sortIc" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#222" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/></svg><span class="dot hidden" id="sortDot"></span></button>
-  <span class="sver" id="sver" title="Версія сайту">v 25.59</span>
+  <span class="sver" id="sver" title="Версія сайту">v 25.60</span>
  </div>
  <div id="dbView" class="dbv hidden"><div class="dbv-h"><b>🗄 База товарів</b><input id="dbq" placeholder="Пошук у базі: назва, магазин, акція…" oninput="dbRender(0)" autocomplete="off">
   <select id="dbs" onchange="dbRender(0)"></select><span id="dbn" class="dbn"></span><button class="xbtn" onclick="closeDbView()">✕</button></div>
@@ -1719,7 +1719,7 @@ function storyGo(d){
   openStory(nx.k,0,null,{old,dir:d>0?1:-1});return}
  storyShow();
 }
-function closeStory(keep){if(!SV)return;const k=SV.k;cancelAnimationFrame(SV.raf);SV=null;
+function closeStory(keep){if(!SV)return;const k=SV.k;cancelAnimationFrame(SV.raf);SV=null;bkSoon();
  const fin=()=>{$("sv").classList.add("hidden");$("sv").innerHTML="";if(!keep)document.body.style.overflow="";renderStories()};
  const box=$("svIn"),ring=document.querySelector(`.st[data-st="${k}"] .ring`);
  if(RM||keep||!box||!ring){fin();return}
@@ -1761,7 +1761,7 @@ function paintOut(done){
  o.animate([{opacity:0},{opacity:1}],{duration:150,fill:"forwards"}).onfinish=()=>mid()}
 // from — іконка або точка, звідки росте коло; via — що закрити перед входом (радар)
 function enterStore(k,from,via){
- if(THEME===k&&!PNT)return;
+ if(THEME===k&&!PNT)return;BKG.store=via===closeRadar?"radar":"";
  let el=from&&from.getBoundingClientRect?from:null;if(el)el=el.querySelector(".slogo,.rd-a")||el;
  if(PAINT()&&!RM){paintIn(k,el,el?null:from,via);return}
  const f=()=>_enterStore(k,via?null:el);via?via(f):f();
@@ -1782,7 +1782,7 @@ function drawCap(){
 function _enterStore(k,from,quiet){
  const s=SBY[k],was=THEME;THEME=k;STORE=k;
  const L=$("listBand");L.classList.add("smode");L.classList.toggle("dk",DK(s));L.style.setProperty("--bc",BC(s));L.style.setProperty("--c",BC(s));
- setPaint();renderAll();drawCap();
+ setPaint();renderAll();drawCap();bkSoon();
  if(!was)scrollTo({top:0});
  if(RM)return;
  if(quiet){enterAnim();return}
@@ -1801,7 +1801,7 @@ function enterAnim(){if(RM)return;const g=$("grid");g.querySelectorAll(".card").
  g.classList.remove("enter");void g.offsetWidth;g.classList.add("enter");setTimeout(()=>g.classList.remove("enter"),1300)}
 function exitStore(after){
  if(!THEME)return;const L=$("listBand");
- const done=()=>{THEME="";STORE="";L.classList.remove("smode","dk");$("scap").innerHTML="";$("scap").style.height="";setPaint();renderAll();if(after)after()};
+ const done=()=>{THEME="";STORE="";L.classList.remove("smode","dk");$("scap").innerHTML="";$("scap").style.height="";setPaint();renderAll();if(after)after();bkSoon()};
  if(RM){done();return}
  if(PAINT()){paintOut(done);return}
  L.animate([{transform:"none",opacity:1},{transform:"translateY(40vh)",opacity:0}],{duration:280,easing:"cubic-bezier(.4,0,.6,1)"}).onfinish=()=>{done();
@@ -1839,7 +1839,7 @@ const CATS=[
  ["🛠","Інструменти й сад",["дриль","шуруповерт","викрутк","молоток","ключ ","інструмент","фарба","клей ","лопат","шланг","насіння для","добрив","горщик"]],
  ["🧸","Іграшки",["іграшк","ляльк","конструктор","машинк"]],["🎄","Новий рік",["новоріч","ялинк","гірлянд","санта","різдв"]],
 ].map(([e,n,k],i)=>({i,e,n,k:k.map(w=>w.toLowerCase())}));
-let CAT=null,MQ_SPEED=25;
+let CAT=null,MQ_SPEED=25;const BKG={cat:false,store:""};      // BKG — куди вертати з категорії й магазину (див. «кнопка Назад»)
 // підкатегорії: назва, ключові слова в назві товару (через |), запит для пошуку на сайтах магазинів
 const SUBS={
  "Молоко":[["Молоко","молоко|молочн","молоко"],["Вершки","вершк","вершки"],["Згущене","згущ","згущене молоко"],["Рослинне","рослинн|вівсяне молок|мигдальне молок|соєве молок","рослинне молоко"]],
@@ -1963,19 +1963,18 @@ function pickPromo(k,i){
  renderList();scrollTo({top:0});
 }
 // «Каталог» — окрема сторінка #cats: категорії з емодзі, поруч — скільки товарів
-function openCats(){if($("sheet").classList.contains("show"))closeSheet();if(location.hash!=="#cats")history.pushState({cats:1},"","#cats");catShow()}
+function openCats(){if($("sheet").classList.contains("show"))closeSheet();catShow()}
 let CATON=["tHome"];                              // яка кнопка дока світилася до каталогу
 function catShow(){const el=$("catp");if(el.classList.contains("on")){el.scrollTo({top:0,behavior:"smooth"});return}
  CATON=[...document.querySelectorAll(".tabs button.on")].map(b=>b.id);dockOn("tCats");$("catq").value="";
  el.classList.add("on");el.scrollTop=0;document.documentElement.style.overflow="hidden";catDraw()}
 function catHide(){const el=$("catp");if(!el.classList.contains("on"))return;el.classList.remove("on");dockOn(...CATON);document.documentElement.style.overflow=""}
-function catLeave(){if(location.hash==="#cats")history.replaceState(null,"",location.pathname+location.search);catHide()}
-addEventListener("popstate",()=>{location.hash==="#cats"?catShow():catHide()});
+function catLeave(){catHide()}
 document.querySelector(".tabs").addEventListener("click",e=>{const b=e.target.closest("button");if(b&&b.id!=="tCats"&&b.id!=="tCart")catLeave()},true);
 if(location.hash==="#cats")setTimeout(catShow,0);
 // «Статистика» — окрема сторінка #stats; малює її shopstats.js, який вантажиться лише при першому відкритті
 let STATON=["tHome"],STATJS=null;
-function openStats(){if($("sheet").classList.contains("show"))closeSheet();if(location.hash!=="#stats")history.pushState({stats:1},"","#stats");statShow()}
+function openStats(){if($("sheet").classList.contains("show"))closeSheet();statShow()}
 function statShow(){const el=$("statp");if(el.classList.contains("on")){el.scrollTo({top:0,behavior:"smooth"});return}
  track("tab",{tab:"stats"});STATON=[...document.querySelectorAll(".tabs button.on")].map(b=>b.id);dockOn("tStats");
  el.classList.add("on");el.scrollTop=0;document.documentElement.style.overflow="hidden";statRun()}
@@ -1983,8 +1982,7 @@ function statRun(){if(!READY){setTimeout(statRun,150);return}              // с
  if(!STATJS)STATJS=new Promise((ok,no)=>{const s=document.createElement("script");s.src="/shopstats.js";s.onload=ok;s.onerror=()=>{STATJS=null;s.remove();no()};document.head.appendChild(s)});
  STATJS.then(()=>STATS.show(),()=>{$("statIn").innerHTML='<div class="cmp-e">Не вдалося завантажити статистику<button onclick="statRun()">Спробувати ще</button></div>'})}
 function statHide(){const el=$("statp");if(!el.classList.contains("on"))return;el.classList.remove("on");dockOn(...STATON);document.documentElement.style.overflow=""}
-function statLeave(){if(location.hash==="#stats")history.replaceState(null,"",location.pathname+location.search);statHide()}
-addEventListener("popstate",()=>{location.hash==="#stats"?statShow():statHide()});
+function statLeave(){statHide()}
 document.querySelector(".tabs").addEventListener("click",e=>{const b=e.target.closest("button");if(b&&b.id!=="tStats"&&b.id!=="tCart")statLeave()},true);
 if(location.hash==="#stats")setTimeout(statShow,0);
 function catDraw(){
@@ -2001,18 +1999,18 @@ function catFind(v){
   c.subs.forEach(x=>{if(normT(x.n).includes(v)||x.k.some(w=>w.trim().startsWith(v)||v.startsWith(w.trim())))hit.push([c,x])})});
  $("catfound").innerHTML=hit.length?hit.slice(0,30).map(([c,x])=>`<button class="catb" onclick="pickCat(${c.i}${x?","+x.j:""})"><span class="ce">${c.e}</span><span class="cn">${esc(x?x.n:c.n)}<small>${x?esc(c.n):"уся категорія"}</small></span></button>`).join("")
   :'<div class="empty" style="grid-column:1/-1">Нічого не знайдено</div>'}
-function pickCat(i,sub){
+function pickCat(i,sub,g=i!=null&&$("catp").classList.contains("on")){
  catLeave();SUB=sub==null?null:sub;CPAGE=0;
- if(THEME){exitStore(()=>pickCat(i,sub));return}
+ if(THEME){exitStore(()=>pickCat(i,sub,g));return}
  if($("q").value||QV){$("q").value="";QV="";$("qx").classList.add("hidden");stopSearch()}
- REC=false;CAT=i;TAB="home";PROMOF=null;$("promoPage").classList.add("hidden");$("listBand").classList.remove("hidden");
+ BKG.cat=g;REC=false;CAT=i;TAB="home";PROMOF=null;$("promoPage").classList.add("hidden");$("listBand").classList.remove("hidden");
  $("homeTop").classList.remove("hidden");renderAll();
  dockOn(CAT!=null?"tCats":"tHome");catLive();
  scrollTo({top:CAT!=null?$("listBand").offsetTop-70:0,behavior:"smooth"});
 }
 function setCat(i){
  if(THEME){exitStore(()=>setCat(i));return}
- REC=false;CAT=CAT===i?null:i;renderAll();if(CAT==null&&$("tCats").classList.contains("on"))dockOn("tHome");
+ BKG.cat=false;REC=false;CAT=CAT===i?null:i;renderAll();if(CAT==null&&$("tCats").classList.contains("on"))dockOn("tHome");
  if(CAT!=null)scrollTo({top:$("listBand").offsetTop-70,behavior:"smooth"});
 }
 // рядок категорій повільно їде вліво; пальцем/мишкою можна гортати — тоді він на 3 с зупиняється
@@ -2692,11 +2690,8 @@ function openProduct(k){
 }
 // ══════════ радар: промінь обходить магазини й рахує, скільки товарів зі знижкою знайшов ══════════
 let RDT=[],RDW=0;const RDS=6;                              // таймери, ширина, секунд на оберт
-function openRadar(){if(location.hash!=="#radar")history.pushState({rd:1},"","#radar");radarShow()}
-function closeRadar(then){const f=typeof then==="function"?then:null;
- if(location.hash==="#radar"&&history.state&&history.state.rd){RDQ=!!f;if(f)addEventListener("popstate",()=>setTimeout(f,60),{once:true});history.back()}
- else{if(location.hash==="#radar")history.replaceState(null,"",location.pathname+location.search);radarHide(!!f);if(f)f()}}
-let RDQ=false;addEventListener("popstate",()=>{location.hash==="#radar"?radarShow():radarHide(RDQ);RDQ=false});
+function openRadar(){radarShow()}
+function closeRadar(then){const f=typeof then==="function"?then:null;radarHide(!!f);if(f)f()}
 // сторінка розкривається з кружечка радара на головній і згортається назад у нього
 let RDA=null;const rdTheme=c=>{const m=document.querySelector('meta[name="theme-color"]');if(m)m.content=c};
 function rdClip(open,done){const el=$("rdp"),b=document.querySelector("#stories .rst .lg"),r=b&&b.getBoundingClientRect();if(RDA){RDA.cancel();RDA=null}
@@ -2897,7 +2892,7 @@ async function openPhone(){
  try{draw()}catch(e){$("qr").innerHTML='<div class="note">Не вдалось намалювати QR — введи адресу вручну</div>'}
 }
 // big — на великому екрані вікно на весь екран (товар, кошик, сповіщення)
-function sheet(h,big){$("sheetIn").innerHTML=h;$("sheet").classList.toggle("big",!!big);$("shade").classList.remove("hidden");requestAnimationFrame(()=>{$("shade").classList.add("show");$("sheet").classList.add("show")});document.body.style.overflow="hidden"}
+function sheet(h,big){$("sheetIn").innerHTML=h;$("sheet").classList.toggle("big",!!big);$("shade").classList.remove("hidden");requestAnimationFrame(()=>{$("shade").classList.add("show");$("sheet").classList.add("show")});document.body.style.overflow="hidden";bkSoon()}
 function closeSheet(){$("shade").classList.remove("show");$("sheet").classList.remove("show");setTimeout(()=>$("shade").classList.add("hidden"),250);document.body.style.overflow=""}
 // тягнути шторку вниз — закрити
 (()=>{const sh=$("sheet");let y0=null;
@@ -2987,13 +2982,12 @@ let CMP={q:"",cat:"",sort:"n",store:"АТБ",p:0,n:0,L:[],D:null,err:false,busy:
 const cmpOff=()=>document.body.classList.contains("nocmp");
 function cmpTab(on){document.body.classList.toggle("nocmp",!on);try{localStorage.setItem("cmptab",on?"1":"0")}catch(e){}
  if(!on)cmpLeave();else if(location.hash==="#cmp")cmpShow()}
-function openCmp(){if(cmpOff())return;if($("sheet").classList.contains("show"))closeSheet();if(location.hash!=="#cmp")history.pushState({cmp:1},"","#cmp");cmpShow()}
+function openCmp(){if(cmpOff())return;if($("sheet").classList.contains("show"))closeSheet();cmpShow()}
 function cmpShow(){const el=$("cmp");if(cmpOff())return;if(el.classList.contains("on")){el.scrollTo({top:0,behavior:"smooth"});return}
  track("tab",{tab:"compare"});CMPON=[...document.querySelectorAll(".tabs button.on")].map(b=>b.id);dockOn("tCmp");
  el.classList.add("on");document.documentElement.style.overflow="hidden";if(!CMP.L.length)cmpLoad(0)}
 function cmpHide(){const el=$("cmp");if(!el.classList.contains("on"))return;el.classList.remove("on");dockOn(...CMPON);document.documentElement.style.overflow=""}
-function cmpLeave(){if(location.hash==="#cmp")history.replaceState(null,"",location.pathname+location.search);cmpHide()}
-addEventListener("popstate",()=>{location.hash==="#cmp"?cmpShow():cmpHide()});
+function cmpLeave(){cmpHide()}
 document.querySelector(".tabs").addEventListener("click",e=>{const b=e.target.closest("button");if(b&&b.id!=="tCmp"&&b.id!=="tCart")cmpLeave()},true);
 async function cmpLoad(p){const my=++CMPN;CMP.busy=true;CMP.err=false;if(!p){CMP.L=[];CMP.p=0}cmpRender();
  try{const r=await fetch("/api/compare?"+new URLSearchParams({q:CMP.q,cat:CMP.cat,sort:CMP.sort,store:CMP.store,p,a:3,v:DBV||""}));if(!r.ok)throw r.status;const d=await r.json();
@@ -3036,11 +3030,10 @@ let AIY=0;
 function aiShow(){if($("aip").classList.contains("on"))return;AIY=scrollY;$("aip").classList.add("on");document.body.classList.add("aiopen");$("aip").setAttribute("aria-hidden","false");document.documentElement.style.overflow=document.body.style.overflow="hidden";aiRender();track("tab",{tab:"ai"})}
 function aiHide(){if(!$("aip").classList.contains("on"))return;$("aip").classList.remove("on");document.body.classList.remove("aiopen");$("aip").setAttribute("aria-hidden","true");document.documentElement.style.overflow=document.body.style.overflow="";requestAnimationFrame(()=>scrollTo(0,AIY))}
 function aiTab(on){document.body.classList.toggle("noai",!on);try{localStorage.setItem("aitab",on?"1":"0")}catch(e){}
- if(!on&&(location.hash==="#ai"||$("aip").classList.contains("on"))){if(location.hash==="#ai")history.replaceState(null,"",location.pathname+location.search);aiHide()}}
+ if(!on)aiHide()}
 const aiOff=()=>document.body.classList.contains("noai");
-function openAi(){if(aiOff())return;if(location.hash!=="#ai")history.pushState({ai:1},"","#ai");aiShow()}
-function closeAi(){if(location.hash==="#ai"&&history.state&&history.state.ai)history.back();else{if(location.hash==="#ai")history.replaceState(null,"",location.pathname+location.search);aiHide()}}
-addEventListener("popstate",()=>{location.hash==="#ai"&&!aiOff()?aiShow():aiHide()});
+function openAi(){if(aiOff())return;aiShow()}
+function closeAi(){aiHide()}
 if(location.hash==="#ai"&&!aiOff())setTimeout(aiShow,0);
 let AICID=(()=>{try{return sessionStorage.getItem("aicid")||""}catch(e){return ""}})();
 function aiCid(){if(!AICID){AICID=Date.now().toString(36)+Math.random().toString(36).slice(2,8);try{sessionStorage.setItem("aicid",AICID)}catch(e){}}return AICID}
@@ -3390,7 +3383,7 @@ function closeShops(){const el=$("shopsPage");if(!el)return;el.classList.remove(
 function renderShops(){const box=$("spSecs");if(!box)return;const sec=(t,L)=>L.length?`<section class="sp-sec"><div class="sp-sh"><h2>${esc(t)}</h2><span class="n">${L.length}</span></div><div class="sp-grid">${L.map(s=>shAv(s)).join("")}</div></section>`:"";
  box.innerHTML=GROUPS.filter(g=>g.k).map(c=>sec(c.n,STORES.filter(s=>s.g===c.k))).join("")+sec("Без категорії",STORES.filter(s=>!GROUPS.some(g=>g.k&&g.k===s.g)))}
 document.addEventListener("click",e=>{const a=!EDSHOPS&&e.target.closest("#shopsPage .sp-av"),s=a&&SBY[a.dataset.k];if(!s)return;
- if(shOn(s)){closeShops();enterStore(s.k,null)}else toast(`«${s.t||s.l}» скоро — товарів ще немає`)});
+ if(shOn(s)){closeShops();enterStore(s.k,null);BKG.store="shops"}else toast(`«${s.t||s.l}» скоро — товарів ще немає`)});
 
 // ── які дії записуємо в статистику ──
 (()=>{const wrap=(name,fn)=>{const o=window[name];if(typeof o!=="function")return;window[name]=function(...a){try{fn(...a)}catch(e){}return o.apply(this,a)}};
@@ -3577,6 +3570,70 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
    setTimeout(finish,Math.max(maxEnd,C.uid+.5)*1000+80)}
   raf=requestAnimationFrame(frame)}
 })();
+// ══════════ кнопка «Назад» (Android, браузер, жест): вертає на крок назад, а не закриває сайт ══════════
+// Кожне відкрите вікно чи сторінка — один запис в історії браузера. Історію міняє лише цей блок: open…/close… просто
+// показують і ховають, а bkSync після натискання вирівнює кількість записів. Нове вікно = новий рядок у W.
+function bkSoon(){BK.soon()}
+const BK=(()=>{
+ if(parent!==window||!/^https?:/.test(location.protocol))return {soon(){}};       // у рамках адмінки історія спільна з адмінкою
+ const on=(id,c="on")=>{const e=$(id);return !!e&&e.classList.contains(c)&&!e.dataset.out},gm=()=>document.querySelector(".gm:not(.blk)");
+ let GR0=GROUP;                                       // відділ, з яким відкрили сайт: він не крок
+ // назва → [чи відкрите, закрити (g — вернути туди, звідки прийшли), адреса, відкрити]; «~» — сторінка, з якої прийшли, стоїть перед своєю
+ const W={
+  group:[()=>GROUP!==GR0&&!REC,()=>setGroup(GR0)],
+  recs:[()=>REC,()=>{REC=false;GROUP=GR0;renderAll();scrollTo({top:0})}],
+  promo:[()=>TAB==="promo"||!!PROMOF,()=>goTab("home")],
+  promof:[()=>!!PROMOF,g=>g?openPromos():0],
+  fav:[()=>TAB!=="home"&&TAB!=="promo",()=>goTab("home")],
+  "cat~":[()=>BKG.cat&&CAT!=null,()=>{}],
+  cat:[()=>CAT!=null,g=>{pickCat(null);if(g&&BKG.catWas)openCats()}],
+  "store~":[()=>!!BKG.store&&!!THEME,()=>{}],
+  store:[()=>!!THEME,g=>{const b=g&&BKG.store;exitStore(b==="shops"?openShops:b==="radar"?openRadar:null)}],
+  search:[()=>!!QV,()=>$("qx").click()],
+  page:[()=>CPAGE>0&&!!$("pager").innerHTML,()=>goPage(0)],
+  shops:[()=>on("shopsPage"),()=>closeShops()],
+  cats:[()=>on("catp"),()=>catHide(),"#cats",()=>openCats()],
+  stats:[()=>on("statp"),()=>statHide(),"#stats",()=>openStats()],
+  cmp:[()=>on("cmp"),()=>cmpHide(),"#cmp",()=>openCmp()],
+  radar:[()=>on("rdp"),()=>closeRadar(),"#radar",()=>openRadar()],
+  radar1:[()=>on("rdp")&&!!RDV,()=>{if(on("rdp"))radarDraw()}],
+  ai:[()=>on("aip"),()=>closeAi(),"#ai",()=>openAi()],
+  menu:[()=>on("smenu"),()=>closeStoreMenu()],
+  story:[()=>!!SV,()=>closeStory()],
+  sheet:[()=>on("sheet","show"),()=>closeSheet()],
+  a2h:[()=>!!$("a2D"),()=>a2hHide()],
+  db:[()=>!$("dbView").classList.contains("hidden"),()=>closeDbView()],
+  msg:[()=>!!gm(),()=>{const b=gm()&&(gm().querySelector(".gm-l")||gm().querySelector("button"));b&&b.click()}]};
+ let ORD=[],IDX=0,SELF=0,QUIET=0,T1=0,T2=0;             // відкрите за порядком; де ми в історії; чекаємо свій go(); пауза на анімацію
+ const base=location.pathname+location.search;
+ const url=n=>base+(ORD.slice(0,n).map(k=>W[k][2]).filter(Boolean).pop()||"");
+ function order(){if(!READY)GR0=GROUP;
+  ORD=ORD.filter(k=>W[k][0]());
+  for(const k in W)if(!ORD.includes(k)&&W[k][0]()){const o=k.endsWith("~")?ORD.indexOf(k.slice(0,-1)):-1;o<0?ORD.push(k):ORD.splice(o,0,k)}}
+ function sync(){
+  if(SELF||PNT||Date.now()<QUIET){soon(200);return}
+  if(!READY&&location.hash==="#cmp"&&!on("cmp"))return;                  // «Порівняння» ще чекає налаштувань сайту
+  order();const d=ORD.length;
+  if(d<IDX){const my=SELF=Date.now();setTimeout(()=>{if(SELF===my){SELF=0;IDX=(history.state||{}).bk||0}},600);history.go(d-IDX);return}
+  if(d>IDX){if(!IDX&&location.hash)history.replaceState({bk:0},"",base);
+   while(IDX<d){IDX++;history.pushState({bk:IDX},"",url(IDX))}}
+  else if(location.pathname+location.search+location.hash!==url(d))history.replaceState({bk:IDX},"",url(d))}
+ function soon(ms=60){clearTimeout(T1);T1=setTimeout(sync,ms)}
+ const byHash=()=>{for(const k in W)if(W[k][2]&&W[k][2]===location.hash&&!W[k][0]())W[k][3]()};
+ addEventListener("popstate",()=>{const i=(history.state||{}).bk;
+  if(SELF){SELF=0;IDX=i||0;soon();return}
+  if(i==null){IDX++;history.replaceState({bk:IDX},"");byHash();soon();return}         // адресу з # ввели вручну
+  const n=IDX-i;IDX=i;if(n<=0){byHash();soon();return}                                  // «Вперед»
+  if(PNT)PNT();order();
+  const C=ORD.splice(Math.max(0,ORD.length-n)).reverse();BKG.catWas=BKG.cat;
+  if(C.includes("store"))QUIET=Date.now()+450;
+  for(const k of C)W[k][1](!C.includes(k==="promof"?"promo":k+"~"));
+  soon()});
+ for(const t of ["click","touchend","keyup"])addEventListener(t,()=>{soon();clearTimeout(T2);T2=setTimeout(sync,800)},{capture:true,passive:true});
+ history.scrollRestoration="manual";
+ IDX=(history.state||{}).bk||0;history.replaceState({bk:IDX},"");
+ if(IDX)setTimeout(()=>{order();if(ORD.length<IDX)sync()},500);                       // сторінку перезавантажили: зайві записи прибрати
+ return {soon}})();
 </script>
 </body>
 </html>
