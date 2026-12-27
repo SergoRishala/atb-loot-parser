@@ -94,7 +94,10 @@ def api_guest():
         elif act == "leave":
             R.rpc("guest_leave", p_vid=vid)
         else:
-            return jsonify(R.rpc("guest_state", p_vid=vid) or {})
+            r = R.rpc("guest_state", p_vid=vid) or {}
+            if r.get("block") and R.S["is_admin"]():      # адмін заблокував власний браузер — показуємо, де це зняти
+                r["block"]["admin"] = 1
+            return jsonify(r)
         return jsonify({"ok": True})
     except Exception as e:
         R.S["log_event"]("warn", f"Повідомлення гостям: {type(e).__name__}: {str(e)[:200]}")
@@ -132,8 +135,7 @@ def api_admin_guest():
         elif act == "cancel":
             R.rpc("guest_cancel", p_msg=_int(d.get("id")), p_link=_int(d.get("link")))
         elif act == "block":
-            if R.rpc("guest_block", p_vid=vid, p_on=bool(d.get("on")), p_text=str(d.get("text") or "")) == "admin":
-                err = "У цьому браузері входили в адмінку, його не можна заблокувати"
+            R.rpc("guest_block", p_vid=vid, p_on=bool(d.get("on")), p_text=str(d.get("text") or ""))
         elif act == "split":
             R.rpc("guest_leave", p_vid=vid)
         else:

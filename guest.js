@@ -10,7 +10,7 @@
 .gm-c textarea{width:100%;box-sizing:border-box;min-height:92px;border:1.5px solid #d5d8dd;border-radius:14px;padding:12px;font:inherit;font-size:16px;margin:0 0 12px;resize:vertical}.gm-c textarea:focus{outline:none;border-color:#111}
 .gm-b{display:flex;gap:10px;flex-wrap:wrap}.gm-b button{flex:1 1 130px;min-height:50px;border-radius:25px;background:#111;color:#fff;font-weight:700;font-size:16px;border:0;cursor:pointer;padding:0 14px}
 .gm-b button.lt{background:#EFF1F3;color:#111}.gm-b button:disabled{opacity:.5}.gm-l{display:block;margin:12px auto 0;background:none;border:0;color:#6b7078;font:600 15px Inter,sans-serif;cursor:pointer;min-height:40px;padding:0 14px}
-.gm-e{color:#c1121f;font-size:14px;margin:0 0 10px}.gm-e:empty{display:none}.gm.blk .gm-c{text-align:center}
+.gm-e{color:#c1121f;font-size:14px;margin:0 0 10px}.gm-e:empty{display:none}.gm.blk .gm-c{text-align:center}.gm-a{color:#111;font-weight:700;display:inline-block;padding:10px;text-underline-offset:3px}
 .gshare{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:14px;color:#6b7078;padding:12px 4px}.gshare button{color:#111;font-weight:700;min-height:40px;text-decoration:underline;text-underline-offset:3px}`;
  document.head.appendChild(css);
  const post=async b=>{const r=await fetch("/api/guest",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({vid:TRK.vid,...b})}),d=await r.json();if(!r.ok||d.error)throw new Error(d.error||"Не вийшло");return d};
@@ -47,7 +47,7 @@
   const app=document.getElementById("app");
   if(!b){if(w){w.remove();document.documentElement.style.overflow="";if(app)app.inert=false}return}
   if(!w){w=document.createElement("div");w.id="gBlk";w.className="gm blk";document.body.appendChild(w)}
-  w.innerHTML=`<div class="gm-c" role="alert"><h2>Доступ до сайту закрито</h2><p class="gm-t">${esc(b.text||"Адміністратор обмежив доступ із цього пристрою.")}</p></div>`;
+  w.innerHTML=`<div class="gm-c" role="alert"><h2>Доступ до сайту закрито</h2><p class="gm-t">${esc(b.text||"Адміністратор обмежив доступ із цього пристрою.")}</p>${b.admin?`<a class="gm-a" href="/admin/analytics#v=${TRK.vid}">Зняти блокування в адмінці</a>`:""}</div>`;
   document.documentElement.style.overflow="hidden";if(app)app.inert=true}
 
  // ── спільний кошик: надсилаємо лише те, що змінилось відтоді, як востаннє звіряли (base) ──

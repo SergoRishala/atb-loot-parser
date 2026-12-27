@@ -152,11 +152,10 @@ begin
  if found then update guest_msgs set canceled=true where link_id=p_link and answered is null; end if;
 end $$;
 
--- себе (браузер, де входили в адмінку) заблокувати не можна
+-- заблокувати можна будь-кого, і браузер адміна теж: /admin не блокується, тож там завжди можна зняти
 create or replace function guest_block(p_vid text, p_on boolean, p_text text) returns text language plpgsql as $$
 begin
  if not p_on then delete from guest_blocks where vid=p_vid; return 'ok'; end if;
- if exists (select 1 from events where vid=p_vid and is_admin) then return 'admin'; end if;
  insert into guest_blocks(vid,text) values (p_vid,left(btrim(p_text),1000)) on conflict (vid) do update set text=excluded.text;
  return 'ok';
 end $$;
