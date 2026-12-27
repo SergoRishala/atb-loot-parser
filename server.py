@@ -5898,21 +5898,34 @@ def api_track():
     return "", 204
 
 
+_KEYS = re.compile(r"(AIza|AQ\.)[\w.-]*")            # ключ ШІ, якщо гість вставив його не в те поле
+
+
+def _mv_ok(r):
+    return isinstance(r, list) and len(r) > 1 and type(r[0]) is int and 0 <= r[0] < 864e5 and r[1] in _MV_KINDS
+
+
+_MV_KINDS = ("s", "v", "o", "c", "h", "r", "f", "i", "p", "g", "a")
+
+
 def _moves_row(mv, base):
-    """Гортання, рух пальця, набір у пошуку, товари на екрані й перемикання вікон для відтворення візиту: [[мс, вид, …], …], лише прості значення відомих видів."""
+    """Гортання, рух пальця, набір у пошуку, розмова з ШІ, товари на екрані й перемикання вікон для відтворення візиту: [[мс, вид, …], …], лише прості значення відомих видів."""
     L = mv.get("d") if isinstance(mv, dict) else None
     if not isinstance(L, list) or not L or not base["sid"]:
         return None
 
-    def val(v, deep=0):
+    def val(v, deep=0, lim=300):
         if v is None or isinstance(v, (bool, int)) or (isinstance(v, float) and v == v and abs(v) < 1e12):
             return v
         if isinstance(v, str):
-            return v.replace("\x00", "")[:300]
+            return _KEYS.sub("•••", v.replace("\x00", ""))[:lim]
         if isinstance(v, list) and deep < 2:
             return [val(x, deep + 1) for x in v[:24]]
         return None
-    out = [[val(x) for x in r[:12]] for r in L[:600] if isinstance(r, list) and len(r) > 1 and type(r[0]) is int and 0 <= r[0] < 864e5 and r[1] in ("s", "v", "o", "c", "h", "r", "f", "i", "p", "g")]
+    out = [[val(x) for x in r[:12]] for r in L[:600] if _mv_ok(r)]
+    for r, src in zip(out, (r for r in L[:600] if _mv_ok(r))):
+        if r[1] == "a" and len(r) > 4 and isinstance(src[4], str):      # повідомлення в розмові з ШІ довші за інші рядки
+            r[4] = val(src[4], lim=4000)
     if not out or len(json.dumps(out)) > 200000:
         return None
     now = datetime.now(timezone.utc)

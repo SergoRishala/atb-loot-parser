@@ -35,6 +35,12 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #7fb2
 .side p{margin:0;padding:0 18px 10px;font-size:13px;color:#a9afba}.ses{overflow:auto;overscroll-behavior:contain;padding:4px 10px calc(20px + env(safe-area-inset-bottom));flex:1;min-height:0}
 .s{display:block;width:100%;text-align:left;padding:12px;border-radius:14px}.s b{display:block;font-size:15.5px}.s span{font-size:13px;color:#a9afba}.s:hover{background:#262a31}.s.on{background:#fff;color:#14161a}.s.on span{color:#5b606a}
 .acts{padding:4px 0 10px 6px}.a{display:flex;gap:10px;width:100%;text-align:left;padding:8px;border-radius:10px;font-size:14px;color:#d5d9e0;min-height:36px}.a time{color:#a9afba;font-variant-numeric:tabular-nums;flex:none}.a span{min-width:0;overflow-wrap:anywhere}.a:hover{background:#262a31}.a.on{background:#2c4f96;color:#fff}.a.on time{color:#fff}
+.pick{position:fixed;inset:0;z-index:9;background:rgba(10,11,14,.82);display:flex;align-items:center;justify-content:center;padding:calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom))}
+.pk{width:min(480px,100%);max-height:100%;display:flex;flex-direction:column;background:#1c1f25;border-radius:24px;padding:20px;min-height:0}.pk h2{margin:0;font-size:20px;display:flex;justify-content:space-between;align-items:center;gap:8px}.pk h3{margin:16px 0 8px;font-size:14px;font-weight:600;color:#a9afba}
+.pd{display:flex;gap:8px;overflow-x:auto;padding:3px;margin:0 -3px;flex:none;scrollbar-width:thin}.pd button{flex:none;min-height:48px;padding:6px 14px;border-radius:14px;background:#262a31;text-align:center;font-weight:700}.pd small{display:block;font-weight:500;font-size:12px;color:#a9afba}.pd .on{background:#fff;color:#14161a}.pd .on small{color:#5b606a}
+.pt{display:flex;gap:8px;flex:none}.pt input{flex:1;min-width:0;height:50px;border:0;border-radius:14px;background:#262a31;color:#fff;font:inherit;font-size:18px;font-weight:700;padding:0 14px;color-scheme:dark}.go{height:50px;padding:0 20px;border-radius:14px;background:#fff;color:#14161a;font-weight:700;flex:none}
+.pv .s{background:#262a31;margin:0 0 8px}.pv .s:hover{background:#333842}
+.pn{margin:8px 0 0;font-size:13px;color:#a9afba;min-height:1.4em}.pv{overflow:auto;min-height:88px;overscroll-behavior:contain}
 .msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;color:#d5d9e0}
 @media(max-width:899px){.app{grid-template:auto minmax(0,1fr) auto/minmax(0,1fr);grid-template-areas:"top" "stage" "ctl"}.lst{display:flex}
  .side{position:fixed;left:0;right:0;bottom:0;height:72vh;height:72dvh;border-radius:22px 22px 0 0;transform:translateY(102%);visibility:hidden;transition:transform .25s,visibility 0s .25s;z-index:5;box-shadow:0 -10px 50px rgba(0,0,0,.6)}.side.on{transform:none;visibility:visible;transition:transform .25s}.side h2 button{display:flex}
@@ -46,12 +52,14 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #7fb2
 <body>
 <div class="app">
  <div class="top"><a class="ib" id="back" href="/admin/analytics" aria-label="Назад до гостя"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></a>
-  <div class="who"><b id="name">Відтворення візиту</b><span id="sub"></span></div></div>
+  <div class="who"><b id="name">Відтворення візиту</b><span id="sub"></span></div><button class="ib" id="cal" aria-label="Обрати дату й час" title="Обрати дату й час" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"><rect x="3.500" y="5" width="17" height="15.500" rx="3"/><path d="M3.500 10h17M8 2.800V6M16 2.800V6"/></svg></button></div>
  <div class="stage" id="stage"><div class="dev" id="dev" hidden><div class="in" id="in"><div id="fr"></div><div class="shield"></div><div class="fg" id="fg"></div><div class="veil" id="veil"></div><div class="day" id="day"></div></div></div><div class="cap" id="cap" role="status"></div><div class="msg" id="msg">Завантажую історію…</div></div>
  <div class="ctl"><div class="bar"><span id="clk">–</span><input type="range" id="sk" min="0" max="1000" value="0" aria-label="Місце у візиті"><span id="cnt"></span></div>
   <div class="btns"><button class="sp" id="sp" aria-label="Швидкість">1×</button><button class="ib" id="pv" aria-label="Попередній візит"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M18 5v14L8 12zM5 5h2.500v14H5z"/></svg></button><button class="play" id="pl" aria-label="Відтворити"></button><button class="ib" id="nx" aria-label="Наступний візит"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5v14l10-7zM16.500 5H19v14h-2.500z"/></svg></button><button class="ib lst" id="ls" aria-label="Список візитів"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11M4.500 6h.01M4.500 12h.01M4.500 18h.01"/></svg></button></div></div>
  <aside class="side" id="side" aria-label="Візити"><h2>Візити<button class="ib" id="sx" aria-label="Закрити"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></h2><p id="note"></p><div class="ses" id="ses"></div></aside>
 </div>
+<div class="pick" id="pick" role="dialog" aria-modal="true" aria-labelledby="pkh" hidden><div class="pk"><h2><span id="pkh">Що відтворити?</span><button class="ib" id="pkx" aria-label="Закрити"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></h2>
+ <h3>День</h3><div class="pd" id="pkd"></div><h3><label for="pkt">Почати з хвилини</label></h3><form class="pt" id="pkf"><input type="time" id="pkt" required><button class="go">▶ Відтворити</button></form><p class="pn" id="pkn"></p><h3>Або обери візит</h3><div class="pv" id="pkv"></div></div></div>
 <script>
 // Відтворення візитів гостя: /admin/replay?vid=…&t=…  Дії беремо з бази, а показуємо їх на справжньому сайті в рамці (replay-in.js усередині).
 const $=id=>document.getElementById(id),esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -77,15 +85,22 @@ const TABN={home:"головну",promos:"акції",ai:"ШІ-помічник�
 const say=x=>{const d=x.d||{},n=d.name?`«${d.name}»`:"товар";switch(x.k){
  case"tab":return "Відкриває "+(TABN[d.tab]||d.tab);case"store_open":return `Відкриває магазин ${d.store||""}`;case"story_open":return `Дивиться сторіс ${d.store||""}`;case"radar_store":return `На радарі відкриває ${d.store||""}`;
  case"product_open":return `Відкриває ${n}`;case"cart_add":return `Додає в кошик ${n}`;case"cart_remove":return `Прибирає з кошика ${n}`;
- case"search":return d.ai?"Пише ШІ-помічнику (текст не показуємо)":`Шукає «${d.q||""}»`+(d.from==="compare"?" у порівнянні":"");
+ case"search":return d.ai?"Пише ШІ-помічнику (текст тоді не записували)":`Шукає «${d.q||""}»`+(d.from==="compare"?" у порівнянні":"");
  case"category":return d.cat==="Рекомендації"?"Відкриває рекомендації":`Відкриває категорію ${d.cat??""}`;case"promo_open":return `Відкриває акцію ${d.store||""}`;case"page_next":return `Гортає на сторінку ${(+d.page||0)+1}`;
  case"store_menu":return `Відкриває меню ${d.store||"магазину"}`;case"out_click":return `Переходить на сайт ${d.host||""}`;case"alert_add":return `Ставить на радар «${d.t||""}»`;
- case"tap":return x.z==="ai"&&/^#ai/.test(x.key)?"Пише ШІ-помічнику (текст не показуємо)":/^#(fb|sg)/.test(x.key)?"Пише повідомлення (текст не показуємо)":/closeSheet|closeAi|closeShops|exitStore|#shade/.test(x.key)?"Закриває":x.key==="#q"?"Натискає на пошук":x.l?`Натискає «${x.l}»`:"Натискає";
- case"s":return "Гортає";case"i":return x.q?`Набирає «${x.q}»`:"Очищає пошук";case"c":return "Змінює налаштування списку";case"v":return "Повертає екран";case"type":return `Пише «${d.q}»`}return ACT[x.k]||x.k};
+ case"tap":return x.key==="#aiText"?"Натискає на поле ШІ-помічника":x.key==="#aiSend"?"Надсилає ШІ-помічнику":/^#(fb|sg)/.test(x.key)?"Пише повідомлення (текст не показуємо)":/closeSheet|closeAi|closeShops|exitStore|#shade/.test(x.key)?"Закриває":x.key==="#q"?"Натискає на пошук":x.l?`Натискає «${x.l}»`:"Натискає";
+ case"s":return "Гортає";case"i":return x.cmp===2?(x.q?`Пише ШІ-помічнику «${x.q}»`:"Стирає текст"):x.q?`Набирає «${x.q}»`:"Очищає пошук";
+ case"a":return !x.m?"Починає новий чат із ШІ":x.m.role==="user"?`Надсилає ШІ-помічнику «${x.m.text}»`:x.m.ask?`ШІ-помічник питає: ${x.m.ask.q}`:"ШІ-помічник відповів"+(x.m.products?`, товарів: ${x.m.products.length}`:"");case"c":return "Змінює налаштування списку";case"v":return "Повертає екран";case"type":return `Пише «${d.q}»`}return ACT[x.k]||x.k};
 
 const num=v=>typeof v==="number"&&isFinite(v)?v:null,pic=v=>/^(https:\/\/|\/)[^\s"'<>\\]*$/.test(v||"")?v:"";
+// повідомлення з розмови з ШІ → вигляд, який малює сам сайт; усе, що сайт вставляє без екранування, чистимо тут
+const str=v=>typeof v==="string"?v:"",lst=v=>Array.isArray(v)?v:[];
+function msg([,role,text,sum,opts,prods,q,sel,done]){text=str(text);if(role===0)return {role:"user",text};
+ if(role===2||role===3){const ok=v=>typeof v==="string"&&(role===2||/^[\w-]+$/.test(v));return {role:"ai",ask:{kind:role===3?"stores":"opt",q:text,o:lst(opts).filter(ok),sel:lst(sel).filter(ok)},done:!!done}}
+ const P=lst(prods).filter(r=>Array.isArray(r)&&/^[^\\"'<>]+$/.test(str(r[0]))).map(r=>({key:r[0],name:str(r[1]),store:str(r[2]),new_price:num(r[3]),old_price:r[4]>0&&r[4]<100?Math.round(num(r[3])/(1-r[4]/100)*100)/100:null,discount:num(r[4])||0,image:pic(r[5]),volume:str(r[6]),url:"",promo:"",category:"",unit_price:null}));
+ return {role:"ai",text,err:!!done&&!P.length,sum:esc(str(sum)),steps:sum?[{t:str(sum),st:"ok"}]:null,products:P.length?P:null,q:str(q).replace(/[\\'"<>]/g," ").trim()}}
 function build(R){
- const DIC={},by=new Map(),add=(sid,x)=>{x.t=+new Date(x.t);if(!x.t)return;x.sid=sid;let a=by.get(sid);if(!a)by.set(sid,a=[]);x.n=a.length;a.push(x)};
+ const DIC={},TALK=new Set(),by=new Map(),add=(sid,x)=>{x.t=+new Date(x.t);if(!x.t)return;x.sid=sid;let a=by.get(sid);if(!a)by.set(sid,a=[]);x.n=a.length;a.push(x)};
  for(const [t,sid,k,z,l,x,y,w] of R.tp||[])add(sid,{t,k:"tap",key:k,z:z||"",l:l||"",x,y,w,o:0});
  for(const [t,sid,k,d] of R.ev||[]){const D=d&&typeof d==="object"?d:{};add(sid,{t,k,d:D,o:1});
   if(D.key&&/^(product_open|cart_)/.test(k)){(PROD[D.key]=PROD[D.key]||[]).push({t:+new Date(t),name:D.name,store:D.store,price:D.price,disc:D.disc})}}
@@ -93,8 +108,9 @@ function build(R){
  for(const [t,sid,L] of R.mv||[]){mv.add(sid);const t0=+new Date(t);for(const r of Array.isArray(L)?L:[]){if(!Array.isArray(r))continue;const [dt,k,...a]=r,T=t0+dt;
   if(k==="s")add(sid,{t:T,k,el:a[0],top:a[1]||0,left:a[2]||0,an:a.slice(3),o:2});else if(k==="v")add(sid,{t:T,k,w:a[0],h:a[1],o:2});else if(k==="o")add(sid,{t:T,k,st:a[0],o:3});
   else if(k==="c")add(sid,{t:T,k,key:a[0],v:a[1],o:2});
-  else if(k==="i")add(sid,{t:T,k,cmp:a[0],q:String(a[1]??""),o:0});
+  else if(k==="i")add(sid,{t:T,k,cmp:+a[0],q:String(a[1]??""),o:0});
   else if(k==="f"){const p=[];for(const c of a.slice(1))if(Array.isArray(c))for(let i=0;i+2<c.length;i+=3)p.push([T+c[i],c[i+1],c[i+2]]);if(p.length)add(sid,{t:p[0][0],k,m:a[0],p,end:p[p.length-1][0],o:0})}
+  else if(k==="a"){TALK.add(sid);add(sid,{t:T,k,i:Math.max(0,Math.min(200,+(a[0]<0?a[1]:a[0])||0)),m:a[0]<0?null:msg(a),o:1})}
   else if(k==="p"){for(const r of a[0]||[])if(Array.isArray(r)&&r[1]){(DIC[sid]=DIC[sid]||[]).push([T,r[0],r[1]]);(PROD[r[1]]=PROD[r[1]]||[]).push({t:T,name:r[2],store:r[3],price:r[4],disc:r[5],image:/^(https:|\/)/.test(r[6])?r[6]:"",volume:r[7]})}}
   else if(k==="g"&&Array.isArray(a[2]))add(sid,{t:T,k,vn:a[0],g:String(a[1]),L:a[2].filter(Array.isArray),o:3});else if(k==="h")add(sid,{t:T,k,o:0});
   else if(k==="r"&&Array.isArray(a[2])){FND.push({t:T,q:a[0],n:a[1],L:a[2].filter(Array.isArray)});add(sid,{t:T,k,q:a[0],num:a[1],o:3})}}}
@@ -104,9 +120,11 @@ function build(R){
  for(const k in PROD){for(const p of PROD[k]){p.price=num(p.price);p.disc=num(p.disc)||0;p.name=String(p.name??"");p.store=String(p.store??"");p.volume=String(p.volume??"");p.image=pic(p.image)}PROD[k].sort((a,b)=>a.t-b.t)}
  for(const c of FND)for(const r of c.L){r[0]=String(r[0]);r[1]=String(r[1]??"");r[2]=String(r[2]??"");r[3]=num(r[3]);r[4]=num(r[4])||0;r[5]=pic(r[5]);r[6]=String(r[6]??"")}
  for(const [sid,A] of by){A.sort((a,b)=>a.t-b.t||a.o-b.o||a.n-b.n);const s=(R.sids||{})[sid]||[];
+  if(TALK.has(sid))for(let i=A.length-1;i>=0;i--)if(A[i].k==="search"&&A[i].d.ai)A.splice(i,1);      // текст уже є в самій розмові
   // набір запиту: перед кнопкою «Пошук», а не після неї
   const T=[];A.forEach((x,i)=>{if(x.k!=="search"||!x.d.q||x.d.ai)return;let j=i;
-   for(let n=i-1;n>=0&&A[n].k!=="search";n--)if(A[n].k==="i"){if(A[n].q.trim()===x.d.q.trim())return;break}      // набір записано по літерахfor(let n=i-1;n>=0&&x.t-A[n].t<1500;n--)if(A[n].k==="tap"&&/^#(qgo|qex)$/.test(A[n].key))j=n;
+   for(let n=i-1;n>=0&&A[n].k!=="search";n--)if(A[n].k==="i"&&A[n].cmp!==2){if(A[n].q.trim()===x.d.q.trim())return;break}      /* набір записано по літерах */
+   for(let n=i-1;n>=0&&x.t-A[n].t<1500;n--)if(A[n].k==="tap"&&/^#(qgo|qex)$/.test(A[n].key))j=n;
    if(A[j].key!=="#qex")T.push([j,{t:A[j].t-1,k:"type",d:x.d,sid}])});
   T.reverse().forEach(([j,x])=>A.splice(j,0,x));
   // шлях пальця, що закінчився натисканням, зайвий: натискання покаже себе саме
@@ -163,7 +181,7 @@ let PATH=0;function trail(x){const my=++PATH,P=x.p,f=$("fg"),t0=performance.now(
   f._p=p;f.style.transform=`translate(${p[0]}px,${p[1]}px)`;f.style.opacity=1;if(t<x.end)requestAnimationFrame(go);else if(!x.m){f.classList.remove("pr");PATH=0;setTimeout(()=>{if(!PATH&&f._p===p)f.style.opacity=0},180)}else PATH=0};go()}
 
 // звідки почати, щоб сторінка в цій точці була такою, як у гостя: останнє завантаження сайту в цьому ж сеансі
-function base(sj,ij){let n=0;for(let a=sj;a>=0;a--){if(SEG[a].sid!==SEG[sj].sid)continue;for(let b=a===sj?ij:SEG[a].items.length-1;b>=0;b--){if(["visit","page"].includes(SEG[a].items[b].k))return [a,b];if(++n>260)return [sj,Math.max(0,ij-60)]}}return [sj,0]}
+function base(sj,ij){let n=0;for(let a=sj;a>=0;a--){if(SEG[a].sid!==SEG[sj].sid)continue;for(let b=a===sj?ij:SEG[a].items.length-1;b>=0;b--){if(["visit","page"].includes(SEG[a].items[b].k))return [a,b];if(!["s","f","g","i","r","o"].includes(SEG[a].items[b].k)&&++n>400)return [sj,Math.max(0,ij-60)]}}return [sj,0]}
 
 async function title(t,s){$("day").innerHTML=`<b style="font-size:2.500em">${dDate(s.items[ii]?s.items[ii].t:s.t0)}</b><span style="font-size:1.700em;margin:.3em 0 .6em">${dTime(s.items[ii]?s.items[ii].t:s.t0)}</span><i id="dl"></i>`;
  await fade("veil",1,500);await sleep(500/speed);if(!live(t))throw 0;finger(null);$("dev").hidden=false;await fade("day",1,450)}
@@ -181,6 +199,7 @@ async function exec(t,s,i,ff){const x=s.items[i],T=ff?0:1/speed;if(x.w0!==W||x.h
   case"f":if(!ff)trail(x);return;
   case"g":rp.seen(x.g,x.L);return;
   case"i":{const p=rp.input(x.cmp,x.q);if(p&&!ff){cap(say(x));finger(null)}tapT=Date.now();return}
+  case"a":if(!rp.open("a"))await sleep(ff?20:400);rp.ai(x.i,x.m);if(!ff){cap(say(x));finger(null);await sleep(700*T)}return;
   case"page":if(!ff){cap(say(x));await fade("veil",1,250)}await boot(t,SEG.indexOf(s),i);if(!ff)await fade("veil",0,250);else rp.ff(true);return;
   case"leave":if(!ff){cap(say(x));finger(null);dim=true;await fade("veil",.72,350)}return;
   case"h":if(!ff)cap(say(x));return;
@@ -214,6 +233,21 @@ async function loop(t){for(;;){const s=SEG[si];
   if(!same){await goTo(si,0);return}
   await title(t,n);await sleep(1500/speed);size(n.items[0].w0,n.items[0].h0);dim=false;await reveal(t,n)}}
 
+// ── вибір дня, візиту або хвилини перед відтворенням ──
+let PD="",PT=null;const dKey=t=>new Date(t).toLocaleDateString("sv-SE",TZ),about=s=>{const c=k=>s.items.filter(x=>x.k===k).length,a=c("cart_add"),q=c("search"),m=s.items.filter(x=>x.k==="a"&&x.m&&x.m.role==="user").length;return [dur(s.t1-s.t0),q&&`${q} ${pl(q,"пошук","пошуки","пошуків")}`,a&&`у кошик ${a}`,m&&`до ШІ ${m}`].filter(Boolean).join(" · ")};
+// дії дня за Києвом: візит може тривати через північ, тоді він є в обох днях
+const inDay=d=>SEG.flatMap((s,j)=>{const i=s.items.findIndex(x=>dKey(x.t)===d);return i<0?[]:[{s,j,i,t:s.items[i].t}]});
+function near(v){const L=inDay(PD),m=t=>dTime(t);let best=null;for(const {s,j} of L)for(let i=0;i<s.items.length;i++){const x=s.items[i];if(dKey(x.t)===PD&&m(x.t)>=v&&["o","g","r","f"].indexOf(x.k)<0)return {j,i,t:x.t,ok:m(x.t)===v||s.items.some(y=>y.t<=x.t&&m(y.t)<=v&&i>0)};if(dKey(x.t)===PD)best={j,i,t:x.t,ok:false}}return best}
+function hint(){const v=$("pkt").value;PT=v?near(v):null;$("pkn").textContent=!PT?"":PT.ok?"":`О ${v} дій не було, почну з найближчої: ${dTime(PT.t)}`}
+function pick(day){PD=day||PD;const D=[...new Set(SEG.flatMap(s=>[dKey(s.t0),dKey(s.t1)]))].sort().reverse();if(!D.includes(PD))PD=D[0];
+ $("pkd").innerHTML=D.map(d=>{const L=inDay(d),n=L.length;return `<button type="button" data-d="${d}" class="${d===PD?"on":""}" aria-pressed="${d===PD}">${d.split("-").reverse().join(".")}<small>${n} ${pl(n,"візит","візити","візитів")}</small></button>`}).join("");
+ const L=inDay(PD);$("pkv").innerHTML=L.map(x=>`<button type="button" class="s" data-j="${x.j}" data-i="${x.i}"><b>${dTime(x.t)}</b><span>${about(x.s)}</span></button>`).join("");$("pkt").value=L.length?dTime(L[0].t):"";hint();
+ $("pkx").hidden=!rp;if($("pick").hidden){$("pick").hidden=false;if(playing){playing=false;btn()}}const e=$("pkd").querySelector(".on");if(e)e.scrollIntoView({block:"nearest",inline:"center"})}
+const start=(j,i)=>{$("pick").hidden=true;goTo(j,i)};
+$("cal").onclick=()=>pick(SEG[si]&&dKey(SEG[si].items[Math.min(ii,SEG[si].items.length-1)].t));$("pkx").onclick=()=>{$("pick").hidden=true};
+$("pkd").onclick=e=>{const b=e.target.closest("button");if(b)pick(b.dataset.d)};$("pkv").onclick=e=>{const b=e.target.closest("button");if(b)start(+b.dataset.j,+b.dataset.i)};
+$("pkt").oninput=hint;$("pkf").onsubmit=e=>{e.preventDefault();hint();if(PT)start(PT.j,PT.i)};
+
 // ── керування ──
 const PL='<svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>',PA='<svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h3.500v14H7zM13.500 5H17v14h-3.500z"/></svg>';
 function btn(){$("pl").innerHTML=playing?PA:PL;$("pl").setAttribute("aria-label",playing?"Пауза":"Відтворити");$("pv").disabled=!SEG.length;$("nx").disabled=si>=SEG.length-1}
@@ -221,7 +255,7 @@ let drag=false;
 function prog(){const s=SEG[si];if(!s)return;const x=s.items[Math.min(ii,s.items.length-1)];if(!drag){const p=ii?x.v/s.len*1000:0;$("sk").value=p;$("sk").style.setProperty("--p",p/10+"%")}$("clk").textContent=dSec(x.t);$("cnt").textContent=`${si+1} з ${SEG.length}`;
  $("sub").textContent=`${dDate(x.t)} о ${dTime(x.t)} · ${[s.dev,s.os,s.br].filter(v=>v&&v!=="?").join(", ")} · ${W}×${H}`}
 const shown=x=>!["o","r","type","f","g"].includes(x.k);
-function list(){$("ses").innerHTML=SEG.map((s,i)=>{const c=k=>s.items.filter(x=>x.k===k).length,a=c("cart_add"),q=c("search");return `<button class="s${i===si?" on":""}" data-s="${i}"${i===si?' aria-current="true"':""}><b>${dDate(s.t0)} о ${dTime(s.t0)}</b><span>${[dur(s.t1-s.t0),q&&`${q} ${pl(q,"пошук","пошуки","пошуків")}`,a&&`у кошик ${a}`].filter(Boolean).join(" · ")}</span></button>${i===si?`<div class="acts">${acts(s)}</div>`:""}`}).join("");
+function list(){$("ses").innerHTML=SEG.map((s,i)=>{return `<button class="s${i===si?" on":""}" data-s="${i}"${i===si?' aria-current="true"':""}><b>${dDate(s.t0)} о ${dTime(s.t0)}</b><span>${about(s)}</span></button>${i===si?`<div class="acts">${acts(s)}</div>`:""}`}).join("");
  const e=$("ses").querySelector(".s.on");if(e)$("ses").scrollTop=e.offsetTop-$("ses").offsetTop-6}
 // поруч стоять натискання і його наслідок — у списку досить наслідку; підряд гортання — один рядок
 function acts(s){let last="";return s.items.map((x,i)=>{if(!shown(x))return "";if(x.k==="s"){if(last==="s")return "";last="s"}else if(x.k==="i"){if(s.items.slice(i+1).find(y=>shown(y)&&y.k!=="s")?.k==="i")return "";last="i"}else{const p=s.items[i-1];if(x.k==="cart_open"&&p&&/^cart_(add|remove)$/.test(p.k)&&x.t-p.t<400)return "";if(x.k==="tap"&&s.items.slice(i+1,i+4).some(y=>y.o===1&&y.k!=="leave"&&y.t-x.t<1200))return "";last=x.k}
@@ -235,13 +269,13 @@ const at=(s,v)=>{const i=s.items.findIndex(x=>x.v/s.len*1000>=v);return i<0?s.it
 $("sk").onchange=e=>{drag=false;const v=+e.target.value;goTo(si,v<2?0:at(SEG[si],v),playing||!rp)};
 const side=v=>$("side").classList.toggle("on",v);$("ls").onclick=()=>side(true);$("sx").onclick=()=>side(false);$("stage").onclick=()=>{if($("side").classList.contains("on"))side(false);else toggle()};
 $("ses").onclick=e=>{const b=e.target.closest("button");if(!b)return;side(false);if(b.dataset.s)goTo(+b.dataset.s,0);else goTo(si,+b.dataset.i)};
-addEventListener("keydown",e=>{if(e.target.matches("input"))return;if(e.key===" "&&!e.target.matches("button,a")){e.preventDefault();toggle()}else if(e.key==="ArrowRight"&&si<SEG.length-1)goTo(si+1,0);else if(e.key==="ArrowLeft")goTo(si-1,0);else if(e.key==="Escape")side(false)});
+addEventListener("keydown",e=>{if(!$("pick").hidden){if(e.key==="Escape"&&rp)$("pick").hidden=true;return}if(e.target.matches("input"))return;if(e.key===" "&&!e.target.matches("button,a")){e.preventDefault();toggle()}else if(e.key==="ArrowRight"&&si<SEG.length-1)goTo(si+1,0);else if(e.key==="ArrowLeft")goTo(si-1,0);else if(e.key==="Escape")side(false)});
 
 (async()=>{btn();if(!VID){$("msg").textContent="Відкрий гостя в аналітиці й натисни «Відтворити»";return}
  try{const r=await fetch("/api/admin/an/replay?vid="+VID,{cache:"no-store"});if(r.status===401){location.href="/admin";return}const d=await r.json();if(!r.ok||d.error)throw new Error(d.error||"Сервер не відповів");build(d);
   $("name").textContent=d.name||"Гість "+VID.slice(0,6);if(!SEG.length){$("msg").textContent="У цього гостя ще немає дій, які можна показати";return}
   const old=SEG.filter(s=>!s.rec).length;$("note").textContent=old===SEG.length?"У цих візитах гортання ще не записувалося, тому воно приблизне. У нових буде точним.":old?"У старіших візитах гортання приблизне: тоді його ще не записували.":"Натисни на візит або дію, щоб перейти до них.";
-  const w=+P.get("t"),j=w?SEG.findIndex(s=>w>=s.t0-1000&&w<=s.t1+1000):-1;await goTo(w&&j>=0?j:0,0)}
+  const w=+P.get("t"),j=w?SEG.findIndex(s=>w>=s.t0-1000&&w<=s.t1+1000):-1;$("cal").hidden=false;if(j>=0)await goTo(j,0);else{$("msg").hidden=true;pick()}}
  catch(e){$("msg").hidden=false;$("msg").textContent="Не вдалося завантажити: "+(e.message||e)}})();
 </script>
 </body>

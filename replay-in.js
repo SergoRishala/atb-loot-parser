@@ -138,8 +138,10 @@ window.RP={
  seen(g,L){const c=g[0],box=c==="g"?$("grid"):q(`#${c==="b"?"bands":"sbands"}>.sband[data-k="${CSS.escape(g.slice(2))}"] .srail`);if(!box)return;const off=c==="g"&&$("pager").innerHTML?CPAGE*CP:0;
   if(L.every(([i,k])=>{const e=box.children[i-off];return !e||e.dataset.k===k||!findRow(k)}))return;
   if(c==="g"){const y=scrollY;renderList(true);scrollTo(0,y)}else bands($(c==="b"?"bands":"sbands"),c==="b"?W.b:W.s)},
+ // розмова з ШІ: повідомлення під номером i, як його бачив гість. Сам помічник тут нічого не питає й не шукає
+ ai(i,m){if(!m)AIM.length=Math.min(AIM.length,i);else{AIM[i]=m;for(let n=0;n<i;n++)AIM[n]??={role:"ai",text:"…"};if(m.role==="user"){$("aiText").value="";$("aiText").style.height=""}}AIKEY="-";AIKEYUI=false;AIHIST=false;aiRender();const b=$("aiMsgs");b.scrollTo({top:b.scrollHeight,behavior:FF?"auto":"smooth"})},
  // набір у пошуку літера за літерою
- input(cmp,text){const e=cmp?q("#cmp .cmp-q"):$("q");if(!e||text.trim().toLowerCase()==="admin")return null;e.value=text;e.dispatchEvent(new Event("input",{bubbles:true}));return point(e,.4,.5)},
+ input(cmp,text){if(cmp===2){const e=$("aiText");e.value=text;e.style.height="";e.style.height=Math.min(120,e.scrollHeight)+"px";return point(e,.4,.5)}const e=cmp?q("#cmp .cmp-q"):$("q");if(!e||text.trim().toLowerCase()==="admin")return null;e.value=text;e.dispatchEvent(new Event("input",{bubbles:true}));return point(e,.4,.5)},
  ready:async()=>{const t=Date.now();for(;;){try{if(READY&&(FULL||Date.now()-t>20000||!DBV&&Date.now()-t>3000))break}catch(e){}if(Date.now()-t>40000)throw new Error("Сайт не завантажився");await sleep(60)}await sleep(80)},
  // ціни на той момент, товари, яких уже немає, кошик і обране на початок візиту
  prep({prod,cart,fav}){let ch=0,gone=0;const old=(p,d)=>d>0&&d<100?Math.round(p/(1-d/100)*100)/100:null;
@@ -176,5 +178,7 @@ window.RP={
   if(e.type==="checkbox"){if(e.checked!==v)e.click()}else{e.value=v;e.dispatchEvent(new Event("input",{bubbles:true}));e.dispatchEvent(new Event("change",{bubbles:true}))}return true},
  name:k=>{const r=findRow(k);return r&&r.name},
  cart:()=>Object.fromEntries(Object.entries(CART).map(([k,c])=>[k,c.q])),
+ // відкрити екран за літерою стану, якщо він закритий; true — уже був відкритий
+ open(k){if(LAY[k][1]())return true;LAY[k][3]();land();return false},
  size:()=>dispatchEvent(new Event("resize"))};
 })();

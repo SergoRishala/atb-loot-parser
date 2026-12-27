@@ -1,5 +1,5 @@
 -- ── Історія дій: щоденні файли в закритому сховищі, у базі останні 31 день (history.py) ──
--- Файл дня = усі рядки events, taps, moves і guest_env за добу за Києвом. Тексти до ШІ-помічника у файл не потрапляють.
+-- Файл дня = усі рядки events, taps, moves і guest_env за добу за Києвом. Запити до ШІ з events і підписи натискань у ньому маскуються; самі розмови від 25.57 лежать у moves (вид a).
 -- День видаляється з бази лише через hist_drop: файл щойно прочитано і кількість рядків збігається з базою.
 insert into storage.buckets (id, name, public) values ('history','history',false) on conflict (id) do update set public=false;
 
