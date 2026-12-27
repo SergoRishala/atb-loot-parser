@@ -15,7 +15,7 @@ from flask import jsonify, request
 
 import radar as R
 
-KINDS = {"login": "🔐 Входи в адмінку й невірні паролі", "danger": "⚠️ Небезпечні дії в адмінці", "idea": "💡 Пропозиції магазинів",
+KINDS = {"login": "🔐 Входи в адмінку й невірні паролі", "danger": "⚠️ Небезпечні дії в адмінці", "idea": "💡 Пропозиції магазинів", "fb": "💬 Відгуки й побажання",
          "err": "🔴 Збої сайту", "live": "🚀 Наплив людей", "day": "🌙 Підсумок дня о 00:00"}
 H = R.H
 _errs = deque(maxlen=50)
@@ -154,6 +154,21 @@ def on_idea(name, text):
         return 0
     h = hashlib.md5(f"{name}|{text}".encode()).hexdigest()[:12]
     return tell("idea", f"💡 <b>Пропозиція магазину</b>\n\n<b>{H(name)}</b>" + (f"\n{H(text[:1500])}" if text else ""), f"idea:{day}:{h}", None, R.quiet())
+
+
+@safe
+def on_feedback(r):
+    """Відгук або побажання з кружечка «Контакти». Сам текст уже в базі, тож недоставлене повідомлення нічого не губить."""
+    day = kyiv().date().isoformat()
+    if R.count(f"meta?select=k&k=like.adm1:fb:{day}:*") >= 60:        # хтось спамить; решта чекає в адмінці
+        return 0
+    head = {"wish": "✨ Побажання", "bug": "🐞 Щось не працює"}.get(r["kind"], "💬 Відгук")
+    h = hashlib.md5(f"{r['ip_hash']}|{r['text']}".encode()).hexdigest()[:12]
+    kb = [("📥 Усі відгуки", R.site_url() + "/admin#fb")]
+    if r["vid"]:
+        kb.append(("👤 Хто це", R.site_url() + "/admin/analytics#v=" + r["vid"]))
+    return tell("fb", f"<b>{head}</b>\n\n{H(r['text'])}" + (f"\n\n↩️ Відповісти: {H(r['contact'])}" if r["contact"] else "") + f"\n\n<i>{H(r['device'])}</i>",
+                f"fb:{day}:{h}", R.ik(kb), R.quiet())
 
 
 def on_error(msg):

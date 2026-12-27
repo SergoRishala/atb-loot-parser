@@ -223,3 +223,11 @@ create table if not exists store_ideas (id bigint generated always as identity p
 alter table store_ideas enable row level security;
 revoke all on store_ideas from public, anon, authenticated;
 grant select, insert, delete on store_ideas to service_role;
+
+-- Відгуки й побажання гостей (кружечок «Контакти», contacts.py)
+create table if not exists feedback (id bigint generated always as identity primary key, at timestamptz not null default now(), kind text not null default 'review',
+ text text not null, contact text not null default '', vid text, ip_hash text, device text, seen boolean not null default false);
+create index if not exists feedback_at on feedback (at desc);
+alter table feedback enable row level security;
+revoke all on feedback from public, anon, authenticated;
+grant select, insert, update, delete on feedback to service_role;

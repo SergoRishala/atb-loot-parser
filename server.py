@@ -5750,7 +5750,7 @@ def queue_worker():
 _trk_rate = {}
 _TRK_SALT = os.environ.get("TRACK_SALT") or "akcii-" + (os.environ.get("VERCEL_PROJECT_ID") or "local")
 TRK_TYPES = {"visit", "page", "leave", "search", "search_done", "store_open", "story_open", "product_open", "cart_add", "cart_remove",
-             "cart_open", "tab", "category", "promo_open", "suggest_open", "sort_open", "page_next", "store_menu", "out_click", "alert_add", "tg_link", "a2h", "radar_store"}
+             "cart_open", "tab", "category", "promo_open", "suggest_open", "contacts_open", "sort_open", "page_next", "store_menu", "out_click", "alert_add", "tg_link", "a2h", "radar_store"}
 
 
 def ua_info(ua):
@@ -6062,7 +6062,7 @@ def api_an_admin():
 _ADMIN_ACTIONS = [("/api/admin/login", "Вхід в адмінку"), ("/admin/logout", "Вихід з адмінки"), ("/api/admin/db/clear", "Очищення бази"),
                   ("/api/admin/shops", "Зміна магазинів і категорій"), ("/api/admin/supabase/push", "Вивантаження бази в Supabase"),
                   ("/api/admin/supabase/test", "Перевірка звʼязку з Supabase"), ("/api/admin/supabase", "Ключі Supabase"),
-                  ("/api/admin/intro", "Налаштування заставки"), ("/api/admin/ui", "Звуки й кольори сайту"), ("/api/admin/dock", "Нижній док"), ("/api/admin/head", "Верхня шапка"), ("/api/admin/ai_", "Налаштування ШІ"), ("/api/admin/compare", "Вкладка «Порівняння»"), ("/api/admin/an/label", "Мітка відвідувача"), ("/api/admin/logs", "Журнал"),
+                  ("/api/admin/intro", "Налаштування заставки"), ("/api/admin/ui", "Звуки й кольори сайту"), ("/api/admin/dock", "Нижній док"), ("/api/admin/head", "Верхня шапка"), ("/api/admin/contacts", "Контакти на сайті"), ("/api/admin/feedback", "Відгуки гостей"), ("/api/admin/ai_", "Налаштування ШІ"), ("/api/admin/compare", "Вкладка «Порівняння»"), ("/api/admin/an/label", "Мітка відвідувача"), ("/api/admin/logs", "Журнал"),
                   ("/api/admin", "Дія в адмінці"), ("/api/job", "Запуск задачі"), ("/api/update", "Оновлення бази"),
                   ("/api/custom", "Магазин користувача"), ("/api/site", "Налаштування сайту"), ("/api/github", "Публікація на GitHub")]
 _SECRET_KEYS = re.compile(r"pass|key|token|secret|pw", re.I)
@@ -6079,7 +6079,7 @@ def _admin_action(path):
 def _log_admin(resp):
     try:
         p, m = request.path, request.method
-        if not ((m in ("POST", "PUT", "DELETE", "PATCH") and p.startswith("/api/") and p not in ("/api/track", "/api/suggest"))
+        if not ((m in ("POST", "PUT", "DELETE", "PATCH") and p.startswith("/api/") and p not in ("/api/track", "/api/suggest", "/api/feedback"))
                 or p == "/admin/logout"):
             return resp
         if p != "/api/admin/login" and not is_admin():
@@ -6597,7 +6597,7 @@ def _guard():
         return None
     if request.method in ("GET", "HEAD") and (p in _PUBLIC_OK or p.startswith(("/logos/", "/static/", "/icons/", "/sounds/"))):
         return None
-    if request.method == "POST" and p in ("/api/suggest", "/api/track", "/api/ai/chat", "/api/ai/plan", "/api/ai/pick", "/api/ai/ask", "/api/ai/check", "/api/ai/log"):   # пропозиція магазину і статистика — від будь-кого
+    if request.method == "POST" and p in ("/api/suggest", "/api/feedback", "/api/track", "/api/ai/chat", "/api/ai/plan", "/api/ai/pick", "/api/ai/ask", "/api/ai/check", "/api/ai/log"):   # пропозиція магазину і статистика — від будь-кого
         return None
     return jsonify({"error": "Це дія для адміністратора — увійди на /admin"}), 403
 AUTO_UPDATE_AT = (0, 1)                 # щодня о 00:01
@@ -7235,7 +7235,7 @@ def api_site():
     st = load_admin()["site"]
     it = get_intro()
     mq = ui_cfg()["mq"]
-    return jsonify({"marquee_speed": st.get("marquee_speed", 25) if mq is None else mq, "ai_chat": bool(ai_key()), "ai_tab": ai_enabled(), "cmp_tab": compare.enabled(), "dock": dock_cfg(), "head": head_cfg(),
+    return jsonify({"marquee_speed": st.get("marquee_speed", 25) if mq is None else mq, "ai_chat": bool(ai_key()), "ai_tab": ai_enabled(), "cmp_tab": compare.enabled(), "dock": dock_cfg(), "head": head_cfg(), "contacts": contacts.cfg(),
                     "ai_free": ai_cfg().get("key") == "site" and bool(ai_key()), "ai": bool((st.get("ai_key") or "").strip()) and not PUBLIC,
                     "public": PUBLIC, "admin": is_admin(), "intro": it["on"], "intro_cfg": it["cfg"], "ui": ui_cfg(),
                     "db": db_version()})
@@ -7534,6 +7534,8 @@ import notify  # noqa: E402  — миттєві сповіщення адмін�
 notify.init(app)
 import autoupd  # noqa: E402  — оновлення бази за розкладом
 autoupd.init(globals())
+import contacts  # noqa: E402  — кружечок «Контакти» і відгуки гостей
+contacts.init(globals())
 
 
 if __name__ == "__main__":

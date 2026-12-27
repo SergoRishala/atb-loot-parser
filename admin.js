@@ -24,14 +24,14 @@ function labelTables(){$("admin").querySelectorAll(".atable").forEach(t=>{const 
 const NAV=[["Головне",[["main","🏠","Огляд"],["upd","🔄","Оновлення"],["hist","🕘","Історія"]]],
  ["Сайт",[["head","🔝","Шапка сайту"],["dock","🧭","Нижній док"],["ai","🤖","ШІ-помічник"],["cmp","⚖️","Порівняння"],["snd","🔊","Звуки"],["look","🎨","Вигляд"]]],
  ["Товари",[["parser","🔎","Пошук на сайтах"],["goods","🛍","Товари в базі"],["shops","🏪","Магазини"]]],
- ["Люди",[["/admin/analytics","📊","Аналітика"],["/admin/heatmap","🔥","Теплова карта"],["tg","✈️","Telegram-бот"]]],
+ ["Люди",[["/admin/analytics","📊","Аналітика"],["/admin/heatmap","🔥","Теплова карта"],["fb","💬","Відгуки й контакти"],["tg","✈️","Telegram-бот"]]],
  ["Система",[["db","🗄","База й сервер"],["log","📜","Журнал"],["clear","🧹","Очищення"]]]];
 const PAGE={},NAME={};NAV.forEach(([,L])=>L.forEach(([k,i,n])=>NAME[k]=[i,n]));
 const BOT=["main","upd","dock","/admin/analytics"];
-let CUR="";
+let CUR="",FBN=0;                                      // FBN — скільки відгуків ще не прочитано
 function navMark(k){CUR=k;const[i,n]=NAME[k]||["",""];$("title").textContent=n;document.title=n+" · Адмін-панель";
  if(location.hash.slice(1)!==k)history.pushState(null,"","#"+k);
- $("nav").innerHTML=NAV.map(([t,L])=>`<div class="sep">${t}</div>`+L.map(([p,i,n])=>`<button class="${p===k?"on":""}" onclick="go('${p}')"><span>${i}</span>${n}</button>`).join("")).join("");
+ $("nav").innerHTML=NAV.map(([t,L])=>`<div class="sep">${t}</div>`+L.map(([p,i,n])=>`<button class="${p===k?"on":""}" onclick="go('${p}')"><span>${i}</span>${n}${p==="fb"?`<em class="nb" ${FBN?"":"hidden"}>${FBN}</em>`:""}</button>`).join("")).join("");
  const more=!BOT.includes(k);
  $("bot").innerHTML=BOT.map(p=>`<button class="${p===k?"on":""}" onclick="go('${p}')"><span>${NAME[p][0]}</span>${p==="dock"?"Док":NAME[p][1]}</button>`).join("")+
   `<button class="${more?"on":""}" onclick="menu(true)" aria-haspopup="true"><span>${more?i:"☰"}</span>${more?esc(n.split(/[ -]/)[0]):"Ще"}</button>`}
@@ -109,7 +109,7 @@ PAGE.hist=a=>{const runs=a.runs||[],S=a.searches||[];
 let H=null,HB=null,HSEL="",HL=[],HDR=null;           // H — у редакторі, HB — відповідь сервера, HL — кружечки по порядку
 const HRS=[["🔍 Пошук",[["sw","Довжина",55,100,1,"%"],["sh","Висота",70,150,5,"%"]]],["↕️ Кнопка сортування",[["btn","Розмір кнопки",60,160,5,"%"],["ic","Розмір іконки",60,160,5,"%"]]],
  ["↔️ Відступи",[["gap","Між пошуком і кнопкою",0,40,1," px"],["side","Від країв екрана",0,40,1," px"],["top","Зверху",0,60,1," px"],["down","Від пошуку до магазинів",5,70,1," px"]]],["🏪 Кружечки магазинів",[["st","Розмір",60,140,5,"%"],["sgap","Відстань між ними",0,40,1," px"]]]];
-const HSPN={radar:["📡","Радар"],tg:["✈️","Telegram"],add:["➕","Запропонувати"]};
+const HSPN={radar:["📡","Радар"],tg:["✈️","Telegram"],add:["➕","Запропонувати"],ct:["💬","Контакти"]};
 PAGE.head=()=>'<div class="wait">Завантажую шапку…</div>';
 AFTER.head=async()=>{try{HB=await getJ("/api/admin/head")}catch(e){$("admin").innerHTML=`<div class="err">${esc(e.message)}</div>`;return}
  if(CUR!=="head")return;H=HB.head;HL=[];HSEL="";DOCKDIRTY=false;
@@ -327,6 +327,37 @@ function shWait(f,n){if(!SHNEW||$("shf")!==f)return;const w=f.contentWindow;let 
  if(ok){SHNEW=false;w.spCat()}else if(n<80)setTimeout(()=>shWait(f,n+1),200)}
 AFTER.shops=async()=>{shTab(SHT);const f=$("shf");if(f)f.onload=()=>shWait(f,0);try{const d=await getJ("/api/admin/suggestions"),L=d.items||[];if(!$("sugBox"))return;$("sugN").textContent=L.length||"";$("sugBox").className="";
  $("sugBox").innerHTML=L.length?L.map(x=>`<div class="sug"><b>${esc(x.name)}</b><small>${fmtDate(x.at)}</small>${x.text?`<p>${esc(x.text)}</p>`:""}</div>`).join(""):'<div class="empty">💌<p>Поки нічого не пропонували.</p></div>'}catch(e){if($("sugBox"))$("sugBox").textContent="Не вдалося завантажити: "+e.message}};
+
+// ── відгуки гостей і контакти (contacts.py) ──
+let FBT="in",CT=null;
+const FBKN={review:"💬 Відгук",wish:"✨ Побажання",bug:"🐞 Не працює"};
+const CTN={telegram:["Telegram","@нік"],instagram:["Instagram","@нік"],tiktok:["TikTok","@нік"],facebook:["Facebook","нік або посилання"],viber:["Viber","+380…"],whatsapp:["WhatsApp","+380…"],phone:["Телефон","+380…"],email:["Пошта","name@example.com"],site:["Сайт","https://…"]};
+function fbBadge(n){FBN=n;document.querySelectorAll(".nb").forEach(e=>{e.textContent=n;e.hidden=!n})}
+getJ("/api/admin/feedback?count=1").then(d=>{if(CUR!=="fb")fbBadge(d.new)}).catch(()=>{});
+PAGE.fb=()=>`<div class="seg shseg" role="tablist"><button data-t="in" onclick="fbTab('in')">💬 Відгуки <span id="fbN" class="cnt"></span></button><button data-t="ct" onclick="fbTab('ct')">📇 Мої контакти</button></div>
+ <div data-p="in">${card("💬 Що пишуть гості",'<div id="fbBox" class="mut">Завантажую…</div>')}</div><div data-p="ct"><div id="ctBox" class="wait">Завантажую…</div></div>`;
+function fbTab(t){FBT=t;document.querySelectorAll("#admin [data-p]").forEach(e=>e.hidden=e.dataset.p!==t);document.querySelectorAll(".shseg button").forEach(b=>{b.classList.toggle("on",b.dataset.t===t);b.setAttribute("aria-selected",b.dataset.t===t)})}
+AFTER.fb=()=>{fbTab(FBT);fbLoad();ctLoad()};
+async function fbLoad(){let d;try{d=await getJ("/api/admin/feedback")}catch(e){if($("fbBox"))$("fbBox").textContent="Не вдалося завантажити: "+e.message;return}
+ const b=$("fbBox"),L=d.items;if(!b)return;b.className="";$("fbN").textContent=d.new||"";
+ b.innerHTML=L.length?L.map(x=>`<div class="sug ${x.seen?"":"new"}"><b>${FBKN[x.kind]||FBKN.review}</b><small>${fmtDate(x.at)} · ${esc(x.device||"")}</small><p>${esc(x.text)}</p>${x.contact?`<p class="fbc">↩️ ${esc(x.contact)}</p>`:""}
+  <div class="fba">${x.vid?`<a class="btnlink" href="/admin/analytics#v=${esc(x.vid)}">👤 Хто це</a>`:""}<button class="gray sm" onclick="fbDel(${+x.id})">🗑 Видалити</button></div></div>`).join("")
+  :'<div class="empty">💬<p>Відгуків поки немає. Нові з\'являться тут і прийдуть тобі в Telegram.</p></div>';
+ if(d.new&&await post("/api/admin/feedback",{action:"read",id:L[0].id},""))fbBadge(0);else fbBadge(d.new)}
+async function fbDel(i){if(confirm("Видалити цей відгук назавжди?")&&await post("/api/admin/feedback",{action:"del",id:i},"Видалено"))fbLoad()}
+async function ctLoad(){try{CT=(await getJ("/api/admin/contacts")).contacts}catch(e){if($("ctBox"))$("ctBox").innerHTML=`<div class="err">${esc(e.message)}</div>`;return}ctDraw()}
+function ctCh(){DOCKDIRTY=true;$("ctbar").classList.add("dirty");$("ctbt").textContent="Є незбережені зміни"}
+function ctDraw(){const b=$("ctBox");if(!b)return;b.className="grid g2";
+ b.innerHTML=`${card("📇 Де тебе знайти",`<p class="mut">Це побачать усі відвідувачі сайту в кружечку «Контакти».</p><div>${CT.items.map((x,i)=>`<div class="ctr"><select aria-label="Вид контакту" onchange="CT.items[${i}].t=this.value;ctCh();ctDraw()">${Object.keys(CTN).map(k=>`<option value="${k}" ${k===x.t?"selected":""}>${CTN[k][0]}</option>`).join("")}</select>
+   <input value="${esc(x.v)}" maxlength="200" placeholder="${CTN[x.t][1]}" aria-label="Контакт" oninput="CT.items[${i}].v=this.value;ctCh()"><input value="${esc(x.l)}" maxlength="40" placeholder="Підпис, можна порожній" aria-label="Підпис" oninput="CT.items[${i}].l=this.value;ctCh()">
+   <span><button class="gray sm" ${i?"":"disabled"} onclick="ctUp(${i})" aria-label="Вище">↑</button><button class="gray sm" onclick="CT.items.splice(${i},1);ctCh();ctDraw()" aria-label="Прибрати контакт">🗑</button></span></div>`).join("")||'<p class="mut">Поки жодного. На сайті зараз видно лише форму для відгуку.</p>'}</div>
+  <button class="gray hadd" ${CT.items.length<12?"":"disabled"} onclick="CT.items.push({t:'telegram',v:'',l:''});ctCh();ctDraw()">＋ Додати контакт</button>`)}
+ ${card("💬 Кружечок на сайті",`<div class="srow"><span class="grow">Показувати кружечок</span>${sw(CT.on,"CT.on=this.checked;ctCh()","Показувати кружечок")}</div>
+  <label class="ctf">Назва<input value="${esc(CT.title)}" maxlength="24" oninput="CT.title=this.value;ctCh()"></label><label class="ctf">Кілька слів про себе<textarea rows="4" maxlength="500" placeholder="Можна залишити порожнім" oninput="CT.text=this.value;ctCh()">${esc(CT.text)}</textarea></label>
+  <p class="mut">Місце кружечка змінюється в розділі «Шапка сайту».</p>`)}
+ <div class="savebar ${DOCKDIRTY?"dirty":""}" id="ctbar" data-full><span id="ctbt">${DOCKDIRTY?"Є незбережені зміни":"Усе збережено"}</span><button onclick="ctSave()">💾 Зберегти на сайт</button></div>`}
+function ctUp(i){const L=CT.items;[L[i-1],L[i]]=[L[i],L[i-1]];ctCh();ctDraw()}
+async function ctSave(){CT.items=CT.items.filter(x=>x.v.trim());const d=await post("/api/admin/contacts",CT);if(d){CT=d.contacts;DOCKDIRTY=false}if(CUR==="fb")ctDraw()}
 
 // ── Telegram ──
 PAGE.tg=()=>'<div id="tgBox"><div class="wait">Перевіряю бота…</div></div>';
