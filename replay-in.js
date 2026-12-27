@@ -121,12 +121,30 @@ const DO={
  a2h:async()=>openA2H()};
 function after(k){refreshCard(k);if(q("#sheetIn .cst, #sheetIn .empty")&&cls("sheet","show")&&!q("#sheetIn .pd"))openCart();const b=$("pdAdd");if(b&&CART[k]&&String(b.getAttribute("onclick")).includes(k))b.textContent=`✓ У кошику (${CART[k].q})`}
 
+// ── товари, які гість бачив: W.b і W.s — смуги магазинів (головна і пошук), W.g — список. {ключ смуги: {місце: ключ товару}} ──
+let W={b:{},s:{},g:{}};
+const mix=(L,m)=>{if(!m)return L;const ks=Object.keys(m);if(!ks.length)return L;const at=new Map();for(const i of ks){const r=BYK.get(m[i])||findRow(m[i]);if(r)at.set(+i,r)}
+ const used=new Set([...at.values()].map(r=>r.key)),rest=L.filter(r=>!used.has(r.key)),out=[];let j=0;
+ for(let i=0;at.size||j<rest.length;i++){if(at.has(i)){out.push(at.get(i));at.delete(i)}else if(j<rest.length)out.push(rest[j++]);else{const n=Math.min(...at.keys());out.push(at.get(n));at.delete(n)}}return out};
+addEventListener("DOMContentLoaded",()=>{const f0=window.filtered,b0=window.renderBands;
+ window.filtered=function(){return mix(f0.apply(this,arguments),W.g)};
+ window.renderBands=function(el){b0.apply(this,arguments);const w=el.id==="bands"?W.b:el.id==="sbands"?W.s:null;if(w)bands(el,w)}});
+function bands(el,w){for(const b of el.querySelectorAll(":scope>.sband")){const m=w[b.dataset.k];if(!m)continue;const rail=b.querySelector(".srail"),L=[...rail.children].map(c=>c.dataset.k&&findRow(c.dataset.k)).filter(Boolean);
+ patchKids(rail,mix(L,m),r=>fcard(r),rail.querySelector(".allc"));for(const c of rail.children)c.style.setProperty("--i",0)}}
+
 window.RP={
+ // товари наступного екрана; якщо він уже намальований інакше — перемалювати на місці
+ want(w){W=w},
+ seen(g,L){const c=g[0],box=c==="g"?$("grid"):q(`#${c==="b"?"bands":"sbands"}>.sband[data-k="${CSS.escape(g.slice(2))}"] .srail`);if(!box)return;const off=c==="g"&&$("pager").innerHTML?CPAGE*CP:0;
+  if(L.every(([i,k])=>{const e=box.children[i-off];return !e||e.dataset.k===k||!findRow(k)}))return;
+  if(c==="g"){const y=scrollY;renderList(true);scrollTo(0,y)}else bands($(c==="b"?"bands":"sbands"),c==="b"?W.b:W.s)},
+ // набір у пошуку літера за літерою
+ input(cmp,text){const e=cmp?q("#cmp .cmp-q"):$("q");if(!e||text.trim().toLowerCase()==="admin")return null;e.value=text;e.dispatchEvent(new Event("input",{bubbles:true}));return point(e,.4,.5)},
  ready:async()=>{const t=Date.now();for(;;){try{if(READY&&(FULL||Date.now()-t>20000||!DBV&&Date.now()-t>3000))break}catch(e){}if(Date.now()-t>40000)throw new Error("Сайт не завантажився");await sleep(60)}await sleep(80)},
  // ціни на той момент, товари, яких уже немає, кошик і обране на початок візиту
  prep({prod,cart,fav}){let ch=0,gone=0;const old=(p,d)=>d>0&&d<100?Math.round(p/(1-d/100)*100)/100:null;
   for(const [k,p] of Object.entries(prod)){const r=findRow(k);
-   if(!r){gone++;BYK.set(k,{key:k,name:p.name||"Товар",store:p.store||"",new_price:p.price??null,old_price:old(p.price,p.disc),discount:p.disc||0,image:p.image||"",volume:"",url:"",promo:"",category:"",unit_price:null,_gone:1});continue}
+   if(!r){gone++;BYK.set(k,{key:k,name:p.name||"Товар",store:p.store||"",new_price:p.price??null,old_price:old(p.price,p.disc),discount:p.disc||0,image:p.image||"",volume:p.volume||"",url:"",promo:"",category:"",unit_price:null,_gone:1});continue}
    if(p.price!=null&&Math.abs(r.new_price-p.price)>.009){ch++;r.new_price=p.price;r.old_price=old(p.price,p.disc);r.discount=p.disc||0;r.unit_price=null}}
   CART={};for(const [k,n] of Object.entries(cart)){const r=findRow(k);if(r&&n>0)CART[k]={q:n,r:cartSnap(r),p0:r.new_price,t:Date.now(),db:1}}
   FAV={};for(const k of fav)FAV[k]=1;LS.set("cart",CART);LS.set("fav",FAV);badges();renderAll();scrollTo(0,0);return {ch,gone}},

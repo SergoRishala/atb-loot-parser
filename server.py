@@ -5899,7 +5899,7 @@ def api_track():
 
 
 def _moves_row(mv, base):
-    """Гортання й перемикання екранів для відтворення візиту: [[мс, вид, …], …], лише прості значення відомих видів."""
+    """Гортання, рух пальця, набір у пошуку, товари на екрані й перемикання вікон для відтворення візиту: [[мс, вид, …], …], лише прості значення відомих видів."""
     L = mv.get("d") if isinstance(mv, dict) else None
     if not isinstance(L, list) or not L or not base["sid"]:
         return None
@@ -5912,7 +5912,7 @@ def _moves_row(mv, base):
         if isinstance(v, list) and deep < 2:
             return [val(x, deep + 1) for x in v[:24]]
         return None
-    out = [[val(x) for x in r[:8]] for r in L[:400] if isinstance(r, list) and len(r) > 1 and type(r[0]) is int and 0 <= r[0] < 864e5 and r[1] in ("s", "v", "o", "c", "h", "r")]
+    out = [[val(x) for x in r[:12]] for r in L[:600] if isinstance(r, list) and len(r) > 1 and type(r[0]) is int and 0 <= r[0] < 864e5 and r[1] in ("s", "v", "o", "c", "h", "r", "f", "i", "p", "g")]
     if not out or len(json.dumps(out)) > 200000:
         return None
     now = datetime.now(timezone.utc)
@@ -6172,7 +6172,7 @@ def api_an_replay():
     """Усі записані дії гостя по порядку: з них replay.html відтворює візити на справжньому сайті."""
     vid = re.sub(r"[^a-z0-9]", "", request.args.get("vid", ""))[:24]
     try:
-        return jsonify(_rpc("an_replay", p_vid=vid) or {})
+        return history.packed(history.replay(vid))
     except Exception as e:
         return jsonify({"error": str(e)[:300]}), 502
 
@@ -6890,7 +6890,7 @@ def _guard():
         return Response(_LOGIN_HTML, mimetype="text/html; charset=utf-8")
     if p.startswith("/api/admin"):
         return jsonify({"error": "Потрібен пароль адміністратора"}), 401
-    if not PUBLIC or p in ("/api/tg", "/api/watch", "/api/widget", "/api/cron/alerts", "/api/cron/admin", "/api/cron/compare", "/api/cron/update"):   # бот, сповіщення відвідувачів і перевірка за розкладом
+    if not PUBLIC or p in ("/api/tg", "/api/watch", "/api/widget", "/api/cron/alerts", "/api/cron/admin", "/api/cron/compare", "/api/cron/update", "/api/cron/history"):   # бот, сповіщення відвідувачів і перевірка за розкладом
         return None
     if request.method in ("GET", "HEAD") and (p in _PUBLIC_OK or p.startswith(("/logos/", "/static/", "/icons/", "/sounds/"))):
         return None
@@ -7860,6 +7860,8 @@ import cast  # noqa: E402  — розсилка гостям, «Вхідні», 
 cast.init(app)
 import autoupd  # noqa: E402  — оновлення бази за розкладом
 autoupd.init(globals())
+import history  # noqa: E402  — щоденні файли історії дій, у базі лише 31 день
+history.init(globals())
 import contacts  # noqa: E402  — кружечок «Контакти» і відгуки гостей
 contacts.init(globals())
 

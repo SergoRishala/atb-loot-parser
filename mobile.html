@@ -1254,7 +1254,7 @@ body.shopson .shade{z-index:701}body.shopson .sheet{z-index:702}body.shopson .to
   <form class="sform" id="sform" action="javascript:void 0" onsubmit="event.preventDefault();doSearch();return false"><label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
    <input id="q" placeholder="Пошук товарів або брендів" autocomplete="off" enterkeyhint="search"><button type="button" class="clr hidden" id="qx" aria-label="Очистити">✕</button><button type="button" class="sgo ex hidden" id="qex">Точний</button><button type="submit" class="sgo" id="qgo">Пошук</button></label></form>
   <button class="round" onclick="openSort()" aria-label="Сортувати"><svg id="sortIc" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#222" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/></svg><span class="dot hidden" id="sortDot"></span></button>
-  <span class="sver" id="sver" title="Версія сайту">v 25.53</span>
+  <span class="sver" id="sver" title="Версія сайту">v 25.54</span>
  </div>
  <div id="dbView" class="dbv hidden"><div class="dbv-h"><b>🗄 База товарів</b><input id="dbq" placeholder="Пошук у базі: назва, магазин, акція…" oninput="dbRender(0)" autocomplete="off">
   <select id="dbs" onchange="dbRender(0)"></select><span id="dbn" class="dbn"></span><button class="xbtn" onclick="closeDbView()">✕</button></div>
@@ -2066,7 +2066,7 @@ function openContacts(){track("contacts_open",{});FBC="review";
   <label class="af">Куди тобі відповісти <small>(необов'язково)</small><input id="fbCon" maxlength="120" autocomplete="off" placeholder="@нік, телефон або пошта"></label>
   <button class="btn" id="fbGo" onclick="fbSend()">Надіслати</button><p class="dinfo"><button type="button" onclick="dataInfo()">Які дані збирає сайт</button></p></div>`);fbKind(FBC)}
 function dataInfo(){sheet(`<div class="sh-h"><h3>Які дані збирає сайт</h3><button class="xbtn" onclick="closeSheet()" aria-label="Закрити">✕</button></div>
- <div class="sh-b dlist"><p><b>Що робиш на сайті:</b> пошуки й що вони показали, відкриті магазини й товари, кошик, натискання, гортання, перемикання екранів. З цього ми можемо відтворити візит крок за кроком. Розмови з ШІ й тексти повідомлень до цього запису не потрапляють.</p><p><b>Пристрій:</b> модель, система, браузер, розмір екрана, мова, часовий пояс, світла чи темна тема, тип з'єднання, чи дозволено сповіщення.</p>
+ <div class="sh-b dlist"><p><b>Що робиш на сайті:</b> пошуки (і те, що набираєш у полі пошуку) та що вони показали, які товари були на екрані, відкриті магазини й товари, кошик, натискання, рух пальця або мишки, гортання, перемикання екранів. З цього ми можемо відтворити візит крок за кроком. Розмови з ШІ й тексти повідомлень до цього запису не потрапляють.</p><p><b>Пристрій:</b> модель, система, браузер, розмір екрана, мова, часовий пояс, світла чи темна тема, тип з'єднання, чи дозволено сповіщення.</p>
  <p><b>Заряд батареї:</b> лише поки сайт відкритий, і лише якщо браузер його показує.</p><p><b>Місто:</b> приблизно, за адресою мережі. Точного місця не визначаємо.</p><p><b>Щоб упізнати повторний візит,</b> у браузері лежить випадковий номер, а на сервері короткий код пристрою й мережі.</p>
  <p><b>Повідомлення від сайту:</b> чи прочитано їх і що ти відповів. Якщо ввімкнеш сповіщення застосунку, зберігаємо адресу, на яку їх доставляти.</p><p>Контакт для відповіді й Telegram бачимо, лише якщо ти їх сам залишиш. Дані потрібні, щоб покращувати сайт і писати гостям на ньому.</p></div>`)}
 function fbKind(k){FBC=k;$("fbk").querySelectorAll("button").forEach(b=>{const on=b.dataset.k===k;b.classList.toggle("on",on);b.setAttribute("aria-pressed",on)});$("fbText").placeholder=FBK[k][1]}
@@ -3457,12 +3457,13 @@ const HM=(()=>{
  addEventListener("pointerup",e=>{if(!e.isPrimary)return;up=performance.now();if(dn&&Math.hypot(e.clientX-dn.x,e.clientY-dn.y)<10)send(dn.d);dn=null},true);
  addEventListener("click",e=>{if(!e.isTrusted||e.detail||e.pointerType||performance.now()-up<700)return;try{const b=hit(e.target,-1,-1);if(b){const r=b.getBoundingClientRect();send(at(b,r.left+r.width/2,r.top+r.height/2))}}catch(x){}},true);      // Enter / пробіл
  return {SEL,key,zone,label}})();
-// ── запис для «Відтворити візит» (/admin/replay): гортання, розмір вікна, які вікна відкриті, списки й повзунки, що показав пошук ──
-// Легко для телефону: позиція не частіше ніж 4 рази на секунду, відправка разом зі статистикою. ШІ-помічника й набраного тексту тут немає.
+// ── запис для «Відтворити візит» (/admin/replay): гортання, рух пальця чи мишки, набір у пошуку, які товари були на екрані, вікна, списки й повзунки ──
+// Легко для телефону: позиція не частіше ніж 10 разів на секунду, відправка разом зі статистикою. З набраного тексту — лише поле пошуку; ШІ-помічника тут немає.
 (()=>{if(/[?&](notrack=1|edit=)/.test(location.search))return;
- let q=[],t0=0,n=0,act=0,was="",st=0;const S=new Map(),names=new WeakMap();
- const put=(...a)=>{if(n>=4000||q.length>=390)return;const t=Date.now();if(!q.length)t0=t;q.push([t-t0,...a]);n++};
- window.mvTake=force=>{if(!q.length||!force&&!TRK.q.length&&Date.now()-t0<12000)return null;const r={t:new Date(t0).toISOString(),d:q};q=[];return r};
+ let q=[],t0=0,n=0,sz=0,act=0,was="",st=0;const S=new Map(),names=new WeakMap();
+ const put=(...a)=>{if(n>=20000||q.length>=590)return;const t=Date.now();if(!q.length)t0=t;const r=[t-t0,...a];q.push(r);n++;
+  sz+=JSON.stringify(r).length;if(sz>18000||q.length>=500)trackFlush()};                                    // одна відправка має лишатися меншою за 64 КБ
+ window.mvTake=force=>{if(!q.length||!force&&!TRK.q.length&&sz<=18000&&q.length<500&&Date.now()-t0<12000)return null;const r={t:new Date(t0).toISOString(),d:q};q=[];sz=0;return r};
  // адреса елемента, що гортається: «#sheetIn .sh-b|0», стрічка магазину — за ключем магазину
  const name=e=>{let k=names.get(e);if(k!==undefined)return k;k="";
   if(e===document)k="w";else if(e.closest&&!e.closest("#aip,textarea,input")){const r=e.closest("[id]"),b=e.closest(".sband[data-k]"),c=e.classList[0];
@@ -3473,9 +3474,31 @@ const HM=(()=>{
  const mark=()=>{try{const c=document.elementFromPoint(innerWidth/2,innerHeight*.35),b=c&&(c.closest(".sband[data-k]")||c.closest(".card[data-k]"));return b?[b.matches(".sband")?"b":"c",b.dataset.k.slice(0,300),Math.round(b.getBoundingClientRect().top)]:[]}catch(e){return []}};
  addEventListener("scroll",e=>{const now=Date.now();if(now-act>1500)return;act=now;                       // лише те, що гортає людина
   const el=e.target,k=name(el);if(!k)return;let s=S.get(k);if(!s)S.set(k,s={at:0,t:0});
-  if(now-s.at>=250){s.at=now;put("s",k,...pos(el,k))}
+  if(now-s.at>=100){s.at=now;put("s",k,...pos(el,k))}
   clearTimeout(s.t);s.t=setTimeout(()=>put("s",k,...pos(el,k),...(k==="w"?mark():[])),170)},{capture:true,passive:true});
  for(const t of ["touchstart","touchmove","wheel","pointerdown","keydown"])addEventListener(t,()=>{act=Date.now()},{capture:true,passive:true});
+ // шлях пальця (весь жест одним записом) і мишки (шматками): [мс відносно запису, x, y, …], по 8 точок у списку
+ let F=null;const fix=(e,x,y,min)=>{const t=Date.now();if(!F)F={k:e,p:[]};const l=F.p[F.p.length-1];if(l&&(t-l[0]<min||Math.hypot(x-l[1],y-l[2])<3))return;F.p.push([t,Math.round(x),Math.round(y)]);if(F.p.length>=72)lift()};
+ const lift=()=>{const f=F;F=null;if(!f||!f.p.length)return;const t=Date.now(),L=[];for(let i=0;i<f.p.length;i+=8)L.push(f.p.slice(i,i+8).flatMap(([a,x,y])=>[a-t,x,y]));put("f",f.k,...L)};
+ const one=f=>e=>{if(e.touches.length>1){F=null;return}const a=e.touches[0]||e.changedTouches[0];if(a)f(a)},po={capture:true,passive:true};
+ addEventListener("touchstart",one(a=>{F=null;fix(0,a.clientX,a.clientY,0)}),po);addEventListener("touchmove",one(a=>fix(0,a.clientX,a.clientY,60)),po);
+ addEventListener("touchend",one(a=>{if(F)fix(0,a.clientX,a.clientY,0);lift()}),po);addEventListener("touchcancel",lift,po);
+ let mt=0;addEventListener("pointermove",e=>{if(e.pointerType!=="mouse")return;fix(1,e.clientX,e.clientY,110);clearTimeout(mt);if(F&&F.p.length>=10)lift();else mt=setTimeout(lift,400)},po);
+ // набір у полі пошуку літера за літерою
+ let iv="",it=0,ia=0,late=null;const now=()=>{if(it){clearTimeout(it);late()}};addEventListener("pointerdown",now,po);addEventListener("keydown",e=>{if(e.key==="Enter")now()},po);
+ addEventListener("input",e=>{const b=e.target;if(!b.matches||!b.matches("#q,#cmp .cmp-q"))return;const go=late=()=>{it=0;const v=b.value.slice(0,120),a=v.trim().toLowerCase();if(v===iv||a.length>2&&"admin".startsWith(a)||a.startsWith("admin"))return;iv=v;ia=Date.now();put("i",b.id==="q"?0:1,v)};
+  clearTimeout(it);if(Date.now()-ia>90)go();else it=setTimeout(go,100)},true);
+ // товари, які справді були на екрані, і їхні місця: завтра база інша, а відтворення має показати ті самі. Дані товару — один раз за відкриття сайту
+ const PN=new Map(),AT=new Map();let see=new Set(),se=0,vk="",vn=0;
+ const seen=()=>{se=0;const P=[],G=new Map(),k=[THEME,TAB,CAT??"",SUB??"",QV,SORT,CPAGE,REC?1:0].join("|");if(k!==vk){vk=k;vn++}
+  for(const c of see){if(!c.isConnected)continue;const r=findRow(c.dataset.k);if(!r||r.key.length>300)continue;const b=c.closest(".sband"),box=c.parentElement,g=b?(b.closest("#bands")?"b:":"s:")+b.dataset.k:"g";
+   const i=[...box.children].indexOf(c)+(!b&&$("pager").innerHTML?CPAGE*CP:0),id=vn+g+i;if(i<0||AT.get(id)===r.key)continue;AT.set(id,r.key);
+   let p=PN.get(r.key);if(p===undefined){PN.set(r.key,p=PN.size);const im=r.image||"";P.push([p,r.key,r.name,r.store,r.new_price,r.discount||0,im.length<=300?im:"",r.volume||""])}
+   if(!G.has(g))G.set(g,[]);G.get(g).push([i,p])}
+  see.clear();for(let i=0;i<P.length;i+=24)put("p",P.slice(i,i+24));for(const [g,L] of G)for(let i=0;i<L.length;i+=24)put("g",vn,g,L.slice(i,i+24))};
+ if(window.IntersectionObserver&&window.MutationObserver){const io=new IntersectionObserver(L=>{for(const e of L)if(e.isIntersecting&&e.target.isConnected)see.add(e.target);if(see.size&&!se)se=setTimeout(()=>{try{seen()}catch(x){}},350)},{threshold:.35});
+  const add=e=>{if(e.nodeType!==1)return;if(e.matches(".card[data-k]"))io.observe(e);else e.querySelectorAll(".card[data-k]").forEach(c=>io.observe(c))},mo=new MutationObserver(L=>{for(const m of L){m.addedNodes.forEach(add);m.removedNodes.forEach(e=>{if(e.nodeType===1&&!e.isConnected){io.unobserve(e);if(!e.matches(".card"))e.querySelectorAll(".card[data-k]").forEach(c=>io.unobserve(c))}})}});
+  for(const id of ["bands","sbands","grid"]){const e=$(id);if(e){add(e);mo.observe(e,{childList:true,subtree:true})}}}
  // які вікна відкриті: щоб відтворення не розходилося з візитом, коли вікно закрили жестом або кнопкою «Назад»
  const on=(id,c="on")=>{const e=$(id);return !!e&&e.classList.contains(c)&&!e.dataset.out};
  const state=()=>(on("sheet","show")?"s":"")+(SV?"y":"")+(on("rdp")?"r":"")+(on("cmp")?"c":"")+(on("catp")?"k":"")+(on("statp")?"t":"")+(on("aip")?"a":"")+(on("shopsPage")?"h":"")+"|"+[THEME,TAB,CAT??"",SUB??""].join("|");

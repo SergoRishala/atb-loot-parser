@@ -22,7 +22,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #7fb2
 .day{position:absolute;inset:0;background:#fff;color:#14161a;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;opacity:0;visibility:hidden;padding:8%}
 .day b{display:block;font-weight:800;letter-spacing:-.02em;line-height:1.05}.day span{color:#5b606a}.day i{font-style:normal;color:#5b606a;min-height:1.5em}
 .fg{position:absolute;left:0;top:0;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:rgba(37,99,235,.32);border:3px solid #fff;box-shadow:0 0 0 2px rgba(20,22,26,.55),0 4px 14px rgba(0,0,0,.35);opacity:0;pointer-events:none}
-.fg.pr{background:rgba(37,99,235,.75)}.rp{position:absolute;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;border:4px solid #2563eb;pointer-events:none}
+.fg.ms{width:26px;height:26px;margin:-13px 0 0 -13px;background:rgba(20,22,26,.55)}.fg.pr{background:rgba(37,99,235,.75)}.rp{position:absolute;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;border:4px solid #2563eb;pointer-events:none}
 .cap{position:absolute;left:12px;right:12px;bottom:4px;width:fit-content;max-width:min(560px,calc(100% - 24px));margin:0 auto;background:rgba(20,22,26,.94);border:1px solid #3a404a;border-radius:16px;padding:10px 16px;text-align:center;font-weight:600;transition:opacity .2s;pointer-events:none;overflow-wrap:anywhere}
 .cap small{display:block;font-weight:500;color:#ffcf70;font-size:13px}.cap b{font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.cap:empty{opacity:0}
 .ctl{grid-area:ctl;padding:8px 16px calc(14px + env(safe-area-inset-bottom));display:grid;gap:8px}
@@ -81,37 +81,50 @@ const say=x=>{const d=x.d||{},n=d.name?`«${d.name}»`:"товар";switch(x.k){
  case"category":return d.cat==="Рекомендації"?"Відкриває рекомендації":`Відкриває категорію ${d.cat??""}`;case"promo_open":return `Відкриває акцію ${d.store||""}`;case"page_next":return `Гортає на сторінку ${(+d.page||0)+1}`;
  case"store_menu":return `Відкриває меню ${d.store||"магазину"}`;case"out_click":return `Переходить на сайт ${d.host||""}`;case"alert_add":return `Ставить на радар «${d.t||""}»`;
  case"tap":return x.z==="ai"&&/^#ai/.test(x.key)?"Пише ШІ-помічнику (текст не показуємо)":/^#(fb|sg)/.test(x.key)?"Пише повідомлення (текст не показуємо)":/closeSheet|closeAi|closeShops|exitStore|#shade/.test(x.key)?"Закриває":x.key==="#q"?"Натискає на пошук":x.l?`Натискає «${x.l}»`:"Натискає";
- case"s":return "Гортає";case"c":return "Змінює налаштування списку";case"v":return "Повертає екран";case"type":return `Пише «${d.q}»`}return ACT[x.k]||x.k};
+ case"s":return "Гортає";case"i":return x.q?`Набирає «${x.q}»`:"Очищає пошук";case"c":return "Змінює налаштування списку";case"v":return "Повертає екран";case"type":return `Пише «${d.q}»`}return ACT[x.k]||x.k};
 
+const num=v=>typeof v==="number"&&isFinite(v)?v:null,pic=v=>/^(https:\/\/|\/)[^\s"'<>\\]*$/.test(v||"")?v:"";
 function build(R){
- const by=new Map(),add=(sid,x)=>{x.t=+new Date(x.t);if(!x.t)return;x.sid=sid;let a=by.get(sid);if(!a)by.set(sid,a=[]);x.n=a.length;a.push(x)};
+ const DIC={},by=new Map(),add=(sid,x)=>{x.t=+new Date(x.t);if(!x.t)return;x.sid=sid;let a=by.get(sid);if(!a)by.set(sid,a=[]);x.n=a.length;a.push(x)};
  for(const [t,sid,k,z,l,x,y,w] of R.tp||[])add(sid,{t,k:"tap",key:k,z:z||"",l:l||"",x,y,w,o:0});
  for(const [t,sid,k,d] of R.ev||[]){const D=d&&typeof d==="object"?d:{};add(sid,{t,k,d:D,o:1});
   if(D.key&&/^(product_open|cart_)/.test(k)){(PROD[D.key]=PROD[D.key]||[]).push({t:+new Date(t),name:D.name,store:D.store,price:D.price,disc:D.disc})}}
  const mv=new Set();
  for(const [t,sid,L] of R.mv||[]){mv.add(sid);const t0=+new Date(t);for(const r of Array.isArray(L)?L:[]){if(!Array.isArray(r))continue;const [dt,k,...a]=r,T=t0+dt;
   if(k==="s")add(sid,{t:T,k,el:a[0],top:a[1]||0,left:a[2]||0,an:a.slice(3),o:2});else if(k==="v")add(sid,{t:T,k,w:a[0],h:a[1],o:2});else if(k==="o")add(sid,{t:T,k,st:a[0],o:3});
-  else if(k==="c")add(sid,{t:T,k,key:a[0],v:a[1],o:2});else if(k==="h")add(sid,{t:T,k,o:0});
+  else if(k==="c")add(sid,{t:T,k,key:a[0],v:a[1],o:2});
+  else if(k==="i")add(sid,{t:T,k,cmp:a[0],q:String(a[1]??""),o:0});
+  else if(k==="f"){const p=[];for(const c of a.slice(1))if(Array.isArray(c))for(let i=0;i+2<c.length;i+=3)p.push([T+c[i],c[i+1],c[i+2]]);if(p.length)add(sid,{t:p[0][0],k,m:a[0],p,end:p[p.length-1][0],o:0})}
+  else if(k==="p"){for(const r of a[0]||[])if(Array.isArray(r)&&r[1]){(DIC[sid]=DIC[sid]||[]).push([T,r[0],r[1]]);(PROD[r[1]]=PROD[r[1]]||[]).push({t:T,name:r[2],store:r[3],price:r[4],disc:r[5],image:/^(https:|\/)/.test(r[6])?r[6]:"",volume:r[7]})}}
+  else if(k==="g"&&Array.isArray(a[2]))add(sid,{t:T,k,vn:a[0],g:String(a[1]),L:a[2].filter(Array.isArray),o:3});else if(k==="h")add(sid,{t:T,k,o:0});
   else if(k==="r"&&Array.isArray(a[2])){FND.push({t:T,q:a[0],n:a[1],L:a[2].filter(Array.isArray)});add(sid,{t:T,k,q:a[0],num:a[1],o:3})}}}
+ // номер товару діє в межах одного відкриття сайту; дані товару завжди записані перед його місцем
+ for(const [sid,A] of by)for(const x of A)if(x.k==="g"){const D=DIC[sid]||[];x.L=x.L.map(([i,n])=>{let k=null;for(const d of D)if(d[1]===n&&d[0]<=x.t+50&&(!k||d[0]>=k[0]))k=d;return k&&[i,k[2]]}).filter(Boolean)}
+ // записи надсилає браузер гостя, тож сюди могло потрапити будь-що: лишаємо числа, рядки й звичайні адреси фото
+ for(const k in PROD){for(const p of PROD[k]){p.price=num(p.price);p.disc=num(p.disc)||0;p.name=String(p.name??"");p.store=String(p.store??"");p.volume=String(p.volume??"");p.image=pic(p.image)}PROD[k].sort((a,b)=>a.t-b.t)}
+ for(const c of FND)for(const r of c.L){r[0]=String(r[0]);r[1]=String(r[1]??"");r[2]=String(r[2]??"");r[3]=num(r[3]);r[4]=num(r[4])||0;r[5]=pic(r[5]);r[6]=String(r[6]??"")}
  for(const [sid,A] of by){A.sort((a,b)=>a.t-b.t||a.o-b.o||a.n-b.n);const s=(R.sids||{})[sid]||[];
   // набір запиту: перед кнопкою «Пошук», а не після неї
-  const T=[];A.forEach((x,i)=>{if(x.k!=="search"||!x.d.q||x.d.ai)return;let j=i;for(let n=i-1;n>=0&&x.t-A[n].t<1500;n--)if(A[n].k==="tap"&&/^#(qgo|qex)$/.test(A[n].key))j=n;
+  const T=[];A.forEach((x,i)=>{if(x.k!=="search"||!x.d.q||x.d.ai)return;let j=i;
+   for(let n=i-1;n>=0&&A[n].k!=="search";n--)if(A[n].k==="i"){if(A[n].q.trim()===x.d.q.trim())return;break}      // набір записано по літерахfor(let n=i-1;n>=0&&x.t-A[n].t<1500;n--)if(A[n].k==="tap"&&/^#(qgo|qex)$/.test(A[n].key))j=n;
    if(A[j].key!=="#qex")T.push([j,{t:A[j].t-1,k:"type",d:x.d,sid}])});
   T.reverse().forEach(([j,x])=>A.splice(j,0,x));
+  // шлях пальця, що закінчився натисканням, зайвий: натискання покаже себе саме
+  for(let i=A.length-1;i>=0;i--){const x=A[i];if(x.k!=="f")continue;const l=x.p[x.p.length-1];if(!x.m&&Math.hypot(l[1]-x.p[0][1],l[2]-x.p[0][2])<10&&A.some(y=>y.k==="tap"&&Math.abs(y.t-x.end)<400))A.splice(i,1)}
   // розмір екрана на початку
   const sc=/^(\d+)x(\d+)$/.exec(s[0]||"");let w=sc?+sc[1]:390,h=sc?+sc[2]-(s[5]?0:90):760,cur=null,pt=0;
   for(const x of A){const nav=x.k==="visit"||x.k==="page";
    if(nav){if(x.d.w>100)w=x.d.w;if(x.d.h>100)h=x.d.h}else if(x.k==="tap"&&x.w>100&&x.w!==w){x.rw=w=x.w}else if(x.k==="v"&&x.w>100){w=x.w;h=x.h||h}
    if(!cur||x.t-pt>GAP){cur={sid,items:[],w,h,dev:s[1]||"",os:s[2]||"",br:s[3]||"",city:s[4]||"",rec:mv.has(sid),scr:s[0]||""};SEG.push(cur)}
    pt=x.t;const p=cur.items[cur.items.length-1];if(x.k==="leave"&&p&&p.k==="leave")continue;x.w0=w;x.h0=h;cur.items.push(x)}}
- SEG=SEG.filter(s=>s.items.some(x=>!["leave","h","o"].includes(x.k))).sort((a,b)=>a.items[0].t-b.items[0].t);
+ SEG=SEG.filter(s=>s.items.some(x=>!["leave","h","o","f","g","r"].includes(x.k))).sort((a,b)=>a.items[0].t-b.items[0].t);
  // кошик і обране перед кожною дією рахуємо з початку історії
  const cart={},fav=new Set();for(const s of SEG){s.cart={...cart};s.fav=[...fav];for(const x of s.items)step(cart,fav,x);
-  s.t0=s.items[0].t;s.t1=s.items[s.items.length-1].t;let v=0;s.items.forEach((x,i)=>{x.v=v+=wait(s,i)+({tap:650,type:700,o:0,s:60,r:0}[x.k]??500)});s.len=v||1}}
+  s.t0=s.items[0].t;s.t1=s.items[s.items.length-1].t;let v=0;s.items.forEach((x,i)=>{x.v=v+=wait(s,i)+({tap:650,type:700,o:0,s:0,r:0,f:0,g:0,i:0}[x.k]??500)});s.len=v||1}}
 function step(cart,fav,x){const k=x.d&&x.d.key;if(x.k==="cart_add")cart[k]=(cart[k]||0)+1;else if(x.k==="cart_remove"){if(--cart[k]>0);else delete cart[k]}else if(x.k==="cart_open"&&x.d.items===0)for(const c in cart)delete cart[c];
  else if(x.k==="tap"&&/^card:.*\/fav$/.test(x.key)){const f=x.key.slice(5,-4);fav.has(f)?fav.delete(f):fav.add(f)}}
 // паузи: короткі лишаємо як були, довгі стискаємо
-function wait(s,i){if(!i)return 600;const x=s.items[i],g=x.t-s.items[i-1].t;if(x.k==="o"||x.k==="r")return 0;return g<=1500?Math.max(0,g):Math.min(2600,1500+(g-1500)*.08)}
+function wait(s,i){if(!i)return 600;const x=s.items[i],g=x.t-s.items[i-1].t;if(x.k==="o"||x.k==="r"||x.k==="g")return 0;return g<=1500?Math.max(0,g):Math.min(2600,1500+(g-1500)*.08)}
 
 // ── пристрій у рамці ──
 let SC=1;
@@ -135,7 +148,19 @@ async function boot(t,sj,ij){const s=SEG[sj],x=s.items[ij];W=x.w0;H=x.h0;$("fr")
  const cart={...s.cart},fav=new Set(s.fav);for(let i=0;i<ij;i++)step(cart,fav,s.items[i]);
  const prod={};for(const k in PROD){const L=PROD[k];let b=L[0];for(const p of L)if(p.t<=s.t1)b=p;prod[k]=b}
  for(const c of FND)for(const r of c.L)if(!prod[r[0]]&&cart[r[0]])prod[r[0]]={name:r[1],store:r[2],price:r[3],disc:r[4],image:/^https:/.test(r[5])?r[5]:""};
- const r=rp.prep({prod,cart,fav:[...fav]});loaded=s.sid;return r}
+ rp.want(want(s,ij));const r=rp.prep({prod,cart,fav:[...fav]});loaded=s.sid;return r}
+
+// що гість побачить далі: смуги головної — за все це відкриття сайту, список і знайдене — для найближчого екрана
+function want(s,i){const w={b:{},s:{},g:{}};let vn=null;for(let n=i+1;n<s.items.length;n++){const x=s.items[n];if(x.k==="visit"||x.k==="page")break;if(x.k!=="g")continue;const c=x.g[0];
+  if(c==="b"){const m=w.b[x.g.slice(2)]=w.b[x.g.slice(2)]||{};for(const [a,k] of x.L)m[a]??=k;continue}
+  vn??=x.vn;if(x.vn!==vn)continue;const m=c==="g"?w.g:w.s[x.g.slice(2)]=w.s[x.g.slice(2)]||{};for(const [a,k] of x.L)m[a]??=k}
+ // і те, що вже бачив: головну сайт може перемалювати будь-коли
+ for(let n=i;n>=0;n--){const x=s.items[n];if(x.k==="g"&&x.g[0]==="b"){const m=w.b[x.g.slice(2)]=w.b[x.g.slice(2)]||{};for(const [a,k] of x.L)m[a]??=k}if(x.k==="visit"||x.k==="page")break}
+ if(vn===null&&rp&&rp._w){w.g=rp._w.g;w.s=rp._w.s}if(rp)rp._w=w;return w}
+// жест: палець (або курсор) іде записаним шляхом паралельно з гортанням
+let PATH=0;function trail(x){const my=++PATH,P=x.p,f=$("fg"),t0=performance.now(),d=x.end-x.t;f.getAnimations().forEach(a=>a.cancel());f.classList.toggle("ms",!!x.m);if(!x.m)f.classList.add("pr");
+ const go=()=>{if(my!==PATH)return;const t=x.t+(performance.now()-t0)*speed;let i=P.findIndex(p=>p[0]>=t);if(i<0)i=P.length-1;const b=P[i],a=P[i-1]||b,k=b[0]>a[0]?Math.min(1,Math.max(0,(t-a[0])/(b[0]-a[0]))):1,p=[a[1]+(b[1]-a[1])*k,a[2]+(b[2]-a[2])*k];
+  f._p=p;f.style.transform=`translate(${p[0]}px,${p[1]}px)`;f.style.opacity=1;if(t<x.end)requestAnimationFrame(go);else if(!x.m){f.classList.remove("pr");PATH=0;setTimeout(()=>{if(!PATH&&f._p===p)f.style.opacity=0},180)}else PATH=0};go()}
 
 // звідки почати, щоб сторінка в цій точці була такою, як у гостя: останнє завантаження сайту в цьому ж сеансі
 function base(sj,ij){let n=0;for(let a=sj;a>=0;a--){if(SEG[a].sid!==SEG[sj].sid)continue;for(let b=a===sj?ij:SEG[a].items.length-1;b>=0;b--){if(["visit","page"].includes(SEG[a].items[b].k))return [a,b];if(++n>260)return [sj,Math.max(0,ij-60)]}}return [sj,0]}
@@ -143,15 +168,19 @@ function base(sj,ij){let n=0;for(let a=sj;a>=0;a--){if(SEG[a].sid!==SEG[sj].sid)
 async function title(t,s){$("day").innerHTML=`<b style="font-size:2.500em">${dDate(s.items[ii]?s.items[ii].t:s.t0)}</b><span style="font-size:1.700em;margin:.3em 0 .6em">${dTime(s.items[ii]?s.items[ii].t:s.t0)}</span><i id="dl"></i>`;
  await fade("veil",1,500);await sleep(500/speed);if(!live(t))throw 0;finger(null);$("dev").hidden=false;await fade("day",1,450)}
 
-function finger(p,ms=0){const f=$("fg");if(!p){f.style.opacity=0;return}const a=f._p;f._p=p;f.style.transform=`translate(${p[0]}px,${p[1]}px)`;f.style.opacity=1;if(a&&ms&&!RM)f.animate([{transform:`translate(${a[0]}px,${a[1]}px)`},{transform:`translate(${p[0]}px,${p[1]}px)`}],{duration:ms,easing:"cubic-bezier(.3,.7,.3,1)"})}
+function finger(p,ms=0){const f=$("fg");PATH=0;f.classList.remove("pr","ms");if(!p){f.style.opacity=0;return}const a=f._p;f._p=p;f.style.transform=`translate(${p[0]}px,${p[1]}px)`;f.style.opacity=1;if(a&&ms&&!RM)f.animate([{transform:`translate(${a[0]}px,${a[1]}px)`},{transform:`translate(${p[0]}px,${p[1]}px)`}],{duration:ms,easing:"cubic-bezier(.3,.7,.3,1)"})}
 function ripple(p){const r=document.createElement("div");r.className="rp";r.style.left=p[0]+"px";r.style.top=p[1]+"px";$("in").insertBefore(r,$("veil"));r.animate([{transform:"scale(.6)",opacity:1},{transform:"scale(2)",opacity:0}],{duration:RM?1:520}).onfinish=()=>r.remove();$("fg").classList.add("pr");setTimeout(()=>$("fg").classList.remove("pr"),180)}
 
 // одна дія; ff — швидко, без показу
 let tapT=0,dim=false;
 async function exec(t,s,i,ff){const x=s.items[i],T=ff?0:1/speed;if(x.w0!==W||x.h0!==H&&x.k==="v"){size(x.w0,x.h0);await sleep(30)}
  if(x.k!=="leave"&&dim){dim=false;fade("veil",0,ff?1:300)}
+ if(["tap","search","category","tab","store_open","page","c","i","page_next","o"].includes(x.k))rp.want(want(s,i));
  switch(x.k){
   case"visit":return;
+  case"f":if(!ff)trail(x);return;
+  case"g":rp.seen(x.g,x.L);return;
+  case"i":{const p=rp.input(x.cmp,x.q);if(p&&!ff){cap(say(x));finger(null)}tapT=Date.now();return}
   case"page":if(!ff){cap(say(x));await fade("veil",1,250)}await boot(t,SEG.indexOf(s),i);if(!ff)await fade("veil",0,250);else rp.ff(true);return;
   case"leave":if(!ff){cap(say(x));finger(null);dim=true;await fade("veil",.72,350)}return;
   case"h":if(!ff)cap(say(x));return;
@@ -159,7 +188,7 @@ async function exec(t,s,i,ff){const x=s.items[i],T=ff?0:1/speed;if(x.w0!==W||x.h
   case"v":rp.size();if(!ff)cap(say(x));return;
   case"o":if(Date.now()-tapT<(ff?60:650))await sleep(ff?60:350);await rp.sync(x.st);return;
   case"c":rp.set(x.key,x.v);if(!ff)cap(say(x));return;
-  case"s":{const p=s.items[i-1],run=p&&p.k==="s"&&p.el===x.el&&x.t-p.t<700;if(!ff){if(!run)cap(x.left&&x.top===0?"Гортає ряд":"Гортає");finger(null)}rp.scroll(x.el,x.top,x.left,x.an,ff?0:Math.max(60,Math.min(450,run?x.t-p.t:260)*T));return}
+  case"s":{let j=i-1;while(j>=0&&["g","f"].includes(s.items[j].k)&&x.t-s.items[j].t<700)j--;const p=s.items[j],run=p&&p.k==="s"&&p.el===x.el&&x.t-p.t<700;if(!ff){if(!run)cap(x.left&&x.top===0?"Гортає ряд":"Гортає");if(!PATH)finger(null)}rp.scroll(x.el,x.top,x.left,x.an,ff?0:Math.max(40,Math.min(450,run?x.t-p.t:p&&p.k==="f"?110:260)*T));return}
   case"type":{const a=await rp.type(x.d.from==="compare",x.d.q,ff?0:Math.min(1400,x.d.q.length*110)*T);if(!a)return;if(!ff){cap(say(x));finger(a.p,260*T)}tapT=Date.now();await a.go();return}
   case"tap":{tapT=Date.now();const nx=s.items.slice(i+1,i+4).find(y=>y.o===1&&y.k!=="leave"&&y.t-x.t<1200),a=await rp.aim(x.key,x.z,x.l,x.x,x.y,420*T);if(!live(t))throw 0;
    if(!a){if(!ff&&!nx)cap(say(x),"Цієї кнопки зараз на сторінці немає");return}
@@ -191,11 +220,11 @@ function btn(){$("pl").innerHTML=playing?PA:PL;$("pl").setAttribute("aria-label"
 let drag=false;
 function prog(){const s=SEG[si];if(!s)return;const x=s.items[Math.min(ii,s.items.length-1)];if(!drag){const p=ii?x.v/s.len*1000:0;$("sk").value=p;$("sk").style.setProperty("--p",p/10+"%")}$("clk").textContent=dSec(x.t);$("cnt").textContent=`${si+1} з ${SEG.length}`;
  $("sub").textContent=`${dDate(x.t)} о ${dTime(x.t)} · ${[s.dev,s.os,s.br].filter(v=>v&&v!=="?").join(", ")} · ${W}×${H}`}
-const shown=x=>!["o","r","type"].includes(x.k);
+const shown=x=>!["o","r","type","f","g"].includes(x.k);
 function list(){$("ses").innerHTML=SEG.map((s,i)=>{const c=k=>s.items.filter(x=>x.k===k).length,a=c("cart_add"),q=c("search");return `<button class="s${i===si?" on":""}" data-s="${i}"${i===si?' aria-current="true"':""}><b>${dDate(s.t0)} о ${dTime(s.t0)}</b><span>${[dur(s.t1-s.t0),q&&`${q} ${pl(q,"пошук","пошуки","пошуків")}`,a&&`у кошик ${a}`].filter(Boolean).join(" · ")}</span></button>${i===si?`<div class="acts">${acts(s)}</div>`:""}`}).join("");
  const e=$("ses").querySelector(".s.on");if(e)$("ses").scrollTop=e.offsetTop-$("ses").offsetTop-6}
 // поруч стоять натискання і його наслідок — у списку досить наслідку; підряд гортання — один рядок
-function acts(s){let last="";return s.items.map((x,i)=>{if(!shown(x))return "";if(x.k==="s"){if(last==="s")return "";last="s"}else{const p=s.items[i-1];if(x.k==="cart_open"&&p&&/^cart_(add|remove)$/.test(p.k)&&x.t-p.t<400)return "";if(x.k==="tap"&&s.items.slice(i+1,i+4).some(y=>y.o===1&&y.k!=="leave"&&y.t-x.t<1200))return "";last=x.k}
+function acts(s){let last="";return s.items.map((x,i)=>{if(!shown(x))return "";if(x.k==="s"){if(last==="s")return "";last="s"}else if(x.k==="i"){if(s.items.slice(i+1).find(y=>shown(y)&&y.k!=="s")?.k==="i")return "";last="i"}else{const p=s.items[i-1];if(x.k==="cart_open"&&p&&/^cart_(add|remove)$/.test(p.k)&&x.t-p.t<400)return "";if(x.k==="tap"&&s.items.slice(i+1,i+4).some(y=>y.o===1&&y.k!=="leave"&&y.t-x.t<1200))return "";last=x.k}
  return `<button class="a" data-i="${i}"><time>${dSec(x.t)}</time><span>${esc(say(x))}</span></button>`}).join("")}
 function mark(){let on=null;for(const e of $("ses").querySelectorAll(".a")){e.classList.remove("on");if(+e.dataset.i<=ii)on=e}if(on){on.classList.add("on");const b=$("ses"),y=on.offsetTop-b.offsetTop;if(y<b.scrollTop+40||y>b.scrollTop+b.clientHeight-60)b.scrollTop=y-b.clientHeight/2}}
 const toggle=()=>{if(!SEG.length)return;if(!playing&&si===SEG.length-1&&ii>=SEG[si].items.length-1){goTo(si,0);return}if(!rp){goTo(si,ii);return}playing=!playing;btn()};
