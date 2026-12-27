@@ -21,7 +21,7 @@ const zheat=n=>RAMP[Math.min(RAMP.length-1,Math.floor(n/Math.max(1,...Object.val
 const heat=n=>RAMP[Math.min(RAMP.length-1,Math.floor(Math.log(n+1)/Math.log(MAX+1)*RAMP.length))];
 
 // ── назви кнопок і частин сторінки ──
-const ZN={dock:"Нижнє меню",stories:"Кола магазинів",groups:"Кнопки категорій",top:"Пошук і сортування",list:"Список «Усі акції»",hero:"Шапка магазину",promo:"Акції магазинів",cmp:"Порівняння",ai:"ШІ-помічник",radar:"Радар",shops:"Сторінка «Магазини»",sheet:"Вікно товару, кошик, каталог",story:"Сторіс",menu:"Меню магазину",other:"Інше"};
+const ZN={dock:"Нижнє меню",stories:"Кола магазинів",groups:"Кнопки категорій",top:"Пошук і сортування",list:"Список «Усі акції»",hero:"Шапка магазину",promo:"Акції магазинів",cmp:"Порівняння",cats:"Каталог",ai:"ШІ-помічник",radar:"Радар",shops:"Сторінка «Магазини»",sheet:"Вікно товару, кошик, каталог",story:"Сторіс",menu:"Меню магазину",other:"Інше"};
 const zname=z=>!z?"Місце невідоме":ZN[z]||(z.startsWith("band:")?"Смуга «"+z.slice(5)+"»":z.startsWith("store:")?"Сторінка «"+z.slice(6)+"»":z);
 const KN={"#tHome":"Головна","#tPromo":"Акції","#tAi":"ШІ","#tCmp":"Порівняння","#tCats":"Каталог","#tCart":"Кошик","#tRadar":"Радар","#tFav":"Обране","#tShops":"Магазини","#q":"Поле пошуку","#qgo":"Кнопка «Пошук»","#qx":"Очистити пошук","#qex":"Точний пошук","#sortLbl":"Сортування над списком","on:openSort":"Сортування","#vbtn":"Вид карток","#pvbtn":"Вид банерів","on:openShops":"Магазини","on:openAlerts":"Сповіщення","st:radar":"Радар","st:tg":"Telegram","st:add":"Додати магазин","st:ct":"Контакти","#pdAdd":"У кошик (вікно товару)","on:closeSheet":"Закрити вікно"};
 function kname(k,l){if(KN[k])return KN[k];const i=k.indexOf(":"),p=i>0?k.slice(0,i):"",v=k.slice(i+1);
@@ -103,7 +103,7 @@ function items(){const now=performance.now();if(now-candT>300){candT=now;cand=C.
   out.push({e,box,r,c,k,z,n,fx:isFx(e)})}
  return out}
 // частини сторінки для режиму «Зони»
-function ZE(){const L=[];for(const [s,z] of [[".top","top"],["#stories","stories"],["#groups","groups"],[".tabs","dock"],["#hero","hero"],["#promoPage","promo"],["#cmp","cmp"],["#aip","ai"],["#rdp","radar"],["#shopsPage","shops"],["#sheet","sheet"],["#sv","story"]]){const e=document.querySelector(s);if(e)L.push({e,z})}
+function ZE(){const L=[];for(const [s,z] of [[".top","top"],["#stories","stories"],["#groups","groups"],[".tabs","dock"],["#hero","hero"],["#promoPage","promo"],["#cmp","cmp"],["#catp","cats"],["#aip","ai"],["#rdp","radar"],["#shopsPage","shops"],["#sheet","sheet"],["#sv","story"]]){const e=document.querySelector(s);if(e)L.push({e,z})}
  document.querySelectorAll(".sband").forEach(e=>L.push({e,z:HM.zone(e)}));const g=document.getElementById("grid");if(g)L.push({e:g,z:HM.zone(g)});return L}
 
 // ── малювання ──
