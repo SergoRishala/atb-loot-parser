@@ -5868,6 +5868,12 @@ def api_track():
         except Exception:
             t = None
         rows.append(dict(base, type=ev["type"], data=data, **({"t": t.isoformat()} if t else {})))
+    env = _env_clean(meta.get("env"))
+    if env:
+        try:
+            _rpc("guest_env_put", p_vid=vid, p_sid=sid, p_batt=env.pop("batt", None), p_chg=env.pop("chg", None), p_data=env)
+        except Exception:
+            log_exc("Запис стану пристрою")
     if rows:
         def send():
             try:
@@ -5881,6 +5887,29 @@ def api_track():
         except Exception:
             log_exc("Запис натискань для теплової карти")
     return "", 204
+
+
+_ENV_SET = {"theme": {"dark", "light"}, "net": {"wifi", "cellular", "ethernet", "bluetooth", "wimax", "none", "other"}, "eff": {"slow-2g", "2g", "3g", "4g"},
+            "push": {"granted", "default", "denied"}}
+
+
+def _env_clean(d):
+    """Стан пристрою під час візиту (заряд, тема, з'єднання): лише відомі поля правильного вигляду."""
+    out = {}
+    for k, v in (d.items() if isinstance(d, dict) else ()):
+        if k in _ENV_SET and isinstance(v, str) and v in _ENV_SET[k]:
+            out[k] = v
+        elif k in ("chg", "save") and isinstance(v, bool):
+            out[k] = v
+        elif k == "batt" and type(v) is int and 0 <= v <= 100:
+            out[k] = v
+        elif k == "load" and type(v) is int and 0 < v < 300000:
+            out[k] = v
+        elif k in ("model", "osv") and isinstance(v, str):
+            v = re.sub(r"[^\w .()+/-]", "", v).strip()[:40]
+            if v:
+                out[k] = v
+    return out
 
 
 def _tap_row(ev, base):

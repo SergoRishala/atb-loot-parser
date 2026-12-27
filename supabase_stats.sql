@@ -293,3 +293,24 @@ select jsonb_build_object(
 
 revoke all on function an_t0(int), an_visitors(int,text,int), an_visitor_more(text) from public, anon, authenticated;
 grant execute on function an_t0(int), an_visitors(int,text,int), an_visitor_more(text) to service_role;
+
+-- ── стан пристрою під час візиту (заряд, тема, з'єднання): один рядок на сеанс, пише лише сервер з /api/track ──
+create table if not exists guest_env (vid text not null, sid text not null, t0 timestamptz not null default now(), t1 timestamptz not null default now(),
+ batt0 smallint, batt1 smallint, chg boolean, data jsonb not null default '{}', primary key (vid, sid));
+create index if not exists guest_env_vid on guest_env (vid, t1 desc);
+alter table guest_env enable row level security;
+revoke all on guest_env from public, anon, authenticated;
+grant select, insert, update, delete on guest_env to service_role;
+
+create or replace function guest_env_put(p_vid text, p_sid text, p_batt int, p_chg boolean, p_data jsonb) returns void language sql set search_path = public as $$
+ insert into guest_env as g (vid, sid, batt0, batt1, chg, data) values (p_vid, p_sid, p_batt, p_batt, p_chg, p_data)
+ on conflict (vid, sid) do update set t1=now(), batt0=coalesce(g.batt0, excluded.batt0), batt1=coalesce(excluded.batt1, g.batt1), chg=coalesce(excluded.chg, g.chg), data=g.data||excluded.data $$;
+revoke all on function guest_env_put(text,text,int,boolean,jsonb) from public, anon, authenticated;
+grant execute on function guest_env_put(text,text,int,boolean,jsonb) to service_role;
+
+-- останні 14 візитів — у профіль гостя
+do $do$ declare d text := pg_get_functiondef('public.an_visitor_more(text)'::regprocedure); begin
+ if d not like '%guest_env%' then
+  execute replace(d, $x$ 'types',($x$, $x$ 'env',(select coalesce(jsonb_agg(x order by t1 desc),'[]') from (select t0, t1, batt0, batt1, chg, data from guest_env where vid=p_vid order by t1 desc limit 14) x),
+ 'types',($x$);
+ end if; end $do$;

@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="icon" href="/icons/logo.svg?v=25.46" type="image/svg+xml"><link rel="alternate icon" href="/icons/favicon-32.png?v=25.46"><link rel="apple-touch-icon" href="/icons/icon-180.png?v=25.46"><link rel="manifest" href="/manifest.webmanifest"><meta name="apple-mobile-web-app-title" content="На радарі">
+<link rel="icon" href="/icons/logo.svg?v=25.47" type="image/svg+xml"><link rel="alternate icon" href="/icons/favicon-32.png?v=25.47"><link rel="apple-touch-icon" href="/icons/icon-180.png?v=25.47"><link rel="manifest" href="/manifest.webmanifest"><meta name="apple-mobile-web-app-title" content="На радарі">
 <title>На радарі: знижки з усіх магазинів</title>
 <meta name="description" content="Знижки з АТБ, Сільпо, Єви, аптек та інших магазинів в одному місці. Постав товар на радар і дізнайся першим, коли він подешевшає.">
 <meta property="og:title" content="На радарі: знижки з усіх магазинів"><meta property="og:image" content="https://naradari.vercel.app/icons/icon-512.png">
@@ -683,6 +683,7 @@ svg.fxbg path{fill:var(--bc)}
 .st.on b{color:#000;font-weight:800}
 .plink{display:none}
 .sver{display:none}
+.dinfo{margin:6px 16px 18px;text-align:center;font-size:12.5px;line-height:1.5;color:#6b6f76}.dinfo button{border:0;background:none;padding:6px 2px;font:inherit;color:inherit;text-decoration:underline;cursor:pointer}.dlist p{margin:0 0 12px;font-size:15px;line-height:1.45}
 .search .sgo{flex:0 0 auto!important;width:auto!important;min-width:0!important;border:0;background:#111;color:#fff;font:600 14px/1 Inter,sans-serif;height:76%;max-height:38px;padding:0 14px!important;border-radius:999px;margin:0 -6px 0 0!important;cursor:pointer;display:flex;align-items:center}
 .search .sgo:active{transform:scale(.96)}
 .search .sgo.hidden{display:none!important}
@@ -1252,7 +1253,7 @@ body.shopson .shade{z-index:701}body.shopson .sheet{z-index:702}body.shopson .to
   <form class="sform" id="sform" action="javascript:void 0" onsubmit="event.preventDefault();doSearch();return false"><label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
    <input id="q" placeholder="Пошук товарів або брендів" autocomplete="off" enterkeyhint="search"><button type="button" class="clr hidden" id="qx" aria-label="Очистити">✕</button><button type="button" class="sgo ex hidden" id="qex">Точний</button><button type="submit" class="sgo" id="qgo">Пошук</button></label></form>
   <button class="round" onclick="openSort()" aria-label="Сортувати"><svg id="sortIc" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#222" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/></svg><span class="dot hidden" id="sortDot"></span></button>
-  <span class="sver" id="sver" title="Версія сайту">v 25.46</span>
+  <span class="sver" id="sver" title="Версія сайту">v 25.47</span>
  </div>
  <div id="dbView" class="dbv hidden"><div class="dbv-h"><b>🗄 База товарів</b><input id="dbq" placeholder="Пошук у базі: назва, магазин, акція…" oninput="dbRender(0)" autocomplete="off">
   <select id="dbs" onchange="dbRender(0)"></select><span id="dbn" class="dbn"></span><button class="xbtn" onclick="closeDbView()">✕</button></div>
@@ -1277,7 +1278,7 @@ body.shopson .shade{z-index:701}body.shopson .sheet{z-index:702}body.shopson .to
  <div class="count" id="count"></div>
  <div class="grid" id="grid"></div>
  <div class="pager" id="pager"></div>
- <div id="more" style="height:40px"></div></div></section>
+ <div id="more" style="height:40px"></div><p class="dinfo">Сайт рахує відвідування: що шукають і відкривають, приблизне місто, тип пристрою. <button type="button" onclick="dataInfo()">Які дані збираємо</button></p></div></section>
  <section id="promoPage" class="hidden"><div class="pp-top"><h1 class="pp-h">Акції магазинів</h1><button class="vbtn" id="pvbtn" title="Вид: скільки банерів у ряд (натисни, щоб змінити)"><span id="pvnum">4</span></button></div><div id="ppList"></div></section>
 </div>
 
@@ -1404,11 +1405,20 @@ function devFp(){try{const n=navigator,sc=screen;let cv="",gl="";
   return ((h2>>>0).toString(36)+(h1>>>0).toString(36)).slice(0,16)}catch(e){return ""}}
 function track(type,data){try{if(/[?&]notrack=1/.test(location.search))return;
  TRK.q.push({type,data:data||{},ts:new Date().toISOString()});if(TRK.q.length>=20)trackFlush()}catch(e){}}
+// стан пристрою під час візиту: лише те, що браузер каже без дозволу. Заряд дають Chrome, Edge, Samsung і Opera; Safari й Firefox не дають
+const ENV={d:{},put(o){for(const k in o)if(o[k]!=null&&o[k]!==""&&ENV.d[k]!==o[k]){ENV.d[k]=o[k];ENV.new=true}}};
+(()=>{const n=navigator,safe=f=>{try{f()}catch(e){}};
+ safe(()=>{const m=matchMedia("(prefers-color-scheme: dark)"),f=()=>ENV.put({theme:m.matches?"dark":"light"});f();m.addEventListener("change",f)});
+ safe(()=>{const c=n.connection;if(!c)return;const f=()=>ENV.put({net:c.type,eff:c.effectiveType,save:!!c.saveData});f();c.addEventListener("change",f)});
+ safe(()=>{if(window.Notification)ENV.put({push:Notification.permission})});
+ safe(()=>{if(n.getBattery)n.getBattery().then(b=>{const f=()=>ENV.put({batt:Math.round(b.level*100),chg:b.charging});f();b.addEventListener("levelchange",f);b.addEventListener("chargingchange",f)}).catch(()=>{})});
+ safe(()=>{const u=n.userAgentData;if(u&&u.getHighEntropyValues)u.getHighEntropyValues(["model","platformVersion"]).then(v=>ENV.put({model:v.model,osv:v.platformVersion})).catch(()=>{})});
+ addEventListener("load",()=>setTimeout(()=>safe(()=>{const p=performance.getEntriesByType("navigation")[0];if(p&&p.loadEventEnd>0)ENV.put({load:Math.round(p.loadEventEnd)})}),0))})();
 function trackFlush(beacon){if(!TRK.q.length||!/^https?:/.test(location.protocol))return;
  const u=new URLSearchParams(location.search),utm={};["utm_source","utm_medium","utm_campaign","utm_content","utm_term","fbclid","gclid"].forEach(k=>u.get(k)&&(utm[k]=u.get(k)));
  const body=JSON.stringify({vid:TRK.vid,sid:TRK.sid,visits:TRK.n,events:TRK.q.splice(0),
   meta:{ref:document.referrer||"",path:location.pathname+location.search,lang:navigator.language,screen:`${screen.width}x${screen.height}`,
-   tz:Intl.DateTimeFormat().resolvedOptions().timeZone,fp:TRK.fp,standalone:matchMedia("(display-mode: standalone)").matches,utm}});
+   tz:Intl.DateTimeFormat().resolvedOptions().timeZone,fp:TRK.fp,standalone:matchMedia("(display-mode: standalone)").matches,utm,env:ENV.new?ENV.d:undefined}});ENV.new=false;
  try{if(beacon&&navigator.sendBeacon){navigator.sendBeacon("/api/track",new Blob([body],{type:"application/json"}));return}
   fetch("/api/track",{method:"POST",headers:{"Content-Type":"application/json"},body,keepalive:true}).catch(()=>{})}catch(e){}}
 setInterval(()=>trackFlush(),6000);
@@ -2036,7 +2046,11 @@ function openContacts(){track("contacts_open",{});FBC="review";
   <h4>Напиши мені</h4><div class="achips" id="fbk">${Object.keys(FBK).map(k=>`<button type="button" data-k="${k}" onclick="fbKind('${k}')">${FBK[k][0]}</button>`).join("")}</div>
   <label class="af">Повідомлення<textarea id="fbText" rows="5" maxlength="2000"></textarea></label>
   <label class="af">Куди тобі відповісти <small>(необов'язково)</small><input id="fbCon" maxlength="120" autocomplete="off" placeholder="@нік, телефон або пошта"></label>
-  <button class="btn" id="fbGo" onclick="fbSend()">Надіслати</button></div>`);fbKind(FBC)}
+  <button class="btn" id="fbGo" onclick="fbSend()">Надіслати</button><p class="dinfo"><button type="button" onclick="dataInfo()">Які дані збирає сайт</button></p></div>`);fbKind(FBC)}
+function dataInfo(){sheet(`<div class="sh-h"><h3>Які дані збирає сайт</h3><button class="xbtn" onclick="closeSheet()" aria-label="Закрити">✕</button></div>
+ <div class="sh-b dlist"><p><b>Що робиш на сайті:</b> пошуки, відкриті магазини й товари, кошик, натискання.</p><p><b>Пристрій:</b> модель, система, браузер, розмір екрана, мова, часовий пояс, світла чи темна тема, тип з'єднання, чи дозволено сповіщення.</p>
+ <p><b>Заряд батареї:</b> лише поки сайт відкритий, і лише якщо браузер його показує.</p><p><b>Місто:</b> приблизно, за адресою мережі. Точного місця не визначаємо.</p><p><b>Щоб упізнати повторний візит,</b> у браузері лежить випадковий номер, а на сервері короткий код пристрою й мережі.</p>
+ <p>Контакт для відповіді й Telegram бачимо, лише якщо ти їх сам залишиш. Дані потрібні, щоб покращувати сайт і писати гостям на ньому.</p></div>`)}
 function fbKind(k){FBC=k;$("fbk").querySelectorAll("button").forEach(b=>{const on=b.dataset.k===k;b.classList.toggle("on",on);b.setAttribute("aria-pressed",on)});$("fbText").placeholder=FBK[k][1]}
 async function fbSend(){const text=$("fbText").value.trim(),b=$("fbGo");if(text.length<3){toast("Напиши хоча б кілька слів");$("fbText").focus();return}
  b.disabled=true;b.textContent="Надсилаю…";
