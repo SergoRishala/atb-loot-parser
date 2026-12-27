@@ -6716,7 +6716,7 @@ def mobile_page():
 
 # ═════════════════════════ БАЗА ТОВАРІВ tovars.json ═════════════════════════
 DB_FILE = DATA / "tovars.json"
-_PUBLIC_OK = ("/", "/m", "/api/stores", "/api/db", "/api/db/info", "/api/db/showcase", "/api/db/parts", "/api/db/page", "/api/recs", "/api/shopstats", "/shopstats.js", "/api/compare", "/api/site", "/favicon.ico", "/api/search1", "/api/promos", "/api/suggest", "/api/probe", "/api/shops", "/guest.js", "/sw.js", "/api/push", "/api/ai/history", "/manifest.webmanifest")
+_PUBLIC_OK = ("/", "/m", "/api/stores", "/api/db", "/api/db/info", "/api/db/showcase", "/api/db/parts", "/api/db/page", "/api/recs", "/api/shopstats", "/api/shopstats/goods", "/shopstats.js", "/api/compare", "/api/site", "/favicon.ico", "/api/search1", "/api/promos", "/api/suggest", "/api/probe", "/api/shops", "/guest.js", "/sw.js", "/api/push", "/api/ai/history", "/manifest.webmanifest")
 
 # ─────────── пароль адміністратора ───────────
 # У коді пароля немає (навіть хеша: репозиторій відкритий). Він береться лише зі змінної середовища ADMIN_PASSWORD:
@@ -7775,6 +7775,17 @@ def api_shopstats():
         v = supa_req("GET", "meta?k=eq.shopstats&select=v").json()[0]["v"]
         return {k: x for k, x in v.items() if k != "v"}
     return _db_answer(make)
+
+
+@app.route("/api/shopstats/goods")
+def api_shopstats_goods():
+    """20 товарів магазину для смужки чи сектора на сторінці «Статистика»: s — магазин, t — тип товару, m — режим (shop_goods_row)."""
+    a = request.args
+    m = a.get("m", "d")
+    if not re.fullmatch(r"d|half|h\d|sv|lt|mp|nine|win|ty", m) or not a.get("s"):
+        return jsonify({"error": "Невідомий запит"}), 400
+    body = json.dumps({"p_store": a["s"][:60], "p_type": a.get("t", "")[:12], "p_mode": m}, ensure_ascii=False).encode()
+    return _db_answer(lambda: supa_req("POST", "rpc/shop_goods_row", data=body).json())
 
 
 @app.route("/api/db/parts")

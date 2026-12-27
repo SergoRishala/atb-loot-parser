@@ -49,11 +49,46 @@ begin
  return null;
 end $$;
 
+-- товари зі знижкою з готовим типом: звідси сторінка бере ряд із 20 товарів під смужкою чи сектором.
+-- win — у скільки разів цей самий товар дорожчий деінде (лише якщо тут найнижча ціна з пар «Порівняння»)
+create table if not exists public.shop_goods (key text primary key, s text not null, t text, d int not null, np numeric not null, op numeric, pic boolean, win numeric, nm text);
+create index if not exists shop_goods_st on public.shop_goods (s, t, d desc);
+alter table public.shop_goods enable row level security;
+revoke all on public.shop_goods from public, anon, authenticated;
+grant select on public.shop_goods to service_role;
+
+create or replace function public.shop_goods_fill() returns void
+language sql set search_path = '' as $$
+ delete from public.shop_goods where true;
+ insert into public.shop_goods(key, s, t, d, np, op, pic, win, nm)
+ with i as (select g.gid, p.key, p.store s, p.new_price np from public.compare_groups g join public.products p on p.key = any(g.keys) where p.new_price > 0
+   union all select g.gid, null, e->>'store', (e->>'new_price')::numeric from public.compare_groups g, jsonb_array_elements(coalesce(g.ext, '[]'::jsonb)) e
+   where (e->>'new_price')::numeric > 0 and not exists (select 1 from public.products p where p.key = e->>'key')),
+ w as (select key, np, min(np) over (partition by gid) lo, max(np) over (partition by gid) hi from i),
+ v as (select key, max(round(hi / lo, 3)) win from w where key is not null and np = lo and hi > lo and hi <= lo * 3 group by key)
+ select p.key, p.store, public.shop_type(p.store, p.name), greatest(coalesce(p.discount, 0), 0), p.new_price, p.old_price, coalesce(p.image, '') <> '', v.win, p.name
+ from public.products p left join v using (key) where p.new_price > 0 and (p.discount between 1 and 99 or v.win is not null) $$;
+
+-- ряд товарів. p_type: '' — усі, '-' — тип не впізнали. p_mode: d найбільші знижки, half від −50%, h0…h9 десятки відсотків,
+-- sv економія в гривнях, lt до 50 ₴, mp ціна біля типової, nine ціни на дев'ятку, win тут дешевше, ніж деінде, ty по одному з кожного типу
+create or replace function public.shop_goods_row(p_store text, p_type text default '', p_mode text default 'd', p_lim int default 20) returns jsonb
+language sql stable set search_path = '' as $$
+ with a as (select * from public.shop_goods g where g.s = p_store and (p_type = '' or g.t = p_type or (p_type = '-' and g.t is null))
+   and case when p_mode = 'win' then win is not null else d between 1 and 99 end
+   and case when p_mode = 'half' then d >= 50 when p_mode ~ '^h[0-9]$' then d / 10 = substr(p_mode, 2)::int when p_mode = 'sv' then op > np when p_mode = 'lt' then np <= 50
+     when p_mode = 'nine' then np >= 1 and (floor(np)::bigint % 10 = 9 or round(np % 1, 2) >= .9) when p_mode = 'ty' then t is not null else true end),
+ md as materialized (select percentile_cont(.5) within group (order by np)::numeric m from a),
+ b as (select a.*, row_number() over (partition by a.nm, a.np order by a.d desc, a.key) dup, row_number() over (partition by a.t order by a.pic desc, a.d desc, a.op - a.np desc nulls last, a.key) rt from a),
+ c as (select b.key, row_number() over (order by b.pic desc,
+     case p_mode when 'sv' then np - op when 'lt' then np when 'mp' then abs(np - md.m) when 'win' then -win else -d end, op - np desc nulls last, b.key) rn
+   from b, md where dup = 1 and (p_mode <> 'ty' or rt = 1) order by rn limit least(greatest(p_lim, 1), 40))
+ select jsonb_build_object('rows', coalesce((select jsonb_agg((select to_jsonb(p) - 'run' - 'updated_at' - 'seen' - 'category_url' - 'subcategory_url' from public.products p where p.key = c.key) order by c.rn) from c where exists (select 1 from public.products p where p.key = c.key)), '[]'::jsonb)) $$;
+
 create or replace function public.shop_stats() returns jsonb
 language sql stable set search_path = '' as $$
 with a as materialized (
-  select p.key, p.store s, p.new_price np, p.old_price op, p.discount d, p.image, p.pop, public.shop_type(p.store, p.name) t
-  from public.products p where p.discount between 1 and 99 and p.new_price > 0),
+  select p.key, p.store s, p.new_price np, p.old_price op, p.discount d, p.image, p.pop, sg.t
+  from public.products p join public.shop_goods sg using (key) where p.discount between 1 and 99 and p.new_price > 0),
  st as (select s, count(*) n, min(d) mn, max(d) mx, round(avg(d), 1) av,
    percentile_disc(.1) within group (order by d) p10, percentile_disc(.5) within group (order by d) md, percentile_disc(.9) within group (order by d) p90,
    count(*) filter (where d >= 50) d50, count(*) filter (where np <= 50) lt50, count(*) filter (where op > np) no,
@@ -96,12 +131,13 @@ begin
  select md5(string_agg(k || x, '|' order by k)) into ver from (
    select k, coalesce(m.v->>'updated', '') || coalesce(m.v->>'merged', '') || coalesce(m.v->>'count', '') || coalesce(m.v->>'at', '') x from public.meta m where k in ('db', 'compare_info')) q;
  if not p_force and exists (select 1 from public.meta where k = 'shopstats' and meta.v->>'v' = ver) then return false; end if;
+ perform public.shop_goods_fill();
  j := public.shop_stats();
- if coalesce((j->>'n')::int, 0) = 0 then return false; end if;      -- порожня база або збій: стара статистика лишається
+ if coalesce((j->>'n')::int, 0) = 0 then raise exception 'порожня база: лишаємо стару статистику'; end if;      -- відкочує й shop_goods
  insert into public.meta(k, v) values ('shopstats', j || jsonb_build_object('v', ver)) on conflict (k) do update set v = excluded.v;
  return true;
 end $$;
 
-revoke all on function public.shop_type(text, text), public.shop_stats(), public.shop_stats_refresh(boolean) from public, anon, authenticated;
-grant execute on function public.shop_type(text, text), public.shop_stats(), public.shop_stats_refresh(boolean) to service_role;
+revoke all on function public.shop_type(text, text), public.shop_goods_fill(), public.shop_goods_row(text, text, text, int), public.shop_stats(), public.shop_stats_refresh(boolean) from public, anon, authenticated;
+grant execute on function public.shop_type(text, text), public.shop_goods_fill(), public.shop_goods_row(text, text, text, int), public.shop_stats(), public.shop_stats_refresh(boolean) to service_role;
 select cron.schedule('shop-stats', '*/10 * * * *', 'select public.shop_stats_refresh()');
