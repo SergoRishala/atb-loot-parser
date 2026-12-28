@@ -6494,7 +6494,7 @@ _ITEM_F = {"noimg": "or=(image.is.null,image.eq.)", "noold": "old_price=is.null"
 
 @app.route("/api/admin/an/items")
 def api_an_items():
-    """Товари бази за цифрою в розділі «База даних» (магазин + без фото, без категорії тощо)."""
+    """Товари бази за цифрою на вкладці адмінки «База й сервер» (магазин + без фото, без категорії тощо)."""
     f = ["select=key,name,store,new_price,old_price,discount,image,url,updated_at", "order=discount.desc,key.asc", "limit=300"]
     if request.args.get("store"):
         f.append("store=eq." + requests.utils.quote(request.args["store"][:80], safe=""))
@@ -6948,7 +6948,7 @@ def api_refresh():
 
 
 HERE = Path(__file__).resolve().parent
-STATIC = {"admin.js": "application/javascript; charset=utf-8", "index.html": "text/html", "style.css": "text/css", "app.js": "application/javascript", "mobile.html": "text/html",
+STATIC = {"admin.js": "application/javascript; charset=utf-8", "admin-db.js": "application/javascript; charset=utf-8", "index.html": "text/html", "style.css": "text/css", "app.js": "application/javascript", "mobile.html": "text/html",
           "analytics.html": "text/html", "replay.html": "text/html", "studio.html": "text/html", "studio.js": "application/javascript; charset=utf-8", "studio-draw.js": "application/javascript; charset=utf-8", "studio-ai.js": "application/javascript; charset=utf-8", "mp4-muxer.js": "application/javascript; charset=utf-8", "replay-in.js": "application/javascript; charset=utf-8", "heat.js": "application/javascript", "shopedit.js": "application/javascript; charset=utf-8",
           "cast.js": "application/javascript; charset=utf-8", "shopstats.js": "application/javascript; charset=utf-8", "sw.js": "application/javascript; charset=utf-8",
           "guest.js": "application/javascript; charset=utf-8", "ios.js": "application/javascript; charset=utf-8", "glass.js": "application/javascript; charset=utf-8", "guest-admin.js": "application/javascript; charset=utf-8"}
@@ -7089,6 +7089,12 @@ def shopstats_js():
 def guest_admin_js():
     """Картка гостя в аналітиці: написати, заблокувати, запитати про другий акаунт."""
     return _static("guest-admin.js")
+
+
+@app.route("/admin/db.js")
+def admin_db_js():
+    """Статистика бази на вкладці «База й сервер»."""
+    return _static("admin-db.js")
 
 
 @app.route("/admin/cast.js")

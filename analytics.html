@@ -22,7 +22,7 @@ aside h1 small{font-weight:500;color:#8b909a;font-size:12px}
 .nav .sep{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#6b7079;margin:16px 12px 6px}
 .nav .badge{margin-left:auto;background:var(--acc);color:#fff;border-radius:99px;font-size:11px;padding:1px 7px}
 aside .foot{margin:22px 12px 0;font-size:12px;color:#7d828c}
-aside .foot a{color:#c3c7cf}
+aside .foot a{color:#c3c7cf}aside .bk{display:flex;align-items:center;justify-content:center;min-height:42px;margin:0 0 16px;padding:9px 12px;border-radius:10px;background:#fff;color:#111;font-weight:600;text-decoration:none}aside .bk:hover{background:#e3e6ec}aside .bk:focus-visible{outline:2px solid #84b9f3;outline-offset:2px}
 main{padding:22px 28px 60px;min-width:0}
 .top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}
 .top h2{margin:0;font-size:24px;flex:1;min-width:200px}
@@ -194,9 +194,10 @@ input.s:focus,textarea.s:focus{outline:none;border-color:#111}
 <body>
 <div class="app">
 <aside id="side">
+ <a class="bk" href="/admin">← Адмін-панель</a>
  <h1>📊 Аналітика <small id="ver"></small></h1>
  <div class="nav" id="nav"></div>
- <div class="foot"><a href="/admin">← Адмін-панель</a> · <a href="/" target="_blank">Сайт ↗</a></div>
+ <div class="foot"><a href="/" target="_blank">Сайт ↗</a></div>
 </aside><div class="shade" onclick="sheet(false)"></div>
 <main>
  <div class="top">
@@ -319,7 +320,7 @@ function reload(){S.Z=S.DV=S.GX=null;S.R=S.M=S.V=S.ALL=S.DB=S.AD=null;render()}
 const SECTIONS=[
  ["sep","Відвідувачі"],["overview","🏠","Огляд"],["live","🟢","Наживо"],["visitors","👥","Гості"],["explore","🧩","Фільтри гостей"],["retention","🔁","Утримання"],["sources","🌐","Звідки приходять"],["devices","📱","Пристрої й місця"],
  ["sep","Поведінка"],["search","🔎","Пошук"],["ai","🤖","ШІ-помічник"],["stores","🏪","Магазини"],["products","🛍","Товари"],["recs","⭐","Рекомендації"],["radar","📡","Радар"],["nav","🧭","Навігація"],["heatmap","🔥","Карта натискань"],["funnel","🪜","Воронка"],
- ["sep","Система"],["db","🗄","База даних"],["jobs","⚙️","Оновлення й черга"],["errors","🧯","Помилки"],["admin","🛡","Дії адміна"],["ident","🪪","Як впізнаємо гостей"],["cast","📣","Розсилка"]];
+ ["sep","Система"],["jobs","⚙️","Оновлення й черга"],["errors","🧯","Помилки"],["admin","🛡","Дії адміна"],["ident","🪪","Як впізнаємо гостей"],["cast","📣","Розсилка"]];
 function nav(){$("nav").innerHTML=SECTIONS.map(s=>s[0]==="sep"?`<div class="sep">${s[1]}</div>`:`<button class="${S.sec===s[0]?"on":""}" onclick="go('${s[0]}')"><span>${s[1]}</span>${s[2]}${s[0]==="live"?'<span class="badge" id="liveBadge"></span>':""}</button>`).join("");
  $("period").innerHTML=[[0,"Сьогодні, "+dm(kyivNow())],[1,"24 год<i>ини</i>"],[7,"7 дн<i>ів</i>"],[30,"30 дн<i>ів</i>"],[90,"90 дн<i>ів</i>"],[365,"Рік"]].map(([d,t])=>`<button class="${S.days===d?"on":""}" ${d>31?'title="Дії старші за 31 день лежать у файлах (розділ «Гості»), тут їх не рахуємо"':d?"":'title="Від 00:00 за Києвом"'} onclick="setDays(${d})">${t}</button>`).join("")}
 // телефон: чотири головні розділи внизу, решта — у шторці «Ще»
@@ -330,12 +331,13 @@ function sheet(v){$("side").classList.toggle("open",v);document.body.style.overf
 let CUR=!!(history.state&&history.state.ov);
 function mark(){if(innerWidth>900||CUR)return;history.pushState({ov:1},"");CUR=true}
 addEventListener("popstate",e=>{const was=CUR;CUR=!!(e.state&&e.state.ov);if(DR.length){if(DR.length>1)drawerBack();else closeDrawer();if(DR.length||FULL)mark()}else if(FULL)closeFull();else if($("side").classList.contains("open"))sheet(false);else if(!was&&CUR){CUR=false;history.back()}else if(was&&!CUR&&!e.state)history.back()});
+const MOVED=()=>location.hash==="#db"&&(location.replace("/admin#db"),true);      // «База даних» тепер в адмінці, старі посилання ведуть туди
 function go(sec){if(sec==="cast"){location.href="/admin#cast";return}
  if(sec==="heatmap"){location.href="/admin/heatmap";return}      // справжня головна з цифрами на кнопках (heat.js)
  S.sec=sec;if(location.hash.slice(1)!==sec){location.hash=sec;CUR=false}if($("side").classList.contains("open"))sheet(false);render();scrollTo(0,0)}
 function setDays(d){S.days=d;try{sessionStorage.setItem("an_days",d)}catch(e){}reload()}
 $("excl").checked=S.excl;$("excl").onchange=e=>{S.excl=e.target.checked;LS.set("excl",S.excl);reload()};
-addEventListener("hashchange",()=>{const h=location.hash.slice(1)||"overview";if(h!==S.sec){S.sec=h;render()}});
+addEventListener("hashchange",()=>{if(MOVED())return;const h=location.hash.slice(1)||"overview";if(h!==S.sec){S.sec=h;render()}});
 
 let RN=0;
 async function render(){closeFull();nav();dock();const my=++RN,sec=SECTIONS.find(s=>s[0]===S.sec)||SECTIONS[1];$("title").textContent=sec[2];$("title").className=sec[2].length>13?"long":"";
@@ -680,24 +682,6 @@ async nav(){const R=await loadReport(),C=R.cats||[],T=R.types||[];
 // ═══ ВОРОНКА ═══
 async funnel(){const R=await loadReport(),F=R.funnel||{},v=F.visit||0;return `<div class="grid g2"><div class="card"><h3>Шлях гостя: від заходу до переходу в магазин</h3>${funnelHtml(R.funnel||{},true)}
  <div class="note" style="margin-top:14px">Підказка: великий провал між «зайшли» і «щось робили» — головна сторінка не чіпляє; між «відкрили товар» і «перейшли в магазин» — ціни чи товари не ті, що шукали.</div></div><div class="card"><h3>З десяти гостей</h3>${[["щось робили","engaged",["search","store_open","story_open","category","promo_open"]],["відкрили товар","product",["product_open"]],["поклали в кошик","cart",["cart_add"]],["перейшли в магазин","out",["out_click"]]].map(([t,k,ty])=>men(100*(F[k]||0)/(v||1),"#257de0",`${t} (${fmt(F[k]||0)} з ${fmt(v)})`,who(t[0].toUpperCase()+t.slice(1),{types:ty}))).join("")}</div></div>`},
-// ═══ БАЗА ═══
-async db(){const D=await loadDb(),L=D.stores||[],m=(D.meta||{}).db||{};
- const noimg=L.reduce((a,x)=>a+x.no_img,0),now=Date.now();
- return `<div class="grid g4">${kpi("Товарів у базі",D.total)}${kpi("Магазинів",L.length)}${kpi("Без фото",noimg,null,{js:on(()=>openItems("","noimg","Без фото")),hint:pct(noimg,D.total)+"% бази",inv:true})}${kpi("Дублікатів назв",D.dupes,null,{hint:"однакова назва в одному магазині"})}
-  ${kpi("Знижка 50%+",L.reduce((a,x)=>a+x.big_disc,0),null,{js:on(()=>openItems("","big","Знижка 50%+"))})}${kpi("Оновлено останнім",null,null,{fmtv:()=>ago(L.reduce((a,x)=>x.newest>a?x.newest:a,""))})}</div>
- <div class="grid g2" style="margin-top:16px">
-  <div class="card" data-full><h3>Стан по магазинах<span class="r">червоне — давно не оновлювався або багато без фото</span></h3>${table([
-   {h:"Магазин",k:"store",f:x=>`<span style="display:flex;gap:9px;align-items:center">${shopIco(x.store)}<b>${esc(x.store)}</b></span>`},{h:"Товарів",k:"n",n:1,w:x=>on(()=>openItems(x.store,"","усі товари"))},{h:"Сер. знижка",k:"avg_disc",n:1,f:x=>x.avg_disc!=null?x.avg_disc+"%":"—"},{h:"Макс.",k:"max_disc",n:1,f:x=>x.max_disc!=null?x.max_disc+"%":"—"},
-   {h:"Без фото",k:"no_img",n:1,f:x=>{const p=pct(x.no_img,x.n);return `<button class="lnk pill ${p>20?"red":p>5?"amber":"green"}" onclick="${on(()=>openItems(x.store,"noimg","без фото"))}">${x.no_img} · ${p}%</button>`}},{h:"Без старої ціни",k:"no_old",n:1,w:x=>on(()=>openItems(x.store,"noold","без старої ціни"))},{h:"Без категорії",k:"no_cat",n:1,w:x=>on(()=>openItems(x.store,"nocat","без категорії"))},
-   {h:"Акцій",k:"promos",n:1},{h:"Категорій",k:"cats",n:1},{h:"Ціни",k:"avg_price",n:1,f:x=>`${fmt(x.min_price)}–${fmt(x.max_price)} ₴<div class="sm mut">сер. ${fmt(x.avg_price)}</div>`},
-   {h:"Оновлено",k:"newest",f:x=>{const h=(now-new Date(x.newest))/36e5;return `<span class="pill ${h>48?"red":h>24?"amber":"green"}">${ago(x.newest)}</span>`}}],L)}</div>
-  <div class="card"><h3>Розподіл знижок</h3>${colBars((D.disc_hist||[]).map(x=>x.b+"%"),(D.disc_hist||[]).map(x=>x.n),"#257de0")}</div>
-  <div class="card"><h3>Оновлення товарів по днях</h3>${colBars((D.updated_by_day||[]).map(x=>x.d.slice(8)),(D.updated_by_day||[]).map(x=>x.n),"#008a17")}</div>
-  <div class="card"><h3>🔥 Найбільші знижки зараз</h3>${table([{h:"Товар",k:"name",t:1,f:x=>pname(x.name,x.url)},{h:"Магазин",k:"store"},{h:"Ціна",k:"new_price",n:1},{h:"Знижка",k:"discount",n:1,f:x=>`-${x.discount}%`}],D.top_disc||[])}</div>
-  <div class="card"><h3>⭐ Найпопулярніші в базі</h3>${table([{h:"Товар",k:"name",t:1},{h:"Магазин",k:"store"},{h:"Ціна",k:"new_price",n:1},{h:"Попул.",k:"pop",n:1}],D.top_pop||[])}</div>
-  <div class="card"><h3>Частка магазинів у базі</h3>${treemap(L,{t:"store",n:"n",ico:x=>shopIco(x.store),w:x=>openItems(x.store,"","усі товари"),h:400})}</div>
-  <div class="card"><h3>Службове</h3><div class="kv"><div>Остання вигрузка</div><div>${dt(m.updated||m.t)}</div><div>Джерело</div><div>${esc(m.src||m.source||"—")}</div><div>Mac-воркер</div><div style="overflow-wrap:anywhere">${esc(JSON.stringify(((D.meta||{}).worker)||{}).slice(0,160))}</div></div></div>
- </div>`},
 // ═══ ОНОВЛЕННЯ ═══
 async jobs(){const D=await loadDb();const J=D.jobs||[];const st=Object.fromEntries((D.job_stats||[]).map(x=>[x.status,x.n]));
  const dead=x=>x.status==="running"&&Date.now()-new Date(x.updated_at)>9e5,lab=x=>dead(x)?["amber","не завершилась"]:({done:["green","готово"],running:["blue","виконується"],cancelled:["","скасовано"],canceled:["","скасовано"],error:["red","помилка"],failed:["red","помилка"]})[x.status]||["",x.status];
@@ -811,8 +795,6 @@ const openProduct=key=>drawer(async()=>{const [d,c,w]=await Promise.all([api("/a
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">${it?`<a class="btn dark" href="/?notrack=1#p=${encodeURIComponent(key)}" target="_blank">Відкрити на нашому сайті</a>`:""}${u?`<a class="btn" href="${u}" target="_blank" rel="noopener">На сайті магазину ↗</a>`:""}</div></div></div>
   ${cartBox(c)}
   <h3 style="margin:18px 0 10px">Хто цікавився товаром <span class="mut" style="font-weight:500">${period()}</span></h3>${whoBody(w)}`});
-const openItems=(store,f,t)=>drawer(async()=>{const L=(await api(`/api/admin/an/items?store=${encodeURIComponent(store)}&f=${f}`)).items||[];
- return `<h2 style="margin:0 0 14px">${esc(store?store+": "+t:t)}</h2><div class="card">${table([{h:"Товар",k:"name",t:1,f:x=>pname(x.name,x.key)},...(store?[]:[{h:"Магазин",k:"store"}]),{h:"Ціна, ₴",k:"new_price",n:1},{h:"Знижка",k:"discount",n:1,f:x=>x.discount?`-${x.discount}%`:"—"},{h:"Оновлено",k:"updated_at",f:x=>ago(x.updated_at)}],L)}${L.length>=300?'<div class="sm mut" style="margin-top:8px">Показано перші 300, від найбільшої знижки</div>':""}</div>`});
 const openLogs=(title,f)=>drawer(async()=>{const L=(await api("/api/admin/an/logs?"+new URLSearchParams(f))).items||[];
  return `<h2 style="margin:0 0 14px;font-size:18px;overflow-wrap:anywhere">${esc(title)}</h2><div class="card">${L.length?L.map(x=>`<div style="padding:9px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere"><div class="sm mut">${x.level==="error"?"🔴":x.level==="warn"?"🟠":"⚪️"} ${dt(x.t)} · ${esc(x.src||"")} ${esc(x.inst||"")}</div><div>${esc(x.msg)}</div>${x.ctx?`<div class="sm mut">${esc(JSON.stringify(x.ctx).slice(0,600))}</div>`:""}${x.tb?`<details><summary class="sm mut" style="cursor:pointer">технічні подробиці</summary><pre class="sm" style="white-space:pre-wrap;margin:6px 0 0">${esc(x.tb)}</pre></details>`:""}</div>`).join("")+(L.length>=150?'<div class="sm mut" style="margin-top:8px">Показано останні 150</div>':""):'<div class="empty">Записів немає</div>'}</div>`});
 addEventListener("keydown",e=>{if(e.key==="Escape"){if(DR.length)closeDrawer();else closeFull()}});
@@ -985,7 +967,7 @@ function visitorHtml(vid,d){const I=d.info||{},L=d.label||{},E=d.events||[],sim=
 async function saveLabel(vids){const body={vids,name:$("lbName").value,note:$("lbNote").value,tags:$("lbTags").value.split(",").map(s=>s.trim()).filter(Boolean),ignore:$("lbIgn").checked};
  try{const r=await fetch("/api/admin/an/label",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw new Error(j.error);toast(`Збережено (${j.n})`);S.V=S.ALL=S.R=S.M=null;repaint();if(S.sec==="visitors"||S.sec==="live")render()}catch(e){toast("⚠ "+e.message)}}
 
-render();
+if(!MOVED())render();
 if(/^#v=[a-z0-9]+$/.test(location.hash)){const v=location.hash.slice(3);S.sec="overview";history.replaceState(null,"","#overview");nav();dock();openVisitor(v)}      // посилання на гостя з теплової карти
 </script>
 </body>
