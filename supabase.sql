@@ -158,14 +158,9 @@ create or replace function public.compare_of(p_key text) returns jsonb language 
  select coalesce(jsonb_agg(to_jsonb(i) order by new_price, store), '[]'::jsonb) from i $$;
 revoke all on function public.compare_of(text) from public, anon, authenticated;
 grant execute on function public.compare_of(text) to service_role;
--- чи лишилось що дошукувати (6 — кількість магазинів у SEEK)
-create or replace function public.cmp_left() returns bigint language sql stable security definer set search_path = '' as $$
- select case when exists (select 1 from public.meta where k = 'compare' and v->>'enabled' = 'false') then 0 else
-  (select count(*) * 6 from public.products where store = 'АТБ')
-  - (select count(*) from public.compare_found f join public.products p on p.key = f.atb_key where f.at > now() - interval '24 hours' and p.store = 'АТБ')
-  + (select count(*) from public.meta where k = 'compare_seek' and v->>'dirty' = 'true') end $$;
-revoke all on function public.cmp_left() from public, anon, authenticated;
-select cron.schedule('compare-seek', '* * * * *', $$select net.http_post('https://naradari.vercel.app/api/cron/compare', timeout_milliseconds := 58000) where public.cmp_left() > 0$$);
+-- дошук цін (compare.py, seek) раніше щохвилини будив pg_cron; з 2026-12-29 його робить програма на Mac після оновлення о 00:01 (ліміт Vercel)
+select cron.unschedule(jobid) from cron.job where jobname = 'compare-seek';
+drop function if exists public.cmp_left();
 -- сторінка готового списку; ціни беруться живі з products, зниклі товари самі випадають
 create or replace function public.compare_page(p_q text default '', p_cat text default '', p_store text default '', p_sort text default 'pct',
   p_off int default 0, p_lim int default 24) returns jsonb language sql stable set search_path = '' as $$

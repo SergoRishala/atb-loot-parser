@@ -487,7 +487,7 @@ def rebuild(force=False):
 
 # ── дошук: для кожного товару АТБ питаємо пошук інших магазинів (там є й товари без знижки, яких немає в нашій базі) ──
 SEEK = {"silpo": 3, "fora": 3, "varus": 3, "rukavychka": 2, "epicentr": 2, "auchan": 2}      # магазин -> запитів одночасно
-SEEK_EVERY = 24 * 3600                            # раз на добу ціни перевіряємо знову
+SEEK_EVERY = 12 * 3600                            # щоночі перевіряємо знову (менше доби, бо ніч на ніч починається не хвилина у хвилину)
 SEEK_KEEP = 3 * 24 * 3600                         # старішим знайденим цінам не віримо
 OWN = re.compile(r"сво[яa] л[іi]н[іi]я|розумний вибір|день у день|de luxe foods", re.I)     # власні марки АТБ, в інших магазинах їх немає
 FOUND_COLS = ("key", "store", "name", "new_price", "old_price", "discount", "image", "url", "volume", "unit_price", "unit_label")
@@ -572,7 +572,7 @@ def _save_found(rows):
 
 
 def seek(budget=40):
-    """Один крок дошуку (менше хвилини). Кроки запускає pg_cron щохвилини, доки є що шукати (cmp_left у supabase.sql)."""
+    """Один крок дошуку (менше хвилини). Кроки запускає nightly на Mac."""
     st, t0 = _meta("compare_seek"), time.time()
     if st.get("until", 0) > t0:
         return {"busy": True}
@@ -635,15 +635,24 @@ def seek(budget=40):
     return {"left": left, "saved": len(ready), "errs": errs}
 
 
-def api_cron_compare():
-    """Будить pg_cron. Адреса відкрита: повтори безпечні, одночасно працює лише один крок."""
-    if not S["supa_on"]() or not enabled():
-        return jsonify({"skipped": True})
-    try:
-        return jsonify(seek())
-    except Exception:
-        S["log_exc"]("Дошук цін для порівняння")
-        return jsonify({"error": "не вдалося"}), 500
+def nightly(job=None, hours=4):
+    """На Mac після нічного оновлення бази: чекає його кінця і дошукує ціни крок за кроком. Vercel цього не робить, бо там ліміт процесора."""
+    while job and job.status == "running":
+        time.sleep(5)
+    t0, bad = time.time(), 0
+    print(f"[{datetime.now():%d.%m %H:%M}] ⚖️ дошукую ціни для «Порівняння»…")
+    while time.time() - t0 < hours * 3600 and bad < 10:
+        try:
+            if not S["supa_on"]() or not enabled():
+                return
+            r, bad = seek(), 0
+        except Exception:
+            S["log_exc"]("Дошук цін для порівняння")
+            r, bad = {}, bad + 1
+        if r.get("left") == 0 and not r.get("wait") and "saved" not in r:    # усе знайдено і вже показано на сайті
+            print(f"[{datetime.now():%d.%m %H:%M}] ⚖️ дошук цін завершено")
+            return
+        time.sleep(2 if "saved" in r or "built" in r else 30)
 
 
 def refresh():
@@ -692,5 +701,4 @@ def api_admin_compare():
 def init(g):
     S.update(g)
     g["app"].add_url_rule("/api/compare", view_func=api_compare)
-    g["app"].add_url_rule("/api/cron/compare", view_func=api_cron_compare, methods=["GET", "POST"])
     g["app"].add_url_rule("/api/admin/compare", view_func=api_admin_compare, methods=["GET", "POST"])
