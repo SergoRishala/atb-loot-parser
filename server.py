@@ -17,6 +17,7 @@ from collections import Counter
 import base64
 import gzip
 import html as html_mod
+import itertools
 import json
 import os
 import re
@@ -7544,7 +7545,7 @@ def job_heartbeat(job):
         with job.lock:
             snap = dict(job.snapshot(), status=job.status, error=job.error, title=job.title)
             if getattr(job, "feed", False):          # останні знайдені товари — для стрічки фото в адмінці
-                snap["new"] = [feed_item(e) for e in job.events[-120:] if e.get("image")][-40:]
+                snap["new"] = [feed_item(e) for e in itertools.islice((e for e in reversed(job.events) if e.get("image")), 40)][::-1]
             lf = max(0, len(job.log) - 400)
             row = {"id": job.id, "status": job.status, "title": job.title, "snap": snap, "log": job.log[lf:], "log_from": lf,
                    "error": job.error, "inst": INSTANCE, "src": SRC, "updated_at": datetime.now().astimezone().isoformat()}
