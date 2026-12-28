@@ -280,7 +280,14 @@ function leaveJob(){token++;if(current&&["update","queue"].includes(current.para
 function goHome(){leaveJob();showSec("home");renderTabs();renderHome()}
 
 // ── що відкрити ──
-const hasPromo=(r,t)=>r.promo===t||(r.promo||"").split(", ").includes(t);
+// акції товару: у назві теж бувають коми, тому спершу шукаємо відомі назви (known), а далі ріжемо лише перед великою літерою чи цифрою
+function splitPromo(s,known){
+ let rest=", "+(s||"")+", ";const out=[];
+ for(const t of known||[])if(t&&rest.includes(", "+t+", ")){out.push(t);while(rest.includes(", "+t+", "))rest=rest.replace(", "+t+", ",()=>", \u0000, ")}
+ for(const part of rest.split("\u0000"))for(const t of part.split(/, (?![a-zа-яіїєґ])/)){const v=t.replace(/^[, ]+|[, ]+$/g,"");if(v)out.push(v)}
+ return [...new Set(out)]}
+const hasPromo=(r,t)=>(", "+(r.promo||"")+", ").includes(", "+t+", ");
+const knownPromos=n=>{const s=(STORES||[]).find(x=>x.name===n),L=s&&promosBy[s.key];return Array.isArray(L)?L.map(p=>p.title).filter(Boolean).sort((a,b)=>b.length-a.length):[]};
 function openPromo(s,p){
  const one=Array.isArray(promosBy[s.key])&&promosBy[s.key].length===1;   // один список на весь магазин (Сільпо, Сімі, Аврора)
  fromDbOr(r=>r.store===s.name&&(one||hasPromo(r,p.title)),{type:"promo",store:s.key,url:p.url,title:p.title},`${s.name} — ${p.title}`);
@@ -348,7 +355,7 @@ async function runListing(params,title){
    for(const ev of d.events){
     if(ev.add_promo){
      const r=byKey.get(ev.url);
-     if(r&&!r.promo.split(", ").includes(ev.add_promo)){r.promo=r.promo?r.promo+", "+ev.add_promo:ev.add_promo;dirty=true}
+     if(r&&!hasPromo(r,ev.add_promo)){r.promo=r.promo?r.promo+", "+ev.add_promo:ev.add_promo;dirty=true}
     }else{rows.push(ev);byKey.set(ev.key,ev);dirty=true}
    }
    addLog(d.log);showStats(d,t0);renderStop(d);updateLive(d);
@@ -507,8 +514,9 @@ function toggleFilters(){$("fpanel").classList.toggle("hidden")}
 function resetFilters(){F={...F0,groups:[],stores:[]};saveF();buildFilterPanel();buildCatFilter();buildStoreFilter();render()}
 function buildStoreFilter(){
  const cnt=new Map(),gc=new Map(),pc=new Map();
+ const kn={};
  rows.forEach(r=>{cnt.set(r.store,(cnt.get(r.store)||0)+1);const g=groupOfName(r.store);if(g)gc.set(g,(gc.get(g)||0)+1);
-  if(r.promo)r.promo.split(", ").forEach(p=>pc.set(p,(pc.get(p)||0)+1))});
+  if(r.promo)splitPromo(r.promo,kn[r.store]||(kn[r.store]=knownPromos(r.store))).forEach(p=>pc.set(p,(pc.get(p)||0)+1))});
  $("fGroups").innerHTML=GROUPS.map(g=>`<button class="chip2 ${F.groups.includes(g.k)?"on":""}" data-chip="groups" data-v="${g.k}">${g.e} ${g.n} <small>${fmtN(gc.get(g.k)||0)}</small></button>`).join("");
  $("fStores").innerHTML=[...cnt].sort((a,b)=>b[1]-a[1]).map(([k,n])=>`<button class="chip2 ${F.stores.includes(k)?"on":""}" data-chip="stores" data-v="${esc(k)}" style="--c:${storeColor(k)}"><i></i>${esc(k)} <small>${fmtN(n)}</small></button>`).join("")||'<span class="info">—</span>';
  const sel=$("pf");

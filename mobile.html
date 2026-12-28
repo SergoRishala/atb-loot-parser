@@ -1259,7 +1259,7 @@ body.shopson .shade{z-index:701}body.shopson .sheet{z-index:702}body.shopson .to
   <form class="sform" id="sform" action="javascript:void 0" onsubmit="event.preventDefault();doSearch();return false"><label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
    <input id="q" placeholder="Пошук товарів або брендів" autocomplete="off" enterkeyhint="search"><button type="button" class="clr hidden" id="qx" aria-label="Очистити">✕</button><button type="button" class="sgo ex hidden" id="qex">Точний</button><button type="submit" class="sgo" id="qgo">Пошук</button></label></form>
   <button class="round" onclick="openSort()" aria-label="Сортувати"><svg id="sortIc" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#222" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/></svg><span class="dot hidden" id="sortDot"></span></button>
-  <span class="sver" id="sver" title="Версія сайту">v 25.77</span>
+  <span class="sver" id="sver" title="Версія сайту">v 25.78</span>
  </div>
  <div id="dbView" class="dbv hidden"><div class="dbv-h"><b>🗄 База товарів</b><input id="dbq" placeholder="Пошук у базі: назва, магазин, акція…" oninput="dbRender(0)" autocomplete="off">
   <select id="dbs" onchange="dbRender(0)"></select><span id="dbn" class="dbn"></span><button class="xbtn" onclick="closeDbView()">✕</button></div>
@@ -1968,15 +1968,25 @@ function renderCats(){return;
 let PROMOF=null;const PROMOS={};          // PROMOF = {store, title, k}; PROMOS[ключ] = список акцій з сайту
 function promoCount(name,title){let n=0;for(const r of ALL)if(r.store===name&&(r.promo||"").includes(title))n++;return n}
 function dbPromos(x){                     // акції, відомі з бази (на випадок, якщо сайт магазину не віддав банери)
- const c={},M=new Map();for(const r of ALL)if(r.store===x.n&&r.promo){let L=M.get(r.promo);if(!L)M.set(r.promo,L=promoParts(r.promo,x));for(const t of L)if(t.length>2)c[t]=(c[t]||0)+1}
+ const c={},M=new Map();for(const r of ALL)if(r.store===x.n&&r.promo){let L=M.get(r.promo);if(!L)M.set(r.promo,L=promoParts(r.promo,x));for(const t of L)if(t.length>2&&!NOPROMO.test(t))c[t]=(c[t]||0)+1}
  return Object.entries(c).sort((a,b)=>b[1]-a[1]).slice(0,30).map(([title])=>({title,image:"",url:""}))}
 // назви акцій у полі promo стоять через кому, але кома буває й у самій назві: спершу шукаємо відомі назви з сайту магазину
-function promoParts(t,x){const L=x&&PROMOS[x.k],out=[];let s=t||"";
- if(Array.isArray(L))for(const p of L.map(p=>p&&p.title||"").filter(p=>p.length>2&&s.includes(p)).sort((a,b)=>b.length-a.length)){let q=", "+s+", ",i,n=0;
+function promoParts(t,x,raw){const S=x&&Array.isArray(PROMOS[x.k])?PROMOS[x.k].map(p=>p&&p.title||""):[],L=x&&!raw?S.concat(promoJoins(x)):S,out=[];let s=t||"";
+ for(const p of L.filter(p=>p.length>2&&s.includes(p)).sort((a,b)=>b.length-a.length)){let q=", "+s+", ",i,n=0;
   while((i=q.indexOf(", "+p+", "))>=0){q=q.slice(0,i)+", \n, "+q.slice(i+p.length+4);n=1}
   if(n){out.push([t.indexOf(p),p]);s=q.slice(2,-2)}}
- for(const p of s.split(/, |\n/))if(p.trim())out.push([t.indexOf(p),p.trim()]);
+ for(const p of s.split(/, (?![a-zа-яіїєґ])|\n/))if(p.trim())out.push([t.indexOf(p),p.trim()]);
  return [...new Set(out.sort((a,b)=>a[0]-b[0]).map(a=>a[1]))]}
+// назви з комами, яких немає в списку сайту: шматки, що завжди стоять поруч і ніколи окремо, — це одна назва
+const PJ={};
+function promoJoins(x){const S=PROMOS[x.k],o=PJ[x.k];if(o&&o.a===ALL&&o.n===ALL.length&&o.s===S)return o.j;
+ const known=new Set(Array.isArray(S)?S.map(p=>p.title):[]),m={},c={},pair={},j={};
+ for(const r of ALL)if(r.store===x.n&&r.promo)m[r.promo]=(m[r.promo]||0)+1;
+ for(const [s,n] of Object.entries(m)){const L=promoParts(s,x,1);L.forEach((t,i)=>{c[t]=(c[t]||0)+n;const k=L[i-1]+"\n"+t;if(i&&s.includes(L[i-1]+", "+t))pair[k]=(pair[k]||0)+n})}
+ for(const [k,n] of Object.entries(pair)){const [a,b]=k.split("\n");
+  if(n<3||known.has(a)||known.has(b)||c[a]!==n||c[b]!==n||a.split(" ")[0]===b.split(" ")[0])continue;
+  const h=Object.keys(j).find(t=>t.endsWith(", "+a))||a;delete j[h];j[h+", "+b]=1}
+ PJ[x.k]={a:ALL,n:ALL.length,s:S,j:Object.keys(j)};return PJ[x.k].j}
 function promoLoad(x){if(PROMOS[x.k])return;PROMOS[x.k]="loading";
  fetch("/api/promos?store="+encodeURIComponent(x.k)).then(r=>r.ok?r.json():[]).then(d=>{PROMOS[x.k]=Array.isArray(d)?d:[]}).catch(()=>{PROMOS[x.k]=[]})
   .finally(()=>{if(TAB==="promo")renderPromos();const e=$("pdPr"),r=e&&findRow(e.dataset.k);if(r&&r.store===x.n)e.innerHTML=pdPromo(r)})}

@@ -2418,7 +2418,7 @@ ADAPTERS = {
                    "promos_url": KOP + "akcziyi/", "promos_parser": parse_kop_promos, "promos_sort": kop_promo_names,
                    "search": lambda q: f"{KOP}search/?phrase={quote_plus(q)}"},
     "brocard": {"base": BRO, "parser": parse_brocard, "pager": ".nothing", "param": "p", "js": True,
-                "pages": brocard_pages, "workers": 2, "extra": brocard_brands, "extra_title": "Знижки на бренди",
+                "pages": brocard_pages, "workers": 2, "extra": brocard_brands,
                 "promos_url": BRO + "ua/promotion", "promos_parser": parse_brocard_promos,
                 "search": lambda q: f"{BRO}ua/multisearch/results/index/?q={quote(q)}"},
     "makeup": {"base": MKP, "parser": parse_makeup, "pager": "a[href]", "param": "page", "js": True,
@@ -2478,7 +2478,7 @@ ADAPTERS = {
                     "search": lambda q: f"{POD}search/?query={quote(q)}"},
     "auchan": {"base": AUCHAN, "parser": parse_auchan, "workers": 1, "delay": 1.5, "pager": "a[href*='/l/page-']", "param": "page",
                "pages": auchan_pages, "promos_url": AUCHAN + "promotions/", "promos_parser": parse_auchan_promos,
-               "extra": auchan_categories, "extra_title": "Знижки в каталозі",
+               "extra": auchan_categories,
                "search": lambda q: f"{AUCHAN}search/{quote(q)}/"},
 }
 
@@ -3955,7 +3955,7 @@ def run_extra(job, key, name):
         if pr.get("complete") and time.time() - pr.get("t", 0) < 7200:     # узяли в попередній частині цього оновлення
             continue
         try:
-            run_listing(job, key, url, ad["extra_title"], single=True, keep=keep)
+            run_listing(job, key, url, single=True, is_promo=False, keep=keep)      # це не акція, тож назви акції не ставимо
             fails = 0
         except Exception as e:
             fails += 1
@@ -7328,7 +7328,7 @@ def collect_products(job):
         for ev in job.events:
             if "add_promo" in ev:
                 p = prods.get(ev["url"])
-                if p and ev["add_promo"] not in p["promo"].split(", "):
+                if p and f", {ev['add_promo']}, " not in f", {p['promo']}, ":      # у назві акції теж бувають коми
                     p["promo"] = (p["promo"] + ", " if p["promo"] else "") + ev["add_promo"]
             else:
                 prods[ev["key"]] = dict(ev)
