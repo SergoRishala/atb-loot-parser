@@ -1066,7 +1066,7 @@ def parse_makeup(soup):
         t = card.select_one('a[class*="ProductCard__title"]')
         if not t:
             continue
-        url = urljoin(MKP, t.get("href", ""))
+        url = urljoin(MKP, t.get("href", "")).replace(MKP + "product/", MKP + "ua/product/")    # одна адреса на товар
         if url in seen:
             continue
         seen.add(url)
@@ -2387,7 +2387,7 @@ ADAPTERS = {
                "pages": makeup_pages, "normalize": makeup_normalize,
                "promos_url": MKP + "ua/actions/", "promos_parser": parse_makeup_promos,
                "promos_loader": makeup_promos_load,
-               "search": lambda q: f"{MKP}search?q={quote_plus(q)}"},
+               "search": lambda q: f"{MKP}ua/search?q={quote_plus(q)}"},
     "jysk":   {"base": JYSK + "/", "parser": parse_jysk, "pager": ".pagination a", "param": "page", "js": True,
                "pages": jysk_pages,
                "promos_static": [{"title": "Акції JYSK", "url": JYSK + "/campaigns", "image": ""}],
@@ -4203,6 +4203,35 @@ _s1_cache = {}                                   # (магазин, запит) 
 SEARCH1_LIMIT = 150                              # скільки товарів максимум з одного магазину на запит
 
 
+def save_found(out):
+    """Знайдене пошуком у магазині → у базу: нові товари додаються, акційні не змінюються (SQL found_add).
+    out — лише відповідь, яку сервер сам отримав від магазину; з браузера сюди нічого не потрапляє."""
+    if not supa_on() or out.get("via") == "db" or not out.get("rows"):
+        return
+    seen = datetime.now(ZoneInfo("Europe/Kyiv")).replace(tzinfo=None).isoformat(timespec="seconds")
+
+    def run():
+        try:
+            rows = [supa_row(dict(r, seen=seen), None, "search") for r in out["rows"]]
+            n = supa_req("POST", "rpc/found_add", data=json.dumps({"p_rows": rows}, ensure_ascii=False).encode()).json()
+            if n:
+                log_event("info", f"Пошук додав у базу: {out.get('name')}, нових товарів {n}")
+        except Exception:
+            log_exc("Знайдене пошуком → у базу")
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    t.join(6)                                    # база не відповідає — людина не чекає довше
+
+
+def search_store(k, q):
+    """Живий пошук в одному магазині; знайдене одразу потрапляє в базу."""
+    out = search_via_mac(k, q) if PUBLIC and k in MAC_SEARCH and supa_on() else search_one(k, q)
+    for r in out.get("rows") or []:
+        r["key"] = pkey(r)
+    save_found(out)
+    return out
+
+
 def api_search1():
     """Пошук в ОДНОМУ магазині — одразу у відповіді, без фонових завдань (так працює і на Vercel).
     Сторінка шле такі запити в усі магазини паралельно й показує результати по мірі приходу."""
@@ -4214,13 +4243,8 @@ def api_search1():
     hit = _s1_cache.get(ck)
     if hit and time.time() - hit[0] < 600:
         return jsonify(hit[1])
-    if PUBLIC and k in MAC_SEARCH and supa_on():
-        out = search_via_mac(k, q)
-        if out.get("rows"):
-            _s1_cache[ck] = (time.time(), out)
-        return jsonify(out)
-    out = search_one(k, q)
-    if out["rows"] or not out["error"]:
+    out = search_store(k, q)
+    if out.get("rows") or not out.get("error"):
         if len(_s1_cache) > 300:
             _s1_cache.clear()
         _s1_cache[ck] = (time.time(), out)
@@ -4418,9 +4442,7 @@ def ai_search_live(a):
 
     def one(k):
         try:
-            if PUBLIC and k in MAC_SEARCH and supa_on():
-                return search_via_mac(k, q).get("rows") or []
-            return search_one(k, q).get("rows") or []
+            return search_store(k, q).get("rows") or []
         except Exception:
             return []
     with ThreadPoolExecutor(6) as ex:
@@ -5708,6 +5730,9 @@ def api_admin_db_clear():
         msg += f". Резервна копія: {backup.name}" + (" (на Vercel вона тимчасова)" if PUBLIC else "")
     if supa_on():
         try:
+            if scope != "junk":                   # знайдене пошуком база береже від видалення, тут прибираємо й його
+                supa_req("PATCH", "products?found_at=not.is.null" + (f"&store=eq.{quote(store, safe='')}" if scope == "store" else ""),
+                         data=b'{"found_at":null}', headers={"Prefer": "return=minimal"})
             if keep:
                 supa_push(log=lambda m: None)
             else:

@@ -102,7 +102,7 @@ def start_due():
 
 # ─────────── один магазин ───────────
 def count(name):
-    r = S["supa_req"]("HEAD", "products?select=key&store=eq." + quote(name, safe=""), headers={"Prefer": "count=exact", "Range": "0-0"})
+    r = S["supa_req"]("HEAD", "products?select=key&found_at=is.null&store=eq." + quote(name, safe=""), headers={"Prefer": "count=exact", "Range": "0-0"})
     return int(r.headers.get("Content-Range", "*/0").split("/")[-1] or 0)
 
 
