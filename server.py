@@ -8,7 +8,7 @@ from collections import Counter
   style.css    — стилі сайту
   app.js       — логіка сторінки в браузері (таблиця, пошуки, кнопки)
   server.py    — цей файл: сервер, парсинг магазинів, база, щоденне оновлення
-  tovars.json  — база товарів (оновлюється щодня о 00:01 і кнопкою «Оновити всі товари»)
+  tovars.json  — база товарів (оновлюється щодня о 00:05 і кнопкою «Оновити всі товари»)
   start.command — швидкий запуск на Mac (подвійний клік)
 
 Запуск:  двічі клацни start.command   (або: python3 server.py)
@@ -6112,6 +6112,8 @@ def queue_worker():
                             finally:
                                 _tl.from_queue = False
                             job = _jobs.get(jid)
+                            if pr.get("cmp"):             # галочка «Ще дознайти товари для порівняння»
+                                threading.Thread(target=compare.nightly, args=(job,), daemon=True).start()
                             while job and job.status == "running":
                                 time.sleep(2)
                             supa_req("PATCH", f"queue?id=eq.{q['id']}", data=json.dumps({
@@ -7306,14 +7308,14 @@ def _guard():
         return Response(_LOGIN_HTML, mimetype="text/html; charset=utf-8")
     if p.startswith("/api/admin"):
         return jsonify({"error": "Потрібен пароль адміністратора"}), 401
-    if not PUBLIC or p in ("/api/tg", "/api/watch", "/api/widget", "/api/cron/alerts", "/api/cron/admin", "/api/cron/update", "/api/cron/history"):   # бот, сповіщення відвідувачів і перевірка за розкладом
+    if not PUBLIC or p in ("/api/tg", "/api/watch", "/api/widget", "/api/cron/alerts", "/api/cron/admin", "/api/cron/compare", "/api/cron/update", "/api/cron/history"):   # бот, сповіщення відвідувачів і перевірка за розкладом
         return None
     if request.method in ("GET", "HEAD") and (p in _PUBLIC_OK or p.startswith(("/logos/", "/static/", "/icons/", "/sounds/"))):
         return None
     if request.method == "POST" and p in ("/api/suggest", "/api/feedback", "/api/track", "/api/guest", "/api/push", "/api/ai/chat", "/api/ai/plan", "/api/ai/pick", "/api/ai/ask", "/api/ai/check", "/api/ai/log"):   # пропозиція магазину і статистика — від будь-кого
         return None
     return jsonify({"error": "Це дія для адміністратора — увійди на /admin"}), 403
-AUTO_UPDATE_AT = (0, 1)                 # щодня о 00:01
+AUTO_UPDATE_AT = (0, 5)                 # щодня о 00:05
 _db_lock = threading.Lock()
 _db_gz = {}                             # стиснута копія файлу для швидкої віддачі: (mtime, bytes)
 _update = {"job": None, "next": None, "last_file": None}
@@ -7914,7 +7916,7 @@ def start_update(target="main", auto=False, settings=None, save_default=False, j
 
 
 def scheduler():
-    """Щодня о 00:01 запускає оновлення. Якщо ноутбук спав — оновить одразу після пробудження."""
+    """Щодня о 00:05 запускає оновлення, а потім (якщо в адмінці стоїть галочка) дошук для «Порівняння». Якщо ноутбук спав — оновить одразу після пробудження."""
     while True:
         now = datetime.now()
         nxt = now.replace(hour=AUTO_UPDATE_AT[0], minute=AUTO_UPDATE_AT[1], second=0, microsecond=0)
@@ -7925,7 +7927,8 @@ def scheduler():
             time.sleep(30)
         print(f"[{datetime.now():%d.%m %H:%M}] ⏰ щоденне оновлення бази…")
         jid = start_update("main", auto=True, settings=auto_settings())   # налаштування з адмін-панелі
-        threading.Thread(target=compare.nightly, args=(_jobs.get(jid),), daemon=True).start()   # далі ціни для «Порівняння»
+        if load_admin().get("auto_cmp", True):
+            threading.Thread(target=compare.nightly, args=(_jobs.get(jid),), daemon=True).start()   # далі ціни для «Порівняння»
 
 
 @app.route("/api/admin")
@@ -7934,7 +7937,7 @@ def api_admin():
     j = _update["job"]
     job = _jobs.get(j) if j else None
     return jsonify({
-        "auto_settings": auto_settings(), "auto_saved": ad.get("auto_settings") is not None,
+        "auto_settings": auto_settings(), "auto_saved": ad.get("auto_settings") is not None, "auto_cmp": ad.get("auto_cmp", True),
         "next_auto": _update["next"].isoformat(timespec="minutes") if _update["next"] else None,
         "runs": ad["runs"], "searches": ad["searches"], "custom": load_custom(),
         "site": dict(ad["site"], ai_key=("••••" + ad["site"]["ai_key"][-4:]) if ad["site"].get("ai_key") else "",
@@ -8094,10 +8097,12 @@ def api_admin_site():
 
 @app.route("/api/admin/settings", methods=["POST"])
 def api_admin_settings():
-    st = clean_settings(request.get_json(force=True))
+    b = request.get_json(force=True)
+    st = clean_settings(b)
     with _admin_lock:
         ad = load_admin()
         ad["auto_settings"] = st
+        ad["auto_cmp"] = bool(b.get("cmp", True)) if isinstance(b, dict) else True
         save_admin(ad)
     return jsonify({"ok": True, "auto_settings": st})
 

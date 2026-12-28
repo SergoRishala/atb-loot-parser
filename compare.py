@@ -572,10 +572,11 @@ def _save_found(rows):
 
 
 def seek(budget=40):
-    """Один крок дошуку (менше хвилини). Кроки запускає nightly на Mac."""
+    """Один крок дошуку (менше хвилини). На Mac кроки запускає nightly, на Vercel — pg_cron, коли оновлення попросило (want)."""
     st, t0 = _meta("compare_seek"), time.time()
     if st.get("until", 0) > t0:
         return {"busy": True}
+    st = {**st, "src": S["SRC"], "t": t0}
     _meta_set("compare_seek", {**st, "until": t0 + 75})
     atb = _pages(f"products?select=key,store,name,new_price,volume,url&store=eq.{quote(BASE)}&order=key.asc")
     done = {(f["atb_key"], f["store"]) for f in _pages(f"compare_found?select=atb_key,store&at=gt.{_since(SEEK_EVERY)}&order=atb_key.asc,store.asc")}
@@ -589,7 +590,7 @@ def seek(budget=40):
         todo[k] = [i for r, i in L if i and not OWN.search(r["name"].translate(_TO_CYR) + r["name"])]
     left = sum(map(len, todo.values()))
     if left == 0 and not st.get("dirty") and not out:
-        _meta_set("compare_seek", {**st, "until": 0, "left": 0})
+        _meta_set("compare_seek", {**st, "until": 0, "left": 0, "want": False})
         return {"left": 0}
     fresh = t0 - st.get("built", 0) < 900         # групи перебудовуємо не частіше ніж раз на 15 хвилин
     if left == 0 and fresh:
@@ -599,9 +600,10 @@ def seek(budget=40):
     if left == 0 or st.get("dirty") and not fresh:                           # показуємо знайдене
         _save_found(out)
         n = (st.get("n") or 0) + 1
-        _meta_set("compare_seek", {"n": n, "built": t0, "until": time.time() + 45, "left": left})
+        keep = {"want": st.get("want") and left > 0, "src": st["src"], "t": t0}
+        _meta_set("compare_seek", {**keep, "n": n, "built": t0, "until": time.time() + 45, "left": left})
         info = refresh()
-        _meta_set("compare_seek", {"n": n, "built": time.time(), "until": 0, "left": left})
+        _meta_set("compare_seek", {**keep, "n": n, "built": time.time(), "until": 0, "left": left})
         return {"left": left, "built": info.get("n")}
     fails = Counter()
 
@@ -635,6 +637,32 @@ def seek(budget=40):
     return {"left": left, "saved": len(ready), "errs": errs}
 
 
+def done(r):
+    return r.get("left") == 0 and not r.get("wait") and "saved" not in r      # усе знайдено і вже показано на сайті
+
+
+def want():
+    """Оновлення на Vercel попросило дошук: далі щохвилини будить pg_cron (cmp_want у supabase.sql)."""
+    _meta_set("compare_seek", {**_meta("compare_seek"), "want": True})
+
+
+def api_cron_compare():
+    """Будить pg_cron, лише коли want. Адреса відкрита: повтори безпечні, одночасно працює лише один крок."""
+    if not S["supa_on"]() or not enabled():
+        return jsonify({"skipped": True})
+    try:
+        return jsonify(seek())
+    except Exception:
+        S["log_exc"]("Дошук цін для порівняння")
+        return jsonify({"error": "не вдалося"}), 500
+
+
+def status():
+    st = _meta("compare_seek")
+    return {"on": enabled(), "left": st.get("left"), "src": st.get("src"), "want": bool(st.get("want")),
+            "busy": time.time() - (st.get("t") or 0) < 150 and not (st.get("left") == 0 and not st.get("dirty"))}
+
+
 def nightly(job=None, hours=4):
     """На Mac після нічного оновлення бази: чекає його кінця і дошукує ціни крок за кроком. Vercel цього не робить, бо там ліміт процесора."""
     while job and job.status == "running":
@@ -649,7 +677,7 @@ def nightly(job=None, hours=4):
         except Exception:
             S["log_exc"]("Дошук цін для порівняння")
             r, bad = {}, bad + 1
-        if r.get("left") == 0 and not r.get("wait") and "saved" not in r:    # усе знайдено і вже показано на сайті
+        if done(r):
             print(f"[{datetime.now():%d.%m %H:%M}] ⚖️ дошук цін завершено")
             return
         time.sleep(2 if "saved" in r or "built" in r else 30)
@@ -701,4 +729,5 @@ def api_admin_compare():
 def init(g):
     S.update(g)
     g["app"].add_url_rule("/api/compare", view_func=api_compare)
+    g["app"].add_url_rule("/api/cron/compare", view_func=api_cron_compare, methods=["GET", "POST"])
     g["app"].add_url_rule("/api/admin/compare", view_func=api_admin_compare, methods=["GET", "POST"])

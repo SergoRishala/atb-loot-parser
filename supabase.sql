@@ -158,9 +158,14 @@ create or replace function public.compare_of(p_key text) returns jsonb language 
  select coalesce(jsonb_agg(to_jsonb(i) order by new_price, store), '[]'::jsonb) from i $$;
 revoke all on function public.compare_of(text) from public, anon, authenticated;
 grant execute on function public.compare_of(text) to service_role;
--- дошук цін (compare.py, seek) раніше щохвилини будив pg_cron; з 2026-12-29 його робить програма на Mac після оновлення о 00:01 (ліміт Vercel)
-select cron.unschedule(jobid) from cron.job where jobname = 'compare-seek';
+-- дошук цін (compare.py, seek). З 2026-12-29 (ліміт Vercel) його робить програма на Mac після оновлення о 00:05.
+-- На Vercel — лише коли оновлення з галочкою «Ще дознайти товари для порівняння» поставило want; seek сам знімає want, коли все знайдено
 drop function if exists public.cmp_left();
+create or replace function public.cmp_want() returns boolean language sql stable security definer set search_path = '' as $$
+ select exists (select 1 from public.meta where k = 'compare_seek' and v->>'want' = 'true')
+  and not exists (select 1 from public.meta where k = 'compare' and v->>'enabled' = 'false') $$;
+revoke all on function public.cmp_want() from public, anon, authenticated;
+select cron.schedule('compare-seek', '* * * * *', $$select net.http_post('https://naradari.vercel.app/api/cron/compare', timeout_milliseconds := 58000) where public.cmp_want()$$);
 -- сторінка готового списку; ціни беруться живі з products, зниклі товари самі випадають
 create or replace function public.compare_page(p_q text default '', p_cat text default '', p_store text default '', p_sort text default 'pct',
   p_off int default 0, p_lim int default 24) returns jsonb language sql stable set search_path = '' as $$

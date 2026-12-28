@@ -88,12 +88,12 @@ function openStoreRows(n){fromDbOr(r=>r.store===n,{type:"stores",stores:STORES.f
 PAGE.upd=a=>{const last=(a.runs||[])[0],mx=last?Math.max(...last.stores.map(s=>s.products),1):1;
  return `<div class="grid g2">${jobCard(a)}
  ${card("🔄 Оновити зараз",`<p class="mut">Програма збере свіжі товари й ціни та замінить їх у базі. Магазини й ліміти вибереш у наступному вікні.</p><button class="bigb" onclick="openUpdateDialog()">🔄 Оновити товари</button>`)}
- ${a.public?card("🖥 Програма на Mac",'<div id="wk" class="wait sm">Перевіряю…</div>'):card("🕛 Наступне автооновлення",`<div class="hero"><b>${a.next_auto?fmtDate(a.next_auto):"—"}</b><small>щодня о 00:01</small></div>`)}
+ ${a.public?card("🖥 Програма на Mac",'<div id="wk" class="wait sm">Перевіряю…</div>'):card("🕛 Наступне автооновлення",`<div class="hero"><b>${a.next_auto?fmtDate(a.next_auto):"—"}</b><small>щодня о 00:05</small></div>`)}
  ${last?card("📦 Останнє оновлення",`<div class="shops">${[...last.stores].sort((x,y)=>y.products-x.products).map(s=>`<div class="shop" title="${esc(s.name)}: ${fmtDur(s.duration_s)}, ${fmtSpeed(s.per_sec)} тов/с">${ring(s.products/mx,shopLogo(s.name),s.errors?"#E30713":storeColor(s.name),84)}<b>${fmtN(s.products)}</b><small>${esc(s.name)}</small><small class="${s.errors?"bad":""}">${s.errors?`⚠️ помилок ${s.errors}`:"⏱ "+fmtDur(s.duration_s)}</small></div>`).join("")}</div>`,{full:true,r:`${fmtDate(last.finished)} · ${fmtN(last.products)} тов. · ${fmtDur(last.duration_s)}`}):""}
- ${a.public?card("🕒 Оновлення за розкладом",'<p class="mut">База може оновлюватися сама на сервері: вибери дату, час і скільки товарів брати. Окремо від цього програма на Mac, якщо вона запущена, оновлює базу щодня о 00:01.</p><button class="gray" onclick="go(&quot;db&quot;)">📅 Налаштувати розклад</button>',{full:true}):card("🌙 Щоденне оновлення о 00:01",`<div id="aBox">${limitsForm(a.auto_settings||{},"a")}</div><div class="mbtns"><button onclick="saveAutoSettings()">💾 Зберегти</button></div>`,{full:true,r:a.auto_saved?"":"зараз: усі магазини, без лімітів"})}</div>`};
+ ${a.public?card("🕒 Оновлення за розкладом",'<p class="mut">База може оновлюватися сама на сервері: вибери дату, час і скільки товарів брати. Окремо від цього програма на Mac, якщо вона запущена, оновлює базу щодня о 00:05.</p><button class="gray" onclick="go(&quot;db&quot;)">📅 Налаштувати розклад</button>',{full:true}):card("🌙 Щоденне оновлення о 00:05",`<div id="aBox">${limitsForm(a.auto_settings||{},"a")}</div><label class="chkline ucmp"><input type="checkbox" id="aCmp" ${a.auto_cmp!==false?"checked":""}><span>⚖️ Ще дознайти товари для порівняння<br><small class="mut">одразу після оновлення; не закривай програму, доки не скінчиться</small></span></label><div class="mbtns"><button onclick="saveAutoSettings()">💾 Зберегти</button></div>`,{full:true,r:a.auto_saved?"":"зараз: усі магазини, без лімітів"})}</div>`};
 AFTER.upd=a=>{if(a.public)getJ("/api/worker").then(w=>{if($("wk"))$("wk").outerHTML=`<div class="hero"><span class="big">${w.online?"🟢":"⚪️"}</span><b>${w.online?"Онлайн":"Офлайн"}</b><small>${w.online?(w.busy?"зараз оновлює базу":"чекає на задачу"):w.age!=null?"була на зв'язку "+fmtAgo(w.age):"ще не підключалась"}</small></div>${w.online?"":'<p class="mut">Ева, Аврора й JYSK оновлюються лише через неї. Щоб увімкнути, запусти start.command на Mac.</p>'}`}).catch(()=>{if($("wk"))$("wk").textContent="Не вдалося перевірити"})};
 async function saveAutoSettings(){const st=readLimits("a");if(!st.stores.length){toast("Обери хоча б один магазин",true);return}
- await post("/api/admin/settings",st,"Збережено, так оновлюватиметься кожної ночі")}
+ st.cmp=$("aCmp").checked;await post("/api/admin/settings",st,"Збережено, так оновлюватиметься кожної ночі")}
 
 // ── історія ──
 const KIND={search:"🔎 Пошук",url:"🔗 Посилання",catalog:"📁 Категорія"};
@@ -424,16 +424,19 @@ AFTER.db=()=>{UPD=UF=null;updP=0;feedOff();updLoad()};
 async function updLoad(){clearTimeout(updT);if(CUR!=="db"||!$("updBox"))return;
  let d;try{d=await getJ("/api/admin/upd")}catch(e){if($("updBox")&&!UPD)$("updBox").innerHTML=`<div class="err">Розклад не завантажився: ${esc(e.message)}</div>`;else updT=setTimeout(updLoad,8000);return}
  updGot(d)}
-function updGot(d){if(CUR!=="db"||!$("updBox"))return;const first=!UPD,was=UPD&&UPD.run&&!UPD.run.finished_at;UPD=d;
+function updGot(d){if(CUR!=="db"||!$("updBox"))return;const first=!UPD,was=UPD&&UPD.run&&UPD.run.live;UPD=d;
  if(first){const st=((d.plans[0]||d.run||{}).settings)||{},all=ready().map(s=>s.key),t=new Date(d.now+":00Z");t.setUTCDate(t.getUTCDate()+1);
   const lim={...(st.limits||{})},v=[...new Set((st.stores||all).map(k=>lim[k]||""))];
   if(v.length===1)all.forEach(k=>lim[k]=v[0]||null);
-  UF={stores:all,limits:lim,n:v.length===1?v[0]:null,when:"at",date:t.toISOString().slice(0,10),time:"03:00",rep:"day"};$("updBox").innerHTML=updHtml()}
- else{$("updRun").innerHTML=updRun();$("updRun").className=d.run&&!d.run.finished_at?"":"fin";$("updPlans").innerHTML=updPlans();updBtn()}
+  UF={stores:all,limits:lim,n:v.length===1?v[0]:null,when:"at",date:t.toISOString().slice(0,10),time:"03:00",rep:"day",cmp:st.cmp!==false};$("updBox").innerHTML=updHtml()}
+ else{$("updRun").innerHTML=updRun();$("updRun").className=d.run&&d.run.live?"":"fin";$("updCmp").innerHTML=updCmp();$("updPlans").innerHTML=updPlans();updBtn()}
  feedAdd(d.run);updSpin();
- const live=d.run&&!d.run.finished_at;if(was&&!live){dbInfo();toast("✅ Оновлення бази завершено")}
- clearTimeout(updT);updT=setTimeout(updLoad,d.run&&d.run.live?2000:30000)}
-const updHtml=()=>`<div id="updRun" class="${UPD.run&&!UPD.run.finished_at?"":"fin"}">${updRun()}</div><div class="grid g2 updg">${card("🔄 Оновити базу",'<div id="updForm">'+updForm()+"</div>")}<div id="updSide"><div id="feedBox" class="hidden">${card("🛒 Щойно знайдені товари",'<div class="feed" id="feed"></div>',{r:'<span id="feedN"></span>'})}</div>${card("🕒 Заплановано",`<div id="updPlans">${updPlans()}</div>`,{r:"за київським часом"})}</div></div>`;
+ const live=d.run&&d.run.live;if(was&&!live){dbInfo();toast("✅ Оновлення бази завершено")}
+ clearTimeout(updT);updT=setTimeout(updLoad,d.run&&d.run.live?2000:d.cmp&&d.cmp.busy?8000:30000)}
+// дошук для «Порівняння» після оновлення: скільки лишилось і де йде
+const updCmp=()=>{const c=UPD.cmp||{};if(!c.on||!(c.busy||c.want))return"";const mac=c.src==="Mac";
+ return `<div class="hs ucmpst"><span class="uic">⚖️</span><span class="grow"><b>Дознаходжу товари для порівняння</b><br><small class="mut">${c.busy?(c.left!=null?`лишилось ${fmtN(c.left)} пошуків · `:"")+(mac?"на Mac: не закривай програму, доки не скінчиться":"на сервері"):"почнеться протягом хвилини"}</small></span></div>`};
+const updHtml=()=>`<div id="updRun" class="${UPD.run&&UPD.run.live?"":"fin"}">${updRun()}</div><div id="updCmp">${updCmp()}</div><div class="grid g2 updg">${card("🔄 Оновити базу",'<div id="updForm">'+updForm()+"</div>")}<div id="updSide"><div id="feedBox" class="hidden">${card("🛒 Щойно знайдені товари",'<div class="feed" id="feed"></div>',{r:'<span id="feedN"></span>'})}</div>${card("🕒 Заплановано",`<div id="updPlans">${updPlans()}</div>`,{r:"за київським часом"})}</div></div>`;
 // ── фото товарів, які щойно знайшов парсер: нові стають угору, старі з'їжджають униз ──
 const FEED_MAX=40;let FQ=[],FSEEN=new Set(),feedT=0;       // FQ — ще не показані
 function feedOff(){clearInterval(feedT);feedT=0;FQ=[];FSEEN=new Set()}
@@ -454,7 +457,7 @@ function feedStep(){const f=$("feed");if(!f||!FQ.length){clearInterval(feedT);fe
  while(f.children.length>FEED_MAX)f.lastChild.remove();
  if(!still)[...f.children].forEach(e=>{const o=was.get(e);if(!o)e.animate([{opacity:0,transform:"translateY(-24px) scale(.8)"},{opacity:1,transform:"none"}],{duration:420,easing:"ease-out"});
   else if(o[0]!==e.offsetLeft||o[1]!==e.offsetTop)e.animate([{transform:`translate(${o[0]-e.offsetLeft}px,${o[1]-e.offsetTop}px)`},{transform:"none"}],{duration:420,easing:"ease-out"})})}
-function updForm(){const f=UF,n=f.stores.length,all=ready(),mac=all.filter(s=>UPD.blocked.includes(s.key)&&f.stores.includes(s.key)),w=UPD.worker||{};
+function updForm(){const f=UF,n=f.stores.length,all=ready(),mac=all.filter(s=>(UPD.blocked.includes(s.key)||!UPD.here)&&f.stores.includes(s.key)),w=UPD.worker||{};
  return `<div class="ul">Скільки товарів брати з кожного магазину</div>
  <div class="uchips" role="group" aria-label="Скільки товарів з кожного магазину">${NLIM.map(([v,t])=>`<button class="${f.n===v?"on":""}" aria-pressed="${f.n===v}" onclick="updN(${v||"''"})">${t}</button>`).join("")}<input type="number" id="updN" min="1" step="100" inputmode="numeric" placeholder="своє число" aria-label="Своє число товарів для всіх магазинів" value="${f.n&&!NLIM.some(x=>x[0]===f.n)?f.n:""}" oninput="updOwn(this.value)"></div>
  <p class="mut" id="updHint">${updHint()}</p>
@@ -465,11 +468,12 @@ function updForm(){const f=UF,n=f.stores.length,all=ready(),mac=all.filter(s=>UP
  <div class="seg useg"><button class="${f.when==="now"?"on":""}" aria-pressed="${f.when==="now"}" onclick="updSet('when','now')">⚡ Зараз</button><button class="${f.when==="at"?"on":""}" aria-pressed="${f.when==="at"}" onclick="updSet('when','at')">📅 Дата й час</button></div>
  ${f.when==="at"?`<div class="udt"><label>Дата<input type="date" value="${f.date}" min="${UPD.now.slice(0,10)}" onchange="UF.date=this.value;updBtn()"></label><label>Час<input type="time" value="${f.time}" onchange="UF.time=this.value;updBtn()"></label></div>
  <div class="seg useg">${Object.entries(REP).map(([k,t])=>`<button class="${f.rep===k?"on":""}" aria-pressed="${f.rep===k}" onclick="updSet('rep','${k}')">${t}</button>`).join("")}</div>`:""}
+ <label class="chkline ucmp"><input type="checkbox" ${f.cmp?"checked":""} onchange="UF.cmp=this.checked"><span>⚖️ Ще дознайти товари для порівняння<br><small class="mut">після оновлення шукає ці самі товари АТБ у Сільпо, Форі, Varus, Рукавичці, Ашані й Епіцентрі</small></span></label>
  <button class="bigb" id="updGo" onclick="updSave()">${updGoT()}</button>
- ${mac.length?`<p class="mut">${w.online?"🟢":"⚪️"} ${mac.map(s=>esc(s.name)).join(", ")}: ці сайти не пускають сервер, їх оновить програма на Mac. ${w.online?"Вона зараз на зв'язку.":"Зараз вона вимкнена, тож вони оновляться, коли запустиш start.command."}</p>`:""}`}
+ ${!UPD.here?`<p class="mut">🖥 Оновлення, запущене звідси, робить ця програма на Mac${f.cmp?", разом із дошуком для порівняння":""}, Vercel на нього не витрачається. Не закривай програму, доки не скінчиться. Заплановане за датою робить сервер Vercel.</p>`:mac.length?`<p class="mut">${w.online?"🟢":"⚪️"} ${mac.map(s=>esc(s.name)).join(", ")}: ці сайти не пускають сервер, їх оновить програма на Mac. ${w.online?"Вона зараз на зв'язку.":"Зараз вона вимкнена, тож вони оновляться, коли запустиш start.command."}</p>`:""}`}
 const updHint=()=>UF.n===null?"Для магазинів задано різні числа.":UF.n?`У базі буде до ${fmtN(UF.n)} товарів кожного магазину. Решта його товарів із бази зникне.`:"Програма збере всі акційні товари, які є на сайтах.";
 const updGoT=()=>UF.when==="now"?"🔄 Оновити зараз":UF.date&&UF.time?`🕒 Запланувати: ${wall(UF.date+"T"+UF.time)}`:"🕒 Вибери дату й час";
-function updBtn(){const b=$("updGo");if(!b)return;b.textContent=updGoT();b.disabled=!UF.stores.length||UF.when==="now"&&!!(UPD.run&&!UPD.run.finished_at)||UF.when==="at"&&!(UF.date&&UF.time)}
+function updBtn(){const b=$("updGo");if(!b)return;b.textContent=updGoT();b.disabled=!UF.stores.length||UF.when==="now"&&!!(UPD.run&&UPD.run.live)||UF.when==="at"&&!(UF.date&&UF.time)}
 const updDraw=()=>{$("updForm").innerHTML=updForm();updBtn()};
 function updSet(k,v){UF[k]=v;updDraw()}
 function updFill(v){UF.n=v;ready().forEach(s=>UF.limits[s.key]=v||null)}
@@ -489,14 +493,14 @@ let updP=0;
 function updSpin(){const c=document.querySelector("#updRun .ring circle+circle");if(!c)return;const to=c.getAttribute("stroke-dasharray"),L=2*Math.PI*42;
  if(!matchMedia("(prefers-reduced-motion:reduce)").matches&&updP<updSpin.p)c.animate([{strokeDasharray:`${updP*L} ${L}`},{strokeDasharray:to}],{duration:900,easing:"ease-out"});updP=updSpin.p}
 function updRun(){const r=UPD.run;if(!r||!r.tasks||!r.tasks.length)return"";const T=[];
- r.tasks.forEach(t=>t.kind==="auto"?T.push(t):(t.stores||[]).forEach(k=>T.push({store:k,status:t.status,mac:true})));
- const own=T.filter(t=>!t.mac),fin=own.filter(t=>!["queued","taken"].includes(t.status)).length,live=!r.finished_at,sum=own.reduce((s,t)=>s+((t.result||{}).products||0),0),ord=ready().map(s=>s.key);
+ r.tasks.forEach(t=>t.kind==="auto"?T.push(t):(t.stores||[]).forEach(k=>{const[n,s]=(t.per||{})[k]||[0];T.push({store:k,status:t.status==="taken"&&(s==="done"||s==="err")?(s==="done"?"done":"error"):t.status,mac:true,result:{products:n}})}));
+ const own=T.filter(t=>!t.mac||t.status!=="queued"||!UPD.here),fin=own.filter(t=>!["queued","taken"].includes(t.status)).length,live=!!r.live,onMac=T.some(t=>t.mac&&t.status==="taken"),sum=own.reduce((s,t)=>s+((t.result||{}).products||0),0),ord=ready().map(s=>s.key);
  const lab=t=>t.mac?({queued:"чекає Mac",taken:"на Mac",done:"✅ на Mac"})[t.status]||"⚠️ на Mac":t.status==="queued"?((t.result||{}).products?"⏳ продовжить":"в черзі"):t.status==="taken"?"⏳ збирає":t.status==="done"?((t.result||{}).note?"⚠️ не все":"✅ готово"):t.status==="cancelled"?"⏹ зупинено":"⚠️ не вийшло";
  const pr=updSpin.p=updProg(own),goal=own.length===1?updGoal(own[0]):0,pc=live?Math.min(99,Math.floor(pr*100)):Math.round(pr*100),tov=n=>plural(n,"товар","товари","товарів");
- return `<div style="margin-bottom:16px">${card(live?"⏳ Йде оновлення":"📦 Останнє оновлення",`<div class="limr">${ring(pr,`<b>${pc}%</b><small>${fin} з ${own.length} маг.</small>`,"#16a34a",112)}<div><b class="usum">${fmtN(sum)} ${live&&goal?`з ${fmtN(goal)} товарів`:tov(sum)}</b><p class="mut">${live?"Працює на сервері, сторінку можна закрити.":`${esc(kyiv(r.started_at))}, тривало ${fmtDur((new Date(r.finished_at)-new Date(r.started_at))/1000)}`}</p>${live?'<button class="gray sm" onclick="updStop()">⏹ Зупинити</button>':""}</div></div>
-  <details class="adv" ${live||UPD.open?"open":""} ontoggle="UPD.open=this.open"><summary>По магазинах</summary><div class="ust">${T.sort((a,b)=>ord.indexOf(a.store)-ord.indexOf(b.store)).map(t=>{const s=storeBy(t.store)||{name:t.store},x=t.result||{};return `<div title="${esc(x.note||"")}">${shopLogo(s.name)}<span><b>${esc(s.name)}</b><small>${t.mac?"":fmtN(x.products||0)+(live&&updGoal(t)&&["queued","taken"].includes(t.status)?" з "+fmtN(updGoal(t)):"")+" · "}${lab(t)}</small>${x.note&&t.status!=="cancelled"?`<small class="mut">${esc(x.note)}</small>`:""}</span></div>`}).join("")}</div></details>`,{full:true})}</div>`}
+ return `<div style="margin-bottom:16px">${card(live?"⏳ Йде оновлення":"📦 Останнє оновлення",`<div class="limr">${ring(pr,`<b>${pc}%</b><small>${fin} з ${own.length} маг.</small>`,"#16a34a",112)}<div><b class="usum">${fmtN(sum)} ${live&&goal?`з ${fmtN(goal)} товарів`:tov(sum)}</b><p class="mut">${live?(onMac?"Працює програма на Mac: не закривай її, доки не скінчиться. Сторінку можна закрити.":own.some(t=>t.mac)?"Чекає програму на Mac.":"Працює на сервері, сторінку можна закрити."):r.finished_at?`${esc(kyiv(r.started_at))}, тривало ${fmtDur((new Date(r.finished_at)-new Date(r.started_at))/1000)}`:esc(kyiv(r.started_at))}</p>${live?'<button class="gray sm" onclick="updStop()">⏹ Зупинити</button>':""}</div></div>
+  <details class="adv" ${live||UPD.open?"open":""} ontoggle="UPD.open=this.open"><summary>По магазинах</summary><div class="ust">${T.sort((a,b)=>ord.indexOf(a.store)-ord.indexOf(b.store)).map(t=>{const s=storeBy(t.store)||{name:t.store},x=t.result||{};return `<div title="${esc(x.note||"")}">${shopLogo(s.name)}<span><b>${esc(s.name)}</b><small>${t.mac&&!x.products?"":fmtN(x.products||0)+(live&&updGoal(t)&&["queued","taken"].includes(t.status)?" з "+fmtN(updGoal(t)):"")+" · "}${lab(t)}</small>${x.note&&t.status!=="cancelled"?`<small class="mut">${esc(x.note)}</small>`:""}</span></div>`}).join("")}</div></details>`,{full:true})}</div>`}
 async function updSave(){const f=UF,b=$("updGo");if(f.when==="now"&&!confirm("Почати оновлення бази зараз?"))return;b.disabled=true;
- const settings={stores:f.stores,limits:Object.fromEntries(f.stores.map(k=>[k,f.limits[k]||null]))};
+ const settings={stores:f.stores,limits:Object.fromEntries(f.stores.map(k=>[k,f.limits[k]||null])),cmp:!!f.cmp};
  const d=await post("/api/admin/upd",f.when==="now"?{action:"now",settings}:{action:"add",at:f.date+"T"+f.time,rep:f.rep,settings},f.when==="now"?"Почнеться протягом хвилини":"Заплановано");
  if(d)updGot(d);else updBtn()}
 async function updDel(id){if(!confirm("Скасувати це оновлення?"))return;const d=await post("/api/admin/upd",{action:"del",id},"Скасовано");if(d)updGot(d)}

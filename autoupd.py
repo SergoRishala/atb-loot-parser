@@ -5,7 +5,9 @@
 з тієї ж сторінки (part). Старі товари магазину зникають лише тоді, коли зібрано достатньо нових.
 
 Будить це pg_cron: job update-db щохвилини кличе /api/cron/update, лише коли upd_left() > 0 (supabase.sql).
-Магазини з BLOCKED сервер не пускають: їх ставимо в чергу програмі на Mac.
+Магазини з BLOCKED сервер не пускають: їх ставимо в чергу програмі на Mac. Оновлення, запущене з адмінки на самому Mac
+(127.0.0.1:8765), повністю йде програмі на Mac: Vercel на нього процесора не витрачає.
+Галочка cmp — після оновлення ще дознайти товари для «Порівняння» (compare.py): на Mac одразу, на Vercel через pg_cron.
 """
 import hashlib
 import json
@@ -18,6 +20,8 @@ from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 from flask import jsonify, request
+
+import compare
 
 S = {}                                            # спільні функції server.py
 KYIV = ZoneInfo("Europe/Kyiv")
@@ -71,28 +75,29 @@ def next_at(at, rep, after):
             return t
 
 
-def start_run(rid, settings, plan=""):
-    """Одне оновлення: рядок у upd_runs і по задачі на магазин. Повтор із тим самим rid нічого не дублює."""
+def start_run(rid, settings, plan="", cmp=False, here=True):
+    """Одне оновлення: рядок у upd_runs і по задачі на магазин. Повтор із тим самим rid нічого не дублює.
+    here=False — усе робить програма на Mac."""
     keys, lim = settings["stores"], settings["limits"]
-    mac = [k for k in keys if k in BLOCKED]
+    mac = [k for k in keys if k in BLOCKED or not here]
     skip = "resolution=ignore-duplicates,return=representation"
     tasks = [{"id": hid(rid, k), "kind": "auto", "params": {"run": rid, "store": k, "limit": lim.get(k)}}
-             for k in keys if k not in BLOCKED]
+             for k in keys if k not in mac]
     if tasks:
         db("POST", "queue?on_conflict=id", tasks, skip)
     if mac:                                       # невиконані задачі з минулих разів уже не потрібні
         db("DELETE", "queue?kind=eq.update&status=eq.queued&params->>auto=eq.true", prefer="return=minimal")
         db("POST", "queue?on_conflict=id", [{"id": hid(rid, "mac"), "params": {
-            "target": "main", "auto": True, "save_default": False, "run": rid,
+            "target": "main", "auto": True, "save_default": False, "run": rid, "cmp": bool(cmp and not tasks),
             "settings": {"stores": mac, "limits": {k: lim.get(k) for k in mac}, "total": None}}}], skip)
-    db("POST", "upd_runs?on_conflict=id", [{"id": rid, "plan": plan, "settings": settings}], skip)
+    db("POST", "upd_runs?on_conflict=id", [{"id": rid, "plan": plan, "settings": dict(settings, cmp=bool(cmp))}], skip)
     S["log_event"]("info", f"Оновлення за розкладом: магазинів на сервері {len(tasks)}, на Mac {len(mac)}")
 
 
 def start_due():
     for p in db("GET", "upd_plans?at=lte." + quote(now().isoformat(), safe="") + "&order=at.asc") or []:
         at = datetime.fromisoformat(p["at"])
-        start_run(hid(p["id"], at.timestamp()), S["clean_settings"](p["settings"]), p["id"])
+        start_run(hid(p["id"], at.timestamp()), S["clean_settings"](p["settings"]), p["id"], cmp=p["settings"].get("cmp", True))
         where = f"upd_plans?id=eq.{p['id']}&at=eq." + quote(p["at"], safe="")
         if p["rep"]:
             db("PATCH", where, {"at": next_at(at, p["rep"], now()).isoformat()}, "return=minimal")
@@ -183,6 +188,8 @@ def close_runs():
         n = sum((t["result"] or {}).get("products") or 0 for t in ts if t["status"] == "done")
         if not n:
             continue
+        if (r["settings"] or {}).get("cmp"):
+            compare.want()
         sec = int((now() - datetime.fromisoformat(r["started_at"])).total_seconds())
         rpc("upd_head", p_time=datetime.now(KYIV).replace(tzinfo=None).isoformat(timespec="seconds"), p_sec=sec, p_settings=r["settings"])
         S["_supa_state"]["info"] = None
@@ -221,7 +228,7 @@ def parse_settings(raw):
     keys = [k for k in raw.get("stores") or [] if k in ready]
     if not keys:
         raise ValueError("Обери хоча б один магазин")
-    return dict(S["clean_settings"]({"stores": keys, "limits": raw.get("limits")}), total=None)
+    return dict(S["clean_settings"]({"stores": keys, "limits": raw.get("limits")}), total=None, cmp=raw.get("cmp") is not False)
 
 
 def fresh(ts):
@@ -242,6 +249,7 @@ def fresh(ts):
 
 
 def state():
+    wk = S["worker_status"]()
     runs = db("GET", "upd_runs?order=started_at.desc&limit=1") or []
     run = runs[0] if runs else None
     if run:
@@ -254,13 +262,19 @@ def state():
                 r = t["result"] or {}
                 if r.get("job") in js:
                     r["products"] = (r.get("products") or 0) + (js[r["job"]] or 0)
+        mj = [t["id"] for t in ts if t["kind"] == "update" and t["status"] in ("taken", "done")]
+        if mj:                                    # Mac пише стан у jobs під id задачі: скільки зібрав кожен магазин
+            per = {j["id"]: j["per"] or [] for j in db("GET", f"jobs?id=in.({','.join(mj)})&select=id,per:snap->per") or []}
+            for t in ts:
+                if t["id"] in per:
+                    t["per"] = {S["NAME2KEY"].get(p["name"], p["name"]): [p.get("products") or 0, p.get("status")] for p in per[t["id"]]}
         run["tasks"] = ts
         ended = run["finished_at"] and now() - datetime.fromisoformat(run["finished_at"]) > timedelta(seconds=40)
-        mac = any(t["kind"] == "update" and t["status"] == "taken" for t in ts)
+        mac = any(t["kind"] == "update" and (t["status"] == "taken" or t["status"] == "queued" and wk["online"]) for t in ts)
         run["live"] = not run["finished_at"] or mac
         run["fresh"] = [] if ended and not mac else fresh(ts)
-    return {"plans": db("GET", "upd_plans?order=at.asc") or [], "run": run, "blocked": sorted(BLOCKED),
-            "worker": S["worker_status"](), "now": datetime.now(KYIV).strftime("%Y-%m-%dT%H:%M")}
+    return {"plans": db("GET", "upd_plans?order=at.asc") or [], "run": run, "blocked": sorted(BLOCKED), "here": S["PUBLIC"], "cmp": compare.status(),
+            "worker": wk, "now": datetime.now(KYIV).strftime("%Y-%m-%dT%H:%M")}
 
 
 def api_admin_upd():
@@ -271,9 +285,10 @@ def api_admin_upd():
         act = b.get("action")
         try:
             if act == "now":
-                if db("GET", "upd_runs?finished_at=is.null&select=id&limit=1"):
+                if db("GET", "upd_runs?finished_at=is.null&select=id&limit=1") or db("GET", "queue?kind=eq.update&status=eq.taken&select=id&limit=1"):
                     raise ValueError("Оновлення вже йде")
-                start_run(uuid.uuid4().hex[:10], parse_settings(b.get("settings")))
+                st = parse_settings(b.get("settings"))
+                start_run(uuid.uuid4().hex[:10], st, cmp=st.pop("cmp"), here=S["PUBLIC"])
             elif act == "add":
                 st, rep = parse_settings(b.get("settings")), b.get("rep") or ""
                 if rep not in REPEAT:
@@ -295,7 +310,7 @@ def api_admin_upd():
                 for r in db("GET", "upd_runs?finished_at=is.null&select=id") or []:
                     f = f"queue?params->>run=eq.{r['id']}&status=eq."
                     db("PATCH", f + "queued", {"status": "cancelled", "finished_at": now().isoformat()}, "return=minimal")
-                    live = [(t["result"] or {}).get("job") for t in db("GET", f + "taken&kind=eq.auto&select=result") or []]
+                    live = [(t["result"] or {}).get("job") if t["kind"] == "auto" else t["id"] for t in db("GET", f + "taken&select=id,kind,result") or []]
                     if any(live):
                         db("PATCH", f"jobs?id=in.({','.join(j for j in live if j)})", {"cancel": True, "save": False}, "return=minimal")
             else:
