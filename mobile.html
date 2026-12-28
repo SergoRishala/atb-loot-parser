@@ -5,6 +5,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#ffffff">
+<script>/* «Світла тема в усіх» (адмінка → Вигляд): сайт світлий, але браузери темних телефонів самі його затемнюють. only light забороняє це Chrome,
+ а мета light dark потрібна Samsung: він не чіпає сайти, що заявили про свою темну тему. Справжню тему телефону (ENV.theme) це не змінює.
+ Перший візит: сервер сам вставляє lightSet(true) нижче (_light_html у server.py), далі пам'ятає браузер */
+function lightSet(on){const h=document.head,m=document.getElementById("csM");if(!on){if(m){m.remove();document.getElementById("csS").remove()}return}if(m)return;
+ h.insertAdjacentHTML("beforeend",'<meta name="color-scheme" content="light dark" id="csM"><style id="csS">:root{color-scheme:only light}</style>')}
+try{if(JSON.parse(localStorage.getItem("m_ui")||"{}").light)lightSet(true)}catch(e){}/*LIGHT*/</script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;700&display=swap" rel="stylesheet">
 <link rel="icon" href="/icons/logo.svg?v=25.50" type="image/svg+xml"><link rel="alternate icon" href="/icons/favicon-32.png?v=25.50"><link rel="apple-touch-icon" href="/icons/icon-180.png?v=25.50"><link rel="manifest" href="/manifest.webmanifest"><meta name="apple-mobile-web-app-title" content="На радарі">
@@ -1548,7 +1554,7 @@ function haptic(strong){try{if(navigator.vibrate&&navigator.vibrate(strong?[12,5
 // налаштування з адмінки: який звук у якої дії ("" — без звуку) і чи фарбувати сторінку в колір магазину
 const UIDEF={add:"smiley1.mp3",dec:"tick.wav",fav:"smiley2.mp3",open:"longclick.mp3",close:"close.mp3",home:"homelink.mp3",tab:"aboutlink.mp3",view:"alt",radar:"switch.mp3",click:"click.wav",hover:"hover.wav",bg:"ambient.mp3"};
 let UI=LS.get("ui",null)||{};const uiSnd=a=>(UI.snd&&UI.snd[a])??UIDEF[a],PAINT=()=>UI.paint!==false;
-function uiSet(u){if(!u||typeof u!=="object")return;UI=u;LS.set("ui",u);SND.bg()}
+function uiSet(u){if(!u||typeof u!=="object")return;UI=u;LS.set("ui",u);lightSet(!!u.light);SND.bg()}
 const SND=(()=>{const AC=window.AudioContext||window.webkitAudioContext;let ac=null,last=0,flip=0;const buf={},wait={};
  // файл: гучність
  const KIT={"hover.wav":1,"click.wav":.5,"tick.wav":.5,"close.mp3":.5,"homelink.mp3":.4,"aboutlink.mp3":.4,"longclick.mp3":.4,"list.mp3":.4,"spiral.mp3":.4,"switch.mp3":.4,

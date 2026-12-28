@@ -4612,7 +4612,7 @@ def clean_ui(v):
     v = v if isinstance(v, dict) else {}
     snd = v.get("snd") if isinstance(v.get("snd"), dict) else {}
     mq = v.get("mq")
-    return {"paint": v.get("paint") is not False,
+    return {"paint": v.get("paint") is not False, "light": v.get("light") is True,      # light: заборонити браузерам затемнювати сайт
             "mq": max(0, min(200, mq)) if isinstance(mq, (int, float)) and not isinstance(mq, bool) else None,    # швидкість рядка категорій
             "snd": {a: snd[a] if isinstance(snd.get(a), str) and snd[a] in ui_opts(a) else d for a, (_, d) in UI_ACTS.items()}}
 
@@ -4647,6 +4647,8 @@ def api_admin_ui():
         v["snd"].update(snd)
         if "paint" in b:
             v["paint"] = bool(b["paint"])
+        if "light" in b:
+            v["light"] = b["light"] is True
         if "mq" in b:
             v["mq"] = clean_ui(b)["mq"]
         if supa_on():
@@ -6969,12 +6971,23 @@ def _ui_rem(css):
     return re.sub(r"max-width:(1\d{3})px\)", lambda m: f"max-width:{round(int(m[1]) * UI_SCALE)}px)", css)
 
 
+def _light_on():
+    """Чи ввімкнено «Світлу тему в усіх». Сторінка не чекає на базу довше 0,7 с: якщо не встигли, її ввімкне /api/site."""
+    if _ui_c["v"] is None or time.time() - _ui_c["t"] > 60:
+        t = threading.Thread(target=ui_cfg, daemon=True)
+        t.start()
+        t.join(.7)
+    return bool((_ui_c["v"] or {}).get("light"))
+
+
 def _static(name):
     # файли читаються щоразу — можна правити html/css/js і просто оновити сторінку (F5)
     try:
         text = (HERE / name).read_text(encoding="utf-8")
         if name == "style.css":
             text = _ui_rem(text)
+        elif name == "mobile.html" and _light_on():
+            text = text.replace("/*LIGHT*/", "lightSet(true)", 1)
         elif name == "analytics.html":                   # той самий розмір, що й у решти адмінки
             a, b = text.index("<style>") + 7, text.index("</style>")
             text = text[:a] + "@media(min-width:1200px){html{font-size:115%}}" + _ui_rem(text[a:b]) + text[b:]
