@@ -14,7 +14,9 @@ from collections import Counter
 Запуск:  двічі клацни start.command   (або: python3 server.py)
 Сайт:    http://127.0.0.1:8765   (з інших пристроїв у тій самій Wi-Fi мережі — адреса з консолі)
 """
+import base64
 import gzip
+import html as html_mod
 import json
 import os
 import re
@@ -729,6 +731,101 @@ def parse_kopiyochka(soup):
     return rows or parse_generic(soup, KOP, "Копійочка")
 
 
+KOP_AJAX = KOP + "user-pannel/admin-ajax.php"
+KOP_PER = 18                  # стільки товарів сайт віддає за один запит
+KOP_MAX_PAGES = 40            # до 720 товарів з одного посилання: у всьому каталозі їх понад 4500
+_KOP_TERM = re.compile(r"categoryTermId\s*=\s*(\d+|null)")
+_kop_cats = {}                # адреса розділу -> (номер розділу, назва)
+_kop_block = [0.0]            # до якого часу сайт просив більше не питати (429 + Retry-After)
+
+
+def kop_category(url):
+    """Номер і назва розділу каталогу. Номер лежить у скрипті сторінки, а скрипт схований у data:…;base64."""
+    url = urljoin(KOP, urlparse(url).path)
+    if url not in _kop_cats:
+        soup = soup_of(url)
+        term = None
+        for sc in soup.find_all("script"):
+            txt, src = sc.string or "", sc.get("src") or sc.get("data-src") or ""
+            if src.startswith("data:") and ";base64," in src:
+                try:
+                    txt = base64.b64decode(src.split(";base64,", 1)[1]).decode("utf-8", "replace")
+                except ValueError:
+                    continue
+            m = _KOP_TERM.search(txt)
+            if m:
+                term = "" if m.group(1) == "null" else m.group(1)
+                break
+        name = soup.title.get_text(" ", strip=True) if soup.title else ""
+        _kop_cats[url] = (term, re.split(r"\s+[-–—|]\s+", name)[0].strip())
+    return _kop_cats[url]
+
+
+def kop_ajax(term, phrase, offset):
+    """Те саме, що робить сайт при відкритті розділу й на кнопку «Завантажити більше»."""
+    if time.time() < _kop_block[0]:
+        raise RuntimeError("Копійочка просить зачекати (забагато запитів), пропускаю")
+    r = requests.post(KOP_AJAX, timeout=30, headers={**HEADERS, "Accept": "application/json", "Referer": KOP},
+                      data={"action": "get_catalog_products", "place_id": "", "category_term_id": term,
+                            "offset": offset, "search_query": phrase, "sort_by": "discount"})
+    if r.status_code == 429:
+        wait = r.headers.get("Retry-After") or ""
+        _kop_block[0] = time.time() + (int(wait) if wait.isdigit() else 600)
+        raise RuntimeError("Копійочка просить зачекати (HTTP 429, забагато запитів)")
+    r.raise_for_status()
+    data = r.json()
+    items = data.get("items") if isinstance(data, dict) else data
+    if isinstance(items, dict):              # PHP віддає масив із пропусками як об'єкт
+        items = list(items.values())
+    if not isinstance(items, list):
+        raise RuntimeError("Копійочка відповіла без списку товарів")
+    return items, int((data.get("total") if isinstance(data, dict) else 0) or len(items))
+
+
+def kop_row(it):
+    name = " ".join(html_mod.unescape(str(it.get("post_title") or "")).split())
+    row = make_row("Копійочка", name, urljoin(KOP, it.get("url") or it.get("guid") or ""),
+                   urljoin(KOP, it["image_url"]) if it.get("image_url") else "",
+                   to_float(it.get("base_unit_price")), to_float(it.get("promo_unit_price")) or None)
+    if row["old_price"]:                     # відсоток, який показує сам сайт
+        row["discount"] = discount_in(it.get("percent_badge")) or row["discount"]
+    return row
+
+
+def kop_api_page(url):
+    """Розділ каталогу або пошук: товари із запиту сайту, по 18, сторінка _p (з 1). Сторінки акцій: звичайний HTML."""
+    u = urlparse(url)
+    q = dict(parse_qsl(u.query))
+    p = max(1, int(q["_p"])) if q.get("_p", "").isdigit() else 1
+    phrase = q.get("phrase") or ""
+    path = u.path.strip("/")
+    term = None
+    if path == "search" and phrase:
+        term = ""
+    elif path.split("/")[0] == "catalog":
+        term = kop_category(url)[0]
+    if term is None:                         # не список товарів каталогу (акція, картка одного товару)
+        rows = parse_kopiyochka(soup_of(urlunparse(u._replace(query=""))))
+        return {"total": len(rows), "pages": 1}, rows
+    items, total = kop_ajax(term, phrase, (p - 1) * KOP_PER)
+    rows = [r for r in map(kop_row, items) if r["name"] and r["url"] and r["new_price"]]
+    pages = min(KOP_MAX_PAGES, max(1, -(-total // KOP_PER)))
+    return {"total": min(total, pages * KOP_PER), "pages": pages}, rows
+
+
+def kop_promo_names(promos):
+    """Банер розділу підписуємо назвою розділу, а не латиницею з адреси."""
+    for p in promos:
+        if urlparse(p["url"]).path.startswith("/catalog/") and p["title"].startswith("Акція дня: "):
+            try:
+                name = kop_category(p["url"])[1]
+            except Exception:
+                continue
+            if name:
+                p["title"] = f"Акція дня: {name}"
+    return promos
+
+
 def parse_kop_promos(soup):
     """Акції Копійочки: пункти меню /akcziyi/… + банери «Акції дня» (ведуть на каталог або пошук)."""
     out, seen = [], set()
@@ -736,13 +833,17 @@ def parse_kop_promos(soup):
         url = urljoin(KOP, a["href"]).split("?")[0].rstrip("/") + "/"
         if urlparse(url).path.strip("/").count("/") < 1 or url in seen:
             continue
+        if url.endswith("/ekonomiya-tyzhnya/"):      # стара адреса «Імба ціни», сайт перекидає на imba-czina
+            continue
         title = " ".join(a.get_text(" ", strip=True).split())
         if len(title) < 3:
             continue
         seen.add(url)
-        out.append({"title": title, "url": url, "image": ""})
+        out.append({"title": title[0].upper() + title[1:], "url": url, "image": ""})
     for it in soup.select(".jet-listing-grid__item.swiper-slide"):
         if "swiper-slide-duplicate" in _cls(it):
+            continue
+        if it.select_one(".kopiyochka-discount-percent, .kopiyochka-promo-price"):      # картка одного товару, а не банер
             continue
         a = it.select_one("a[href]")
         if not a:
@@ -754,7 +855,8 @@ def parse_kop_promos(soup):
         q = dict(parse_qsl(urlparse(url).query))
         slug = q.get("phrase") or urlparse(url).path.strip("/").rsplit("/", 1)[-1].replace("-", " ")
         img = it.select_one("img")
-        title = (img.get("alt") if img else "") or f"Акція дня: {slug}"
+        alt = (img.get("alt") if img else "") or ""
+        title = alt if re.search(r"[а-яіїєґ]{3}", alt, re.I) else f"Акція дня: {slug}"      # часто там лише номер картинки
         out.append({"title": title, "url": url, "image": _kop_img(img)})
     imba = KOP + "akcziyi/imba-czina/"
     if imba not in seen:
@@ -2249,10 +2351,11 @@ ADAPTERS = {
                "promos_static": [{"title": "Суперпропозиція", "url": AVRORA + "?page=1", "image": ""}],
                "search": lambda q: (AVRORA + "?subcats=Y&status=A&pshort=Y&pfull=Y&pname=Y&pkeywords=Y"
                                     f"&pcode_from_q=Y&search_performed=Y&q={quote_plus(q)}&dispatch=products.search")},
-    "kopiyochka": {"base": KOP, "parser": parse_kopiyochka, "pager": "a[href]", "param": "page",
-                   "more": "#load-more, .jet-listing-grid__loadmore, .jet-listing-grid__load-more, .load-more",
-                   "items": "#catalog-results .listing-item, .jet-listing-grid__item:not(.swiper-slide)",
-                   "promos_url": KOP + "akcziyi/", "promos_parser": parse_kop_promos,
+    "kopiyochka": {"base": KOP, "api": kop_api_page,
+                   "pages": lambda data, url, n1: (max(1, int(data.get("pages") or 1)), lambda p: with_page(url, p, "_p")),
+                   "parser": parse_kopiyochka, "pager": ".nothing", "param": "_p",
+                   "workers": 1, "delay": 1,          # на часті запити сайт відповідає 429 і закривається на 10 хв
+                   "promos_url": KOP + "akcziyi/", "promos_parser": parse_kop_promos, "promos_sort": kop_promo_names,
                    "search": lambda q: f"{KOP}search/?phrase={quote_plus(q)}"},
     "brocard": {"base": BRO, "parser": parse_brocard, "pager": ".nothing", "param": "p", "js": True,
                 "pages": brocard_pages, "workers": 2,
@@ -3809,6 +3912,9 @@ _stats_err = {}
 def promo_quick_stats(key, p):
     """Відкриває лише першу сторінку акції: скільки сторінок і (приблизно) скільки товарів."""
     ad = ADAPTERS[key]
+    if key == "kopiyochka":
+        data, rows = kop_api_page(p["url"])
+        return {"pages": data["pages"], "products": data["total"], "approx": False, "more": False}
     soup, rows = page_rows(ad, p["url"])
     last, _ = detect_pages(soup, ad["pager"], ad.get("param", "page"))
     count = parse_count(soup, len(rows), last)
@@ -8025,7 +8131,7 @@ if __name__ == "__main__":
         print("  Виконай у терміналі (саме цю команду, з цим шляхом до Python):")
         print("  " + INSTALL_CMD + "\n")
     if not HAS_PW:
-        print("\nℹ Playwright не встановлено — у Копійочки завантажиться лише перша порція товарів.")
+        print("\nℹ Playwright не встановлено — на деяких сайтах завантажиться лише перша порція товарів.")
         print("  Щоб програма сама натискала «Завантажити ще», виконай:")
         print(f'  "{sys.executable}" -m pip install playwright')
         print(f'  "{sys.executable}" -m playwright install chromium\n')
