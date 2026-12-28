@@ -161,6 +161,9 @@ def get_html(url, tries=2):
     referer = f"{u.scheme}://{host}/"
     last = None
     bro_page = host == "www.brocard.ua" and _BRO_PG.search(u.path)
+    auc_page = host == "express.auchan.ua" and _AUC_PG.search(u.path)
+    if auc_page and time.time() - _auc_block[0] < AUCHAN_PAUSE:
+        raise RuntimeError("Ашан не пускає на наступні сторінки, пропускаю")
     bro_kind = bro_page and (bro_page.group(1) or bro_page.group(2))
     if bro_page and time.time() - _bro_block.get(bro_kind, 0) < BRO_PAUSE:
         raise RuntimeError("Брокард просить перевірку Cloudflare, ці сторінки пропускаю")
@@ -176,6 +179,10 @@ def get_html(url, tries=2):
                     _bro_block[bro_kind] = time.time()
                     log_event("warn", f"Брокард: сторінки закриті перевіркою ({last}), пропускаю їх: {u.path}")
                     raise RuntimeError("Брокард просить перевірку Cloudflare, ці сторінки пропускаю")
+                if auc_page and r.status_code in (403, 429):
+                    _auc_block[0] = time.time()
+                    log_event("warn", f"Ашан: наступні сторінки закриті для програм ({last}), беру першу сторінку кожної акції")
+                    raise RuntimeError("Ашан не пускає на наступні сторінки, пропускаю")
                 if r.status_code == 404:
                     raise RuntimeError(f"Сторінку не знайдено (404): {url}")
                 if r.status_code in (401, 403, 429, 503):
@@ -1469,12 +1476,31 @@ def parse_auchan_promos(soup):
     return out
 
 
+AUCHAN_MAX_PAGES = 200        # найбільша акція зараз має 175 сторінок по 24 товари
+AUCHAN_PAUSE = 1800           # скільки секунд не питати наступні сторінки після відмови сайту
+_auc_block = [0.0]
+_AUC_PG = re.compile(r"/l/page-\d+")
+
+
+def _auchan_last(soup):
+    """Найбільший номер серед видимих кнопок сторінок («Вперед» і «Назад» не рахуємо)."""
+    return max([int(t) for a in soup.select("a[href*='/l/page-']")
+                for t in [a.get_text(strip=True)] if t.isdigit()] or [1])
+
+
 def auchan_pages(first, url, n1):
-    """Сторінки у вигляді …/l/page-5/ ."""
-    nums = [int(m.group(1)) for a in first.select("a[href*='/l/page-']")
-            for m in [re.search(r"/l/page-(\d+)/?", a.get("href", ""))] if m]
+    """Сторінки у вигляді …/l/page-5/. Видно лише 5 сусідніх номерів, тому справжню останню сторінку
+    питаємо в сайту: на адресі далеко за кінцем списку він показує останні номери."""
     base = re.sub(r"/l/page-\d+/?$", "", url.split("?")[0].rstrip("/"))
-    return (max(nums) if nums else 1), (lambda p, base=base: f"{base}/l/page-{p}/" if p > 1 else base + "/")
+    page_url = lambda p: f"{base}/l/page-{p}/" if p > 1 else base + "/"
+    last = _auchan_last(first)
+    if last > 1:
+        try:
+            last = max(last, _auchan_last(soup_of(page_url(999))))
+        except RuntimeError:
+            if time.time() - _auc_block[0] < AUCHAN_PAUSE:      # далі першої сторінки сайт не пускає: не гаємо час на відмови
+                last = 1
+    return min(last, AUCHAN_MAX_PAGES), page_url
 
 
 # ═════════════════════════ SINSAY — через їхній API (розпродаж) і Algolia (пошук) ═════════════════════════
