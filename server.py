@@ -160,8 +160,9 @@ def get_html(url, tries=2):
     referer = f"{u.scheme}://{host}/"
     last = None
     bro_page = host == "www.brocard.ua" and _BRO_PG.search(u.path)
-    if bro_page and time.time() - _bro_block[0] < BRO_PAUSE:
-        raise RuntimeError("Брокард просить перевірку Cloudflare на наступних сторінках товарів, пропускаю")
+    bro_kind = bro_page and (bro_page.group(1) or bro_page.group(2))
+    if bro_page and time.time() - _bro_block.get(bro_kind, 0) < BRO_PAUSE:
+        raise RuntimeError("Брокард просить перевірку Cloudflare, ці сторінки пропускаю")
     for bi in range(_host_backend.get(host, 0), len(BACKENDS)):
         for i in range(tries):
             try:
@@ -171,9 +172,9 @@ def get_html(url, tries=2):
                     return r.text
                 last = f"HTTP {r.status_code}"
                 if bro_page and r.status_code in (403, 429):    # сайт проти: не наполягаємо й не міняємо спосіб
-                    _bro_block[0] = time.time()
-                    log_event("warn", f"Брокард: наступні сторінки товарів закриті перевіркою ({last}), беру лише першу сторінку кожної акції")
-                    raise RuntimeError("Брокард просить перевірку Cloudflare на наступних сторінках товарів, пропускаю")
+                    _bro_block[bro_kind] = time.time()
+                    log_event("warn", f"Брокард: сторінки закриті перевіркою ({last}), пропускаю їх: {u.path}")
+                    raise RuntimeError("Брокард просить перевірку Cloudflare, ці сторінки пропускаю")
                 if r.status_code == 404:
                     raise RuntimeError(f"Сторінку не знайдено (404): {url}")
                 if r.status_code in (401, 403, 429, 503):
@@ -914,8 +915,18 @@ BRO = "https://www.brocard.ua/"
 
 BRO_MAX_PAGES = 20            # до 480 товарів з однієї акції: у «Знижці 40%» 1097 сторінок по 3,6 МБ, усі не потрібні
 BRO_PAUSE = 1800              # скільки секунд не питати наступні сторінки товарів після перевірки Cloudflare
-_bro_block = [0.0]
-_BRO_PG = re.compile(r"/promotion/[^/?#]+/page-\d+")
+_bro_block = {}               # вид сторінок (promotion / brand) -> коли сайт відмовив
+_BRO_PG = re.compile(r"/(promotion)/[^/?#]+/page-\d+|/ua/(brand)/")
+
+
+def brocard_brands():
+    """Відкриті перші сторінки брендів із карти сайту Brocard: звідти беремо знижки, яких немає серед перших 24 товарів акцій.
+    У brocard_brands.json 400 брендів, у яких найбільше товарів."""
+    try:
+        slugs = json.loads((_ROOT / "brocard_brands.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return [f"{BRO}ua/brand/{x}" for x in slugs]
 
 
 def brocard_pages(soup, url, n1):
@@ -934,25 +945,36 @@ def brocard_pages(soup, url, n1):
     return last, page_url
 
 
-def brocard_photos(soup):
-    """Фото нижніх товарів у HTML порожні (вставляє JS), але є в window.__INITIAL_STATE__: адреса товару → фото."""
-    mark, out = "window.__INITIAL_STATE__=", {}
+def _js_state(soup, mark):
     for s in soup.find_all("script"):
         txt = s.string or ""
         i = txt.find(mark)
-        if i < 0:
-            continue
-        try:
-            st = json.JSONDecoder().raw_decode(txt[i + len(mark):])[0]
-            items = ((st.get("catalog") or {}).get("plpProductsData") or {}).get("items") or []
-        except (ValueError, AttributeError):
-            return out
-        for it in items:
-            pic = (it.get("desktop_image") or it.get("mobile_image") or {}).get("url") or ""
-            for k in (it.get("default_simple_url"), it.get("url_key")):
-                if k and pic:
-                    out[k.rstrip("/").rsplit("/", 1)[-1]] = pic
-        break
+        if i >= 0:
+            try:
+                return json.JSONDecoder().raw_decode(txt[i + len(mark):])[0] or {}
+            except ValueError:
+                return {}
+    return {}
+
+
+def brocard_photos(soup):
+    """Фото нижніх товарів у HTML порожні (вставляє JS), але є у стані сторінки: кінець адреси товару → фото."""
+    out = {}
+
+    def put(it, pic):
+        for k in (it.get("default_simple_url"), it.get("url_key")):
+            if k and pic:
+                out.setdefault(k.rstrip("/").rsplit("/", 1)[-1], pic)
+    st = _js_state(soup, "window.__INITIAL_STATE__=")
+    for it in ((st.get("catalog") or {}).get("plpProductsData") or {}).get("items") or []:
+        put(it, (it.get("desktop_image") or it.get("mobile_image") or {}).get("url") or "")
+    if not out:                                      # сторінки брендів: товари лежать у стані Apollo
+        ap = _js_state(soup, "window.__APOLLO_STATE__=")
+        for it in ap.values():
+            if isinstance(it, dict) and it.get("default_simple_url"):
+                for k, v in it.items():
+                    if k.startswith("image(") and isinstance(v, dict):
+                        put(it, (ap.get(v.get("id")) or {}).get("url") or "")
     return out
 
 
@@ -2358,7 +2380,7 @@ ADAPTERS = {
                    "promos_url": KOP + "akcziyi/", "promos_parser": parse_kop_promos, "promos_sort": kop_promo_names,
                    "search": lambda q: f"{KOP}search/?phrase={quote_plus(q)}"},
     "brocard": {"base": BRO, "parser": parse_brocard, "pager": ".nothing", "param": "p", "js": True,
-                "pages": brocard_pages, "workers": 2,
+                "pages": brocard_pages, "workers": 2, "extra": brocard_brands, "extra_title": "Знижки на бренди",
                 "promos_url": BRO + "ua/promotion", "promos_parser": parse_brocard_promos,
                 "search": lambda q: f"{BRO}ua/multisearch/results/index/?q={quote(q)}"},
     "makeup": {"base": MKP, "parser": parse_makeup, "pager": "a[href]", "param": "page", "js": True,
@@ -3878,6 +3900,28 @@ def run_store_all(job, key):
             job.ps(name)["t_end"] = time.time()
 
 
+def run_extra(job, key, name):
+    """Додаткові сторінки магазину (бренди Brocard): лише товари зі знижкою, яких не було в акціях."""
+    ad = ADAPTERS.get(key) or {}
+    urls, fails = (ad["extra"]() if ad.get("extra") else []), 0
+    keep = lambda r: r["old_price"] and r["new_price"] and r["old_price"] > r["new_price"] and r["url"] not in job.seen
+    for url in urls:
+        if job.halted(name) or fails >= 3:
+            break
+        pr = job.resume.get(url) or {}
+        if pr.get("complete") and time.time() - pr.get("t", 0) < 7200:     # узяли в попередній частині цього оновлення
+            continue
+        try:
+            run_listing(job, key, url, ad["extra_title"], single=True, keep=keep)
+            fails = 0
+        except Exception as e:
+            fails += 1
+            job.logm(f"⚠ {name}: {url} — помилка: {e}")
+            continue
+        job.progress[url] = {"page": 1, "pages": 1, "complete": True, "t": time.time()}
+        time.sleep(0.5)
+
+
 def _run_store_all(job, key, name):
     job.cur(name, "список акцій")
     try:
@@ -3900,6 +3944,7 @@ def _run_store_all(job, key, name):
             job.logm(f"⚠ {name} «{p['title']}» — помилка: {e}")
         job.add(name, promos_done=1)
         job.logm(f"{name}: «{p['title']}» завантажено ({i}/{len(promos)})")
+    run_extra(job, key, name)
     with job.lock:
         job.ps(name).update(status="done", current="")
 
