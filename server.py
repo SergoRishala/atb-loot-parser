@@ -157,6 +157,9 @@ def get_html(url, tries=2):
     host = u.netloc
     referer = f"{u.scheme}://{host}/"
     last = None
+    bro_page = host == "www.brocard.ua" and _BRO_PG.search(u.path)
+    if bro_page and time.time() - _bro_block[0] < BRO_PAUSE:
+        raise RuntimeError("Брокард просить перевірку Cloudflare на наступних сторінках товарів, пропускаю")
     for bi in range(_host_backend.get(host, 0), len(BACKENDS)):
         for i in range(tries):
             try:
@@ -165,6 +168,10 @@ def get_html(url, tries=2):
                     _host_backend[host] = bi
                     return r.text
                 last = f"HTTP {r.status_code}"
+                if bro_page and r.status_code in (403, 429):    # сайт проти: не наполягаємо й не міняємо спосіб
+                    _bro_block[0] = time.time()
+                    log_event("warn", f"Брокард: наступні сторінки товарів закриті перевіркою ({last}), беру лише першу сторінку кожної акції")
+                    raise RuntimeError("Брокард просить перевірку Cloudflare на наступних сторінках товарів, пропускаю")
                 if r.status_code == 404:
                     raise RuntimeError(f"Сторінку не знайдено (404): {url}")
                 if r.status_code in (401, 403, 429, 503):
@@ -803,8 +810,53 @@ def parse_simi(soup):
 BRO = "https://www.brocard.ua/"
 
 
+BRO_MAX_PAGES = 20            # до 480 товарів з однієї акції: у «Знижці 40%» 1097 сторінок по 3,6 МБ, усі не потрібні
+BRO_PAUSE = 1800              # скільки секунд не питати наступні сторінки товарів після перевірки Cloudflare
+_bro_block = [0.0]
+_BRO_PG = re.compile(r"/promotion/[^/?#]+/page-\d+")
+
+
+def brocard_pages(soup, url, n1):
+    """Сторінки Brocard мають адреси …/page-2, а не ?p=2. Працює і для списку акцій, і для товарів акції."""
+    base = re.sub(r"/page-\d+/?$", "", url.split("?")[0].rstrip("/"))
+    nums = [int(m.group(1)) for a in soup.select(".pagination a[href]")
+            for m in [re.search(r"/page-(\d+)/?$", a["href"].split("?")[0])] if m]
+    last = max(nums) if nums and n1 else 1           # без товарів гортати нічого: там перелік магазинів, де діє акція
+    page_url = lambda p: f"{base}/page-{p}" if p > 1 else base
+    if last > 1 and _BRO_PG.search(page_url(2)):
+        last = min(last, BRO_MAX_PAGES)
+        try:                                         # чи пускає сайт далі першої сторінки: один запит, а не десятки відмов
+            _HCACHE[page_url(2)] = (time.time(), get_html(page_url(2)))
+        except RuntimeError:
+            last = 1
+    return last, page_url
+
+
+def brocard_photos(soup):
+    """Фото нижніх товарів у HTML порожні (вставляє JS), але є в window.__INITIAL_STATE__: адреса товару → фото."""
+    mark, out = "window.__INITIAL_STATE__=", {}
+    for s in soup.find_all("script"):
+        txt = s.string or ""
+        i = txt.find(mark)
+        if i < 0:
+            continue
+        try:
+            st = json.JSONDecoder().raw_decode(txt[i + len(mark):])[0]
+            items = ((st.get("catalog") or {}).get("plpProductsData") or {}).get("items") or []
+        except (ValueError, AttributeError):
+            return out
+        for it in items:
+            pic = (it.get("desktop_image") or it.get("mobile_image") or {}).get("url") or ""
+            for k in (it.get("default_simple_url"), it.get("url_key")):
+                if k and pic:
+                    out[k.rstrip("/").rsplit("/", 1)[-1]] = pic
+        break
+    return out
+
+
 def parse_brocard(soup):
     rows, seen = [], set()
+    photos = None
     for it in soup.select(".product-list-item, .product-item-info"):
         if it.find_parent(class_="product-list-item") is not None and "product-item-info" in _cls(it):
             continue                                # картку вже взяли як .product-list-item
@@ -832,6 +884,10 @@ def parse_brocard(soup):
         new_el = it.select_one(".special-price") or it.select_one(".price-format .price") or it.select_one(".price")
         img = it.select_one("picture img") or it.select_one("img")
         image = img_url(img, BRO) or img_url(it.select_one("picture source"), BRO)
+        if not image:
+            if photos is None:
+                photos = brocard_photos(soup)
+            image = photos.get(url.split("?")[0].rstrip("/").rsplit("/", 1)[-1], "")
         row = make_row("Брокард", full, url, image,
                        to_float(old_el.get_text(" ", strip=True)) if old_el else None,
                        to_float(new_el.get_text(" ", strip=True)) if new_el else None)
@@ -2198,7 +2254,8 @@ ADAPTERS = {
                    "items": "#catalog-results .listing-item, .jet-listing-grid__item:not(.swiper-slide)",
                    "promos_url": KOP + "akcziyi/", "promos_parser": parse_kop_promos,
                    "search": lambda q: f"{KOP}search/?phrase={quote_plus(q)}"},
-    "brocard": {"base": BRO, "parser": parse_brocard, "pager": "a[href]", "param": "p", "js": True,
+    "brocard": {"base": BRO, "parser": parse_brocard, "pager": ".nothing", "param": "p", "js": True,
+                "pages": brocard_pages, "workers": 2,
                 "promos_url": BRO + "ua/promotion", "promos_parser": parse_brocard_promos,
                 "search": lambda q: f"{BRO}ua/multisearch/results/index/?q={quote(q)}"},
     "makeup": {"base": MKP, "parser": parse_makeup, "pager": "a[href]", "param": "page", "js": True,
