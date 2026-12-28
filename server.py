@@ -6135,6 +6135,7 @@ def api_track():
             _rpc("guest_env_put", p_vid=vid, p_sid=sid, p_batt=env.pop("batt", None), p_chg=env.pop("chg", None), p_data=env)
         except Exception:
             log_exc("Запис стану пристрою")
+    _net_put(vid, sid, ip, city, country, env.get("net"))
     if rows:
         def send():
             try:
@@ -6198,6 +6199,24 @@ def _moves_row(mv, base):
 
 _ENV_SET = {"theme": {"dark", "light"}, "net": {"wifi", "cellular", "ethernet", "bluetooth", "wimax", "none", "other"}, "eff": {"slow-2g", "2g", "3g", "4g"},
             "push": {"granted", "default", "denied"}}
+
+
+_net_seen = {}
+
+
+def _net_put(vid, sid, ip, city, country, net):
+    """IP і тип з'єднання візиту → guest_net; ту саму мережу пишемо не частіше ніж раз на 5 хвилин."""
+    net = net if net in ("wifi", "cellular", "ethernet") else None
+    key, now = (vid, sid, ip, net), time.time()
+    if not ip or now - _net_seen.get(key, 0) < 300:
+        return
+    if len(_net_seen) > 5000:
+        _net_seen.clear()
+    try:
+        _rpc("guest_net_put", p_vid=vid, p_sid=sid, p_ip=ip[:45], p_city=city, p_country=country, p_net=net)
+        _net_seen[key] = now
+    except Exception:
+        log_exc("Запис мережі гостя")
 
 
 def _env_clean(d):
@@ -6297,8 +6316,17 @@ def api_an_devices():
     days = _an_days(7)
     try:
         rows = _rpc("an_devices", p_days=days, p_excl=request.args.get("excl", "1") != "0") or []
+        try:        # без мереж сторінка має працювати далі
+            net = {r["vid"]: {**nets.describe(r), "nets": r.get("nets")} for r in _rpc("guest_nets") or []}
+        except Exception:
+            log_exc("Мережі гостей")
+            net = {}
+        for r in rows:
+            said = (r.get("env") or {}).get("net")
+            if r["vid"] not in net and said in ("wifi", "cellular", "ethernet"):
+                net[r["vid"]] = {"kind": said, "how": "exact"}
         return jsonify({"items": [{**{k: r.get(k) for k in ("vid", "name", "city", "country", "device", "browser", "lang", "first", "last", "visits", "pwa", "src", "admin", "batt", "chg", "cart", "qs", "shops")},
-                                   "theme": (r.get("env") or {}).get("theme"), **devices.describe(r)} for r in rows]})
+                                   "theme": (r.get("env") or {}).get("theme"), "net": net.get(r["vid"]), **devices.describe(r)} for r in rows]})
     except Exception as e:
         return jsonify({"error": str(e)[:300]}), 502
 
@@ -6433,6 +6461,10 @@ def api_an_visitor_more():
     try:
         d = _rpc("an_visitor_more", p_vid=vid) or {}
         d["dev"] = next((devices.describe(r) for r in _rpc("an_devices", p_days=0, p_excl=False, p_vid=vid) or []), None)
+        try:
+            d["nets"] = [nets.describe(r) for r in _rpc("guest_nets", p_vid=vid) or []]
+        except Exception:
+            log_exc("Мережі гостя")
         return jsonify(d)
     except Exception as e:
         return jsonify({"error": str(e)[:300]}), 502
@@ -8158,6 +8190,7 @@ notify.init(app)
 import guest  # noqa: E402  — повідомлення гостям, блокування, спільний кошик
 guest.init(app)
 import devices  # noqa: E402  — моделі телефонів і версії систем для аналітики
+import nets
 
 import cast  # noqa: E402  — розсилка гостям, «Вхідні», сповіщення застосунку
 cast.init(app)

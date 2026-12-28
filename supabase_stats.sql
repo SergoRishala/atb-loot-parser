@@ -347,3 +347,34 @@ select coalesce(jsonb_agg(to_jsonb(x) order by x.last desc),'[]') from (
   left join c using(vid) left join q using(vid) left join sh using(vid) order by g.last desc limit 5000) x $$;
 revoke all on function an_devices(int,boolean,text) from public, anon, authenticated;
 grant execute on function an_devices(int,boolean,text) to service_role;
+
+-- ── з яких мереж заходив гість: IP, місто за IP і тип з'єднання, якщо його назвав браузер ──
+-- пише лише сервер з /api/track, читає лише адмінка; старше за 31 день стирається; у щоденні файли історії IP не йде
+create table if not exists guest_net (vid text not null, ip text not null, city text, country text, net text, sid text, n int not null default 1,
+ t0 timestamptz not null default now(), t1 timestamptz not null default now(), primary key (vid, ip));
+create index if not exists guest_net_ip on guest_net (ip) where net is not null;
+alter table guest_net enable row level security;
+revoke all on guest_net from public, anon, authenticated;
+grant select, insert, update, delete on guest_net to service_role;
+
+create or replace function guest_net_put(p_vid text, p_sid text, p_ip text, p_city text, p_country text, p_net text) returns void language sql set search_path = public as $$
+ insert into guest_net as g (vid, ip, city, country, net, sid) values (p_vid, p_ip, p_city, p_country, p_net, p_sid)
+ on conflict (vid, ip) do update set t1=now(), city=coalesce(excluded.city, g.city), country=coalesce(excluded.country, g.country), net=coalesce(excluded.net, g.net),
+  n=g.n+(g.sid is distinct from excluded.sid)::int, sid=excluded.sid $$;
+
+-- без гостя: остання мережа кожного; з гостем: усі його мережі, а ще міста й типи з візитів, коли IP ще не записували
+create or replace function guest_nets(p_vid text default null) returns jsonb language sql stable set search_path = public as $$
+with k as (select ip, mode() within group (order by net) known from guest_net where net is not null group by 1),
+r as (select g.vid, g.ip, g.city, g.country, g.net, g.n, g.t0, g.t1, k.known, count(*) over (partition by g.vid) nets, row_number() over (partition by g.vid order by g.t1 desc) i
+  from guest_net g left join k using(ip) where p_vid is null or g.vid=p_vid),
+o as (select x.vid, null::text ip, e.city, max(e.country) country, x.data->>'net' net, count(distinct x.sid)::int n, min(x.t0) t0, max(x.t1) t1 from guest_env x
+  join lateral (select city, country from events e where e.vid=x.vid and e.sid=x.sid and e.city is not null order by t desc limit 1) e on true
+  where p_vid is not null and x.vid=p_vid and x.data->>'net' in ('wifi','cellular','ethernet')
+   and x.t1 < coalesce((select min(t0) from guest_net where vid=p_vid), now()) group by 1,3,5)
+select coalesce(jsonb_agg(to_jsonb(y) order by y.t1 desc),'[]') from (
+ select vid, ip, city, country, net, n, t0, t1, known, nets from r where p_vid is not null or i=1
+ union all select vid, ip, city, country, net, n, t0, t1, null, null from o) y $$;
+
+revoke all on function guest_net_put(text,text,text,text,text,text), guest_nets(text) from public, anon, authenticated;
+grant execute on function guest_net_put(text,text,text,text,text,text), guest_nets(text) to service_role;
+select cron.schedule('guest-net-clean', '40 3 * * *', $$delete from public.guest_net where t1 < now()-interval '31 days'$$);
