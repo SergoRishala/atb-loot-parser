@@ -648,7 +648,7 @@ def want():
 
 def api_cron_compare():
     """Будить pg_cron, лише коли want. Адреса відкрита: повтори безпечні, одночасно працює лише один крок."""
-    if not S["supa_on"]() or not enabled():
+    if not S["supa_on"]() or not enabled() or not _meta("compare_seek").get("want"):    # без прохання Vercel процесор не витрачає
         return jsonify({"skipped": True})
     try:
         return jsonify(seek())
