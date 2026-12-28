@@ -1488,6 +1488,17 @@ def _auchan_last(soup):
                 for t in [a.get_text(strip=True)] if t.isdigit()] or [1])
 
 
+_AUC_CAT = re.compile(r'"include_in_menu":1,"name":"(?:[^"\\]|\\.)*","position":\d+,"path":"([\d/]+)","url_key":"[^"]*","url_path":"([^"]+)"')
+
+
+def auchan_categories():
+    """Перші сторінки найдрібніших категорій: товари зі знижкою Ашан ставить у них першими, по 24 на сторінці.
+    Дерево категорій лежить у даних кожної сторінки сайту."""
+    tree = dict(_AUC_CAT.findall(get_html(AUCHAN + "promotions/").replace('\\"', '"')))
+    parents = {p.rsplit("/", 1)[0] for p in tree}
+    return list(dict.fromkeys(f"{AUCHAN}{u}/" for p, u in tree.items() if p not in parents))
+
+
 def auchan_pages(first, url, n1):
     """Сторінки у вигляді …/l/page-5/. Видно лише 5 сусідніх номерів, тому справжню останню сторінку
     питаємо в сайту: на адресі далеко за кінцем списку він показує останні номери."""
@@ -2467,6 +2478,7 @@ ADAPTERS = {
                     "search": lambda q: f"{POD}search/?query={quote(q)}"},
     "auchan": {"base": AUCHAN, "parser": parse_auchan, "workers": 1, "delay": 1.5, "pager": "a[href*='/l/page-']", "param": "page",
                "pages": auchan_pages, "promos_url": AUCHAN + "promotions/", "promos_parser": parse_auchan_promos,
+               "extra": auchan_categories, "extra_title": "Знижки в каталозі",
                "search": lambda q: f"{AUCHAN}search/{quote(q)}/"},
 }
 
@@ -3928,9 +3940,13 @@ def run_store_all(job, key):
 
 
 def run_extra(job, key, name):
-    """Додаткові сторінки магазину (бренди Brocard): лише товари зі знижкою, яких не було в акціях."""
+    """Додаткові сторінки магазину (бренди Brocard, категорії Ашану): лише товари зі знижкою, яких не було в акціях."""
     ad = ADAPTERS.get(key) or {}
-    urls, fails = (ad["extra"]() if ad.get("extra") else []), 0
+    try:
+        urls, fails = (ad["extra"]() if ad.get("extra") else []), 0
+    except Exception as e:
+        job.logm(f"⚠ {name}: не вдалося отримати додаткові сторінки — {e}")
+        return
     keep = lambda r: r["old_price"] and r["new_price"] and r["old_price"] > r["new_price"] and r["url"] not in job.seen
     for url in urls:
         if job.halted(name) or fails >= 3:
