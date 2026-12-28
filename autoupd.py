@@ -13,6 +13,7 @@ import re
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
+from itertools import zip_longest
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
@@ -116,6 +117,7 @@ def run_store(task):
         S["_cache"].clear()                       # ціни з сайту, а не з пам'яті сервера
 
     def fn(job):
+        job.feed = True
         job.title = f"Оновлення за розкладом: {name}" + (f", частина {part + 1}" if part else "")
         if limit:
             job.limits = {name: limit - got0}
@@ -123,7 +125,7 @@ def run_store(task):
             job.append, job.resume, job.db_keys = True, p.get("resume") or {}, known
         S["job_stores"]([key])(job)
     jid = S["start_job"](fn, keep=True)
-    job = S["_jobs"][jid]
+    job, task["job"] = S["_jobs"][jid], jid
     db("PATCH", f"queue?id=eq.{task['id']}", {"result": dict(task.get("result") or {}, job=jid, products=got0)}, "return=minimal")
     t0, cut = time.time(), False
     while job.status == "running" and time.time() - t0 < PART_SECONDS and not job.cancel:
@@ -151,7 +153,7 @@ def run_store(task):
     got, full = len(known.h), bool(limit and len(known.h) >= limit)
     if cut and rows and not full and part + 1 < MAX_PARTS:
         nxt = dict(p, part=part + 1, old=old, keys=sorted(known.h), resume=dict(p.get("resume") or {}, **job.progress))
-        db("PATCH", f"queue?id=eq.{task['id']}&status=eq.taken", {"status": "queued", "params": nxt, "result": {"products": got}},
+        db("PATCH", f"queue?id=eq.{task['id']}&status=eq.taken", {"status": "queued", "params": nxt, "result": {"products": got, "job": jid}},
            "return=minimal")
         return
     if not got:
@@ -164,6 +166,8 @@ def run_store(task):
 
 def finish(task, status, **result):
     p = {k: v for k, v in task["params"].items() if k not in ("keys", "resume")}
+    if task.get("job"):
+        result["job"] = task["job"]               # щоб адмінка встигла показати останні знайдені товари
     db("PATCH", f"queue?id=eq.{task['id']}&status=eq.taken", {"status": status, "params": p, "result": result, "finished_at": now().isoformat()},
        "return=minimal")
 
@@ -220,6 +224,23 @@ def parse_settings(raw):
     return dict(S["clean_settings"]({"stores": keys, "limits": raw.get("limits")}), total=None)
 
 
+def fresh(ts):
+    """Товари, знайдені за останні секунди: з живих задач сервера, а для магазинів Mac — із самої бази."""
+    ids = [j for j in ((t["result"] or {}).get("job") for t in ts if t["kind"] == "auto") if j]
+    lists = []
+    if ids:
+        since = quote((now() - timedelta(seconds=40)).isoformat(), safe="")
+        lists = [j["new"] or [] for j in db("GET", f"jobs?id=in.({','.join(ids)})&updated_at=gte.{since}&select=new:snap->new") or []]
+    mac = [S["store_name"](k) for t in ts if t["kind"] == "update" and t["status"] == "taken" for k in t["stores"] or []]
+    if mac:
+        since = (datetime.now(KYIV) - timedelta(seconds=30)).strftime("%Y-%m-%dT%H:%M:%S")
+        names = quote(",".join(f'"{n}"' for n in mac), safe="")
+        rows = db("GET", f"products?store=in.({names})&seen=gte.{since}&image=neq.&order=seen.desc&limit=40"
+                         "&select=k:key,n:name,i:image,u:url,s:store,p:new_price") or []
+        lists.append(rows[::-1])
+    return [x for row in zip_longest(*lists) for x in row if x]         # магазини впереміш, найновіші в кінці
+
+
 def state():
     runs = db("GET", "upd_runs?order=started_at.desc&limit=1") or []
     run = runs[0] if runs else None
@@ -234,6 +255,10 @@ def state():
                 if r.get("job") in js:
                     r["products"] = (r.get("products") or 0) + (js[r["job"]] or 0)
         run["tasks"] = ts
+        ended = run["finished_at"] and now() - datetime.fromisoformat(run["finished_at"]) > timedelta(seconds=40)
+        mac = any(t["kind"] == "update" and t["status"] == "taken" for t in ts)
+        run["live"] = not run["finished_at"] or mac
+        run["fresh"] = [] if ended and not mac else fresh(ts)
     return {"plans": db("GET", "upd_plans?order=at.asc") or [], "run": run, "blocked": sorted(BLOCKED),
             "worker": S["worker_status"](), "now": datetime.now(KYIV).strftime("%Y-%m-%dT%H:%M")}
 

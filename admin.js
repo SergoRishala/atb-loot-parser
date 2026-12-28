@@ -418,7 +418,7 @@ const REP={"":"Один раз",day:"Щодня",week:"Щотижня"},NLIM=[["
 const kyiv=t=>new Date(t).toLocaleString("uk-UA",{timeZone:"Europe/Kyiv",weekday:"short",day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"});
 const wall=t=>{const d=new Date(t+":00Z");return isNaN(d)?"":d.toLocaleString("uk-UA",{timeZone:"UTC",day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"})};
 const updWhat=st=>{const v=[...new Set(st.stores.map(k=>st.limits[k]||0))];return `${st.stores.length} ${plural(st.stores.length,"магазин","магазини","магазинів")} · ${v.length>1?"різні ліміти":v[0]?`до ${fmtN(v[0])} тов. з кожного`:"усі товари"}`};
-AFTER.db=()=>{UPD=UF=null;updLoad()};
+AFTER.db=()=>{UPD=UF=null;feedOff();updLoad()};
 async function updLoad(){clearTimeout(updT);if(CUR!=="db"||!$("updBox"))return;
  let d;try{d=await getJ("/api/admin/upd")}catch(e){if($("updBox")&&!UPD)$("updBox").innerHTML=`<div class="err">Розклад не завантажився: ${esc(e.message)}</div>`;else updT=setTimeout(updLoad,8000);return}
  updGot(d)}
@@ -428,9 +428,30 @@ function updGot(d){if(CUR!=="db"||!$("updBox"))return;const first=!UPD,was=UPD&&
   if(v.length===1)all.forEach(k=>lim[k]=v[0]||null);
   UF={stores:all,limits:lim,n:v.length===1?v[0]:null,when:"at",date:t.toISOString().slice(0,10),time:"03:00",rep:"day"};$("updBox").innerHTML=updHtml()}
  else{$("updRun").innerHTML=updRun();$("updRun").className=d.run&&!d.run.finished_at?"":"fin";$("updPlans").innerHTML=updPlans();updBtn()}
+ feedAdd(d.run);
  const live=d.run&&!d.run.finished_at;if(was&&!live){dbInfo();toast("✅ Оновлення бази завершено")}
- clearTimeout(updT);updT=setTimeout(updLoad,live?4000:30000)}
-const updHtml=()=>`<div id="updRun" class="${UPD.run&&!UPD.run.finished_at?"":"fin"}">${updRun()}</div><div class="grid g2 updg">${card("🔄 Оновити базу",'<div id="updForm">'+updForm()+"</div>")}${card("🕒 Заплановано",`<div id="updPlans">${updPlans()}</div>`,{r:"за київським часом"})}</div>`;
+ clearTimeout(updT);updT=setTimeout(updLoad,d.run&&d.run.live?2000:30000)}
+const updHtml=()=>`<div id="updRun" class="${UPD.run&&!UPD.run.finished_at?"":"fin"}">${updRun()}</div><div class="grid g2 updg">${card("🔄 Оновити базу",'<div id="updForm">'+updForm()+"</div>")}<div id="updSide"><div id="feedBox" class="hidden">${card("🛒 Щойно знайдені товари",'<div class="feed" id="feed"></div>',{r:'<span id="feedN"></span>'})}</div>${card("🕒 Заплановано",`<div id="updPlans">${updPlans()}</div>`,{r:"за київським часом"})}</div></div>`;
+// ── фото товарів, які щойно знайшов парсер: нові стають угору, старі з'їжджають униз ──
+const FEED_MAX=40;let FQ=[],FSEEN=new Set(),feedT=0;       // FQ — ще не показані
+function feedOff(){clearInterval(feedT);feedT=0;FQ=[];FSEEN=new Set()}
+function feedAdd(r){const L=((r||{}).fresh||[]).filter(x=>x.k&&x.i&&!FSEEN.has(x.k)&&FSEEN.add(x.k)),b=$("feedBox");if(!b)return;
+ if(L.length||r&&r.live)b.classList.remove("hidden");
+ if(!$("feed").children.length&&!L.length)$("feed").innerHTML='<p class="mut c fw">Чекаю перші товари…</p>';
+ $("feedN").textContent=r&&r.live?"наживо":"оновлення завершено";
+ if(L.length)FQ=[...FQ,...L].slice(-FEED_MAX);            // знаходить швидше, ніж встигаєш побачити: показуємо найсвіжіші
+ if(FQ.length&&!feedT){feedStep();feedT=setInterval(feedStep,600)}}
+function feedStep(){const f=$("feed");if(!f||!FQ.length){clearInterval(feedT);feedT=0;return}
+ const still=matchMedia("(prefers-reduced-motion:reduce)").matches||document.hidden,was=new Map([...f.children].map(e=>[e,[e.offsetLeft,e.offsetTop]]));
+ const w=f.querySelector(".fw");if(w)w.remove();
+ FQ.splice(0,5).forEach(x=>{const a=document.createElement("a"),im=new Image();a.className="fi";a.title=`${x.n||""} · ${x.s||""}${x.p?` · ${fmtN(x.p)} грн`:""}`;
+  if(/^https?:/.test(x.u||"")){a.href=x.u;a.target="_blank";a.rel="noopener"}
+  im.alt=x.n||"";im.decoding="async";im.onerror=()=>{if(im.dataset.o){im.replaceWith("🛍")}else{im.dataset.o=1;im.src=x.i}};
+  im.src=/^https?:/.test(x.i)?"https://wsrv.nl/?url="+encodeURIComponent(x.i)+"&w=200&h=200&fit=inside&we&output=webp&q=80":x.i;
+  a.innerHTML=shopLogo(x.s||"?");a.prepend(im);f.prepend(a)});
+ while(f.children.length>FEED_MAX)f.lastChild.remove();
+ if(!still)[...f.children].forEach(e=>{const o=was.get(e);if(!o)e.animate([{opacity:0,transform:"translateY(-24px) scale(.8)"},{opacity:1,transform:"none"}],{duration:420,easing:"ease-out"});
+  else if(o[0]!==e.offsetLeft||o[1]!==e.offsetTop)e.animate([{transform:`translate(${o[0]-e.offsetLeft}px,${o[1]-e.offsetTop}px)`},{transform:"none"}],{duration:420,easing:"ease-out"})})}
 function updForm(){const f=UF,n=f.stores.length,all=ready(),mac=all.filter(s=>UPD.blocked.includes(s.key)&&f.stores.includes(s.key)),w=UPD.worker||{};
  return `<div class="ul">Скільки товарів брати з кожного магазину</div>
  <div class="uchips" role="group" aria-label="Скільки товарів з кожного магазину">${NLIM.map(([v,t])=>`<button class="${f.n===v?"on":""}" aria-pressed="${f.n===v}" onclick="updN(${v||"''"})">${t}</button>`).join("")}<input type="number" id="updN" min="1" step="100" inputmode="numeric" placeholder="своє число" aria-label="Своє число товарів для всіх магазинів" value="${f.n&&!NLIM.some(x=>x[0]===f.n)?f.n:""}" oninput="updOwn(this.value)"></div>

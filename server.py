@@ -7431,12 +7431,18 @@ def job_stream_to_supabase(job, every=4):
     threading.Thread(target=loop, daemon=True).start()
 
 
+def feed_item(p):
+    return {"k": pkey(p), "n": p.get("name"), "i": p.get("image"), "u": p.get("url"), "s": p.get("store"), "p": p.get("new_price")}
+
+
 def job_heartbeat(job):
     """Стан задачі → таблиця jobs у Supabase: так його бачить будь-який екземпляр сервера на Vercel,
     а кнопка «Зупинити» спрацює, навіть якщо запит потрапив на інший екземпляр."""
     def push(final=False):
         with job.lock:
             snap = dict(job.snapshot(), status=job.status, error=job.error, title=job.title)
+            if getattr(job, "feed", False):          # останні знайдені товари — для стрічки фото в адмінці
+                snap["new"] = [feed_item(e) for e in job.events[-120:] if e.get("image")][-40:]
             lf = max(0, len(job.log) - 400)
             row = {"id": job.id, "status": job.status, "title": job.title, "snap": snap, "log": job.log[lf:], "log_from": lf,
                    "error": job.error, "inst": INSTANCE, "src": SRC, "updated_at": datetime.now().astimezone().isoformat()}
