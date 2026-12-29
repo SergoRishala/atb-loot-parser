@@ -72,14 +72,14 @@ async function add(files){files=[...files||[]].filter(f=>/^image\//.test(f.type)
   R={id:Date.now().toString(36),at:Date.now(),store:d.store,store_name:d.store_name,date:d.date,total:d.total,kind:d.kind,items:d.items};TH=[];MODE="all";box().parentNode.parentNode.scrollTop=0;
  }catch(e){if(my===RUN){fail(e);draw()}return}
  await find()}
-// товари йдуть на сервер по кілька, двома потоками; готове з'являється одразу
+// товари йдуть на сервер по кілька, трьома потоками; готове з'являється одразу
 async function find(){const my=RUN,r=R,left=r.items.filter(i=>!i.f),Q=[];if(!left.length)return;ERR="";KEY=false;BUSY="find";draw();
  for(let i=0;i<left.length;i+=BATCH)Q.push(left.slice(i,i+BATCH));
  const lane=async()=>{while(Q.length&&my===RUN&&!ERR){const b=Q.shift();
   try{const d=await post("/api/receipt/find",{kind:r.kind,items:b.map(({f,off,...x})=>x)});if(my!==RUN)return;b.forEach((x,i)=>{x.f=d.items[i]||[]})}
   catch(e){if(my===RUN&&!ERR)fail(e);return}
   if(my===RUN&&!ERR)draw()}};
- await Promise.all([lane(),lane()]);if(my!==RUN)return;BUSY="";save();draw();
+ await Promise.all([lane(),lane(),lane()]);if(my!==RUN)return;BUSY="";save();draw();
  if(!ERR){const c=calc();track("receipt",{store:myName(),n:r.items.length,sum:Math.round(c.paid),best:c.best?shop(c.best.k).l:"",diff:c.best?Math.round(c.paid-c.best.est):0})}}
 function save(){if(!R)return;H=[R,...H.filter(x=>x.id!==R.id)].slice(0,8);LS.set("receipts",H)}
 
@@ -124,7 +124,7 @@ function draw(){const el=box();if(!el)return;
  const open=new Set([...el.querySelectorAll(".rc-i[open]")].map(e=>+e.dataset.n)),few=!!el.querySelector(".rc-f[open]"),done=R.items.filter(i=>i.f).length,c=calc(),all=R.items.reduce((s,i)=>s+i.sum,0);
  el.innerHTML=errBox()+(BUSY==="find"?`<section class="rc-c" aria-live="polite"><h2>Шукаю в інших магазинах</h2><p class="h" style="margin:0">Перевірено ${done} з ${goods(R.items.length).replace("товари","товарів")}. Це може тривати до хвилини.</p><div class="rc-pr"><i style="width:${Math.max(4,done/R.items.length*100)}%"></i></div></section>`
    :done===R.items.length?verdict(c)+shops(c):"")
-  +(R.total&&Math.abs(R.total-all)>Math.max(2,R.total*.01)?`<p class="rc-n" style="margin:0 4px 12px">У чеку підсумок ${rub(R.total)}, а розпізнані товари разом коштують ${rub(all)}. Можливо, не все потрапило на фото або була загальна знижка.</p>`:"")
+  +(R.total>all*.6&&Math.abs(R.total-all)>Math.max(2,R.total*.01)?`<p class="rc-n" style="margin:0 4px 12px">У чеку підсумок ${rub(R.total)}, а розпізнані товари разом коштують ${rub(all)}. Можливо, не все потрапило на фото або була загальна знижка.</p>`:"")
   +`<h2 class="rc-h2">Товари з чека</h2>${R.items.map((i,n)=>item(i,n,open.has(n))).join("")}`
   +(BUSY?"":`<p class="rc-n" style="margin:14px 4px">Ціни магазинів сьогоднішні, з їхніх сайтів. У твоєму магазині біля дому вони можуть трохи відрізнятися.</p><div class="rc-a">${file("Інший чек",1)}<button class="rc-b l" onclick="RCP.home()">Усі чеки</button></div>`);
  if(few){const f=el.querySelector(".rc-f");if(f)f.open=true}}
