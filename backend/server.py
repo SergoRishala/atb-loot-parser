@@ -4666,7 +4666,7 @@ def api_admin_ui():
 
 # ── нижній док сайту (адмінка → Supabase meta k=dock; без бази — admin.json) ──
 # Самі кнопки (іконка, назва, дія) лежать у mobile.html, <nav class="tabs">: id = "t" + ключ. Тут — порядок, видимість і «Бета».
-DOCK = ("home", "promo", "ai", "cmp", "cats", "cart", "radar", "fav", "shops", "stats")
+DOCK = ("home", "promo", "ai", "cmp", "cats", "cart", "radar", "fav", "shops", "stats", "receipt")
 DOCK_ON = ("home", "promo", "ai", "cmp", "cats", "cart", "stats")
 DOCK_NEW = ("stats",)                   # з'явилися після того, як док зберегли: поки їх немає в збереженому порядку, показуємо останніми
 DOCK_MAX = len(DOCK)                     # на екрані 4 кнопки з половиною, решта гортається
@@ -6129,7 +6129,7 @@ def queue_worker():
 _trk_rate = {}
 _TRK_SALT = os.environ.get("TRACK_SALT") or "akcii-" + (os.environ.get("VERCEL_PROJECT_ID") or "local")
 TRK_TYPES = {"visit", "page", "leave", "search", "search_done", "store_open", "story_open", "product_open", "cart_add", "cart_remove",
-             "cart_open", "tab", "category", "promo_open", "suggest_open", "contacts_open", "sort_open", "page_next", "store_menu", "out_click", "alert_add", "tg_link", "a2h", "radar_store"}
+             "cart_open", "tab", "category", "promo_open", "suggest_open", "contacts_open", "sort_open", "page_next", "store_menu", "out_click", "alert_add", "tg_link", "a2h", "radar_store", "receipt"}
 
 
 def ua_info(ua):
@@ -6951,7 +6951,7 @@ def api_refresh():
 WEB = {p.name: p for p in (_ROOT / "frontend").rglob("*") if p.is_file()}     # ім'я файлу → шлях у frontend/site, admin чи studio
 STATIC = {"admin.js": "application/javascript; charset=utf-8", "admin-db.js": "application/javascript; charset=utf-8", "index.html": "text/html", "style.css": "text/css", "app.js": "application/javascript", "mobile.html": "text/html",
           "analytics.html": "text/html", "replay.html": "text/html", "studio.html": "text/html", "studio.js": "application/javascript; charset=utf-8", "studio-draw.js": "application/javascript; charset=utf-8", "studio-ai.js": "application/javascript; charset=utf-8", "mp4-muxer.js": "application/javascript; charset=utf-8", "replay-in.js": "application/javascript; charset=utf-8", "heat.js": "application/javascript", "shopedit.js": "application/javascript; charset=utf-8",
-          "cast.js": "application/javascript; charset=utf-8", "shopstats.js": "application/javascript; charset=utf-8", "sw.js": "application/javascript; charset=utf-8",
+          "cast.js": "application/javascript; charset=utf-8", "shopstats.js": "application/javascript; charset=utf-8", "receipt.js": "application/javascript; charset=utf-8", "sw.js": "application/javascript; charset=utf-8",
           "guest.js": "application/javascript; charset=utf-8", "ios.js": "application/javascript; charset=utf-8", "glass.js": "application/javascript; charset=utf-8", "guest-admin.js": "application/javascript; charset=utf-8"}
 
 
@@ -7086,6 +7086,12 @@ def shopstats_js():
     return _static("shopstats.js")
 
 
+@app.route("/receipt.js")
+def receipt_js():
+    """Сайт: сторінка «Чек» (аналіз чека)."""
+    return _static("receipt.js")
+
+
 @app.route("/admin/guest.js")
 def guest_admin_js():
     """Картка гостя в аналітиці: написати, заблокувати, запитати про другий акаунт."""
@@ -7133,7 +7139,7 @@ def mobile_page():
 
 # ═════════════════════════ БАЗА ТОВАРІВ tovars.json ═════════════════════════
 DB_FILE = DATA / "tovars.json"
-_PUBLIC_OK = ("/", "/m", "/api/stores", "/api/db", "/api/db/info", "/api/db/showcase", "/api/db/parts", "/api/db/page", "/api/recs", "/api/shopstats", "/api/shopstats/goods", "/shopstats.js", "/api/compare", "/api/site", "/favicon.ico", "/api/search1", "/api/promos", "/api/suggest", "/api/probe", "/api/shops", "/guest.js", "/ios.js", "/glass.js", "/sw.js", "/api/push", "/api/ai/history", "/manifest.webmanifest")
+_PUBLIC_OK = ("/", "/m", "/api/stores", "/api/db", "/api/db/info", "/api/db/showcase", "/api/db/parts", "/api/db/page", "/api/recs", "/api/shopstats", "/api/shopstats/goods", "/shopstats.js", "/receipt.js", "/api/compare", "/api/site", "/favicon.ico", "/api/search1", "/api/promos", "/api/suggest", "/api/probe", "/api/shops", "/guest.js", "/ios.js", "/glass.js", "/sw.js", "/api/push", "/api/ai/history", "/manifest.webmanifest")
 
 # ─────────── пароль адміністратора ───────────
 # У коді пароля немає (навіть хеша: репозиторій відкритий). Він береться лише зі змінної середовища ADMIN_PASSWORD:
@@ -7311,7 +7317,7 @@ def _guard():
         return None
     if request.method in ("GET", "HEAD") and (p in _PUBLIC_OK or p.startswith(("/logos/", "/static/", "/icons/", "/sounds/"))):
         return None
-    if request.method == "POST" and p in ("/api/suggest", "/api/feedback", "/api/track", "/api/guest", "/api/push", "/api/ai/chat", "/api/ai/plan", "/api/ai/pick", "/api/ai/ask", "/api/ai/check", "/api/ai/log"):   # пропозиція магазину і статистика — від будь-кого
+    if request.method == "POST" and p in ("/api/suggest", "/api/feedback", "/api/track", "/api/guest", "/api/push", "/api/ai/chat", "/api/ai/plan", "/api/ai/pick", "/api/ai/ask", "/api/ai/check", "/api/ai/log", "/api/receipt/read", "/api/receipt/find"):   # пропозиція магазину і статистика — від будь-кого
         return None
     return jsonify({"error": "Це дія для адміністратора — увійди на /admin"}), 403
 AUTO_UPDATE_AT = (0, 5)                 # щодня о 00:05
@@ -8294,6 +8300,8 @@ import contacts  # noqa: E402  — кружечок «Контакти» і ві
 contacts.init(globals())
 import studio_ai  # noqa: E402  — ШІ в редакторі реклами
 studio_ai.init(globals())
+import receipt  # noqa: E402  — вкладка «Чек»: фото чека й ціни на ті самі товари в інших магазинах
+receipt.init(globals())
 
 
 if __name__ == "__main__":

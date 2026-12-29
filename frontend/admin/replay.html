@@ -85,10 +85,10 @@ window.RPH={ls:new Map(),cache:new Map(),fail:t=>stop(t),
 // товар із записів у вигляді, який малює сам сайт; ключ сайт вставляє в onclick, тож лапок у ньому бути не може
 const row=(k,t)=>{const L=PROD[k];if(!L||!/^[^\\"'<>]+$/.test(k))return null;let b=L[0];for(const p of L)if(p.t<=t+50&&p.price!=null)b=p;return {key:k,name:b.name||"Товар",store:b.store,new_price:b.price,old_price:b.old||(b.price!=null&&b.disc>0&&b.disc<100?Math.round(b.price/(1-b.disc/100)*100)/100:null),discount:b.disc,image:b.image||"",volume:b.volume||"",url:"",promo:"",category:"",unit_price:null}};
 const ACT={visit:"Заходить на сайт",page:"Оновлює сторінку",cart_open:"Відкриває кошик",sort_open:"Відкриває сортування",suggest_open:"Пропонує магазин",contacts_open:"Відкриває контакти",a2h:"Дивиться, як додати сайт на екран",leave:"Згортає або закриває сайт",h:"Повертається на сайт"};
-const TABN={home:"головну",promos:"акції",ai:"ШІ-помічника",compare:"порівняння",catalog:"каталог",fav:"обране",shops:"магазини",stats:"статистику",radar:"радар",alerts:"сповіщення",search:"пошук"};
+const TABN={home:"головну",promos:"акції",ai:"ШІ-помічника",compare:"порівняння",catalog:"каталог",fav:"обране",shops:"магазини",stats:"статистику",receipt:"аналіз чеку",radar:"радар",alerts:"сповіщення",search:"пошук"};
 const say=x=>{const d=x.d||{},n=d.name?`«${d.name}»`:"товар";switch(x.k){
  case"tab":return "Відкриває "+(TABN[d.tab]||d.tab);case"store_open":return `Відкриває магазин ${d.store||""}`;case"story_open":return `Дивиться сторіс ${d.store||""}`;case"radar_store":return `На радарі відкриває ${d.store||""}`;
- case"product_open":return `Відкриває ${n}`;case"cart_add":return `Додає в кошик ${n}`;case"cart_remove":return `Прибирає з кошика ${n}`;
+ case"receipt":return `Перевірив чек, товарів ${+d.n||0}`;case"product_open":return `Відкриває ${n}`;case"cart_add":return `Додає в кошик ${n}`;case"cart_remove":return `Прибирає з кошика ${n}`;
  case"search":return d.ai?"Пише ШІ-помічнику (текст тоді не записували)":`Шукає «${d.q||""}»`+(d.from==="compare"?" у порівнянні":"");
  case"category":return d.cat==="Рекомендації"?"Відкриває рекомендації":`Відкриває категорію ${d.cat??""}`;case"promo_open":return `Відкриває акцію ${d.store||""}`;case"page_next":return `Гортає на сторінку ${(+d.page||0)+1}`;
  case"store_menu":return `Відкриває меню ${d.store||"магазину"}`;case"out_click":return `Переходить на сайт ${d.host||""}`;case"alert_add":return `Ставить на радар «${d.t||""}»`;

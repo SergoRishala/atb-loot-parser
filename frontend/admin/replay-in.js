@@ -56,8 +56,8 @@ addEventListener("DOMContentLoaded",()=>{window.track=(type,data)=>{if(type!=="t
 
 // вікна поверх сторінки: літера стану → чи відкрите, як закрити, як відкрити
 const LAY={s:["#sheet",()=>cls("sheet","show"),()=>closeSheet()],y:["#sv",()=>!!SV,()=>closeStory()],h:["#shopsPage",()=>cls("shopsPage"),()=>closeShops(),()=>openShops()],a:["#aip",()=>cls("aip"),()=>closeAi(),()=>openAi()],
- r:["#rdp",()=>cls("rdp"),()=>closeRadar(),()=>openRadar()],c:["#cmp",()=>cls("cmp"),()=>cmpLeave(),()=>openCmp()],k:["#catp",()=>cls("catp"),()=>catLeave(),()=>openCats()],t:["#statp",()=>cls("statp"),()=>statLeave(),()=>openStats()]};
-const ZL={sheet:"s",story:"y",shops:"h",ai:"a",radar:"r",cmp:"c",cats:"k",stats:"t"};
+ r:["#rdp",()=>cls("rdp"),()=>closeRadar(),()=>openRadar()],c:["#cmp",()=>cls("cmp"),()=>cmpLeave(),()=>openCmp()],k:["#catp",()=>cls("catp"),()=>catLeave(),()=>openCats()],t:["#statp",()=>cls("statp"),()=>statLeave(),()=>openStats()],e:["#rcp",()=>cls("rcp"),()=>rcpLeave(),()=>openRcp()]};
+const ZL={sheet:"s",story:"y",shops:"h",ai:"a",radar:"r",cmp:"c",cats:"k",stats:"t",receipt:"e"};
 const shut=async(keep="")=>{let n=0;for(const k in LAY)if(!keep.includes(k)&&LAY[k][1]()){LAY[k][2]();n++}if(!keep.includes("m")&&$("smenu")){closeStoreMenu();n++}if(n)await sleep(FF?20:320);return n};
 const land=()=>{if(FF&&PNT)PNT()};
 const vis=e=>{const r=e.getBoundingClientRect();return r.width>1&&r.height>1&&getComputedStyle(e).visibility!=="hidden"};
@@ -113,7 +113,7 @@ async function type(e,text,ms){const ff=FF||!ms;let c=0;const v=e.value;if(text.
 
 // дія за подією статистики — коли натискання не записане або кнопки вже немає
 const DO={
- tab:async d=>{const b={home:"tHome",promos:"tPromo",ai:"tAi",compare:"tCmp",catalog:"tCats",fav:"tFav",stats:"tStats",radar:"tRadar",shops:"tShops"}[d.tab];
+ tab:async d=>{const b={home:"tHome",promos:"tPromo",ai:"tAi",compare:"tCmp",catalog:"tCats",fav:"tFav",stats:"tStats",receipt:"tReceipt",radar:"tRadar",shops:"tShops"}[d.tab];
   if(d.tab==="alerts")openAlerts();else if(d.tab==="compare"&&cmpOff())return "Вкладка «Порівняння» зараз вимкнена";else if(b){await shut();$(b).click()}else return ""},
  store_open:async d=>{const k=key(d.store);if(!k)return "Цього магазину вже немає на сайті";if(THEME===k)return;const r=$("rdp"),b=d.from==="radar"&&cls("rdp")&&r.querySelector(".rd-b.mid");await shut(b?"r":"");b?enterStore(k,b,closeRadar):enterStore(k,q(`#stories .st[data-st="${k}"] .ring`))},
  story_open:async d=>{const k=key(d.store);if(!k)return "Цього магазину вже немає на сайті";await shut();openStory(k,0,q(`#stories .st[data-st="${k}"]`))},

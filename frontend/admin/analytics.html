@@ -237,19 +237,19 @@ const who=(title,f)=>on(()=>openWho(title,f)),prodOn=k=>on(()=>openProduct(k));
 const num=(n,js,f=fmt)=>+n?`<button class="num" title="Показати, хто це" onclick="event.stopPropagation();${js}">${f(n)}</button>`:`<span class="mut">${f(n||0)}</span>`;
 const pname=(name,key)=>key?`<button class="lnk" title="Переглянути товар" onclick="event.stopPropagation();${prodOn(key)}">${esc(name)}</button>`:esc(name);
 // ── події: назви та значки ──
-const TAB={compare:"Порівняння",stats:"Статистика",radar:"Радар",alerts:"Сповіщення",shops:"Магазини",catalog:"Каталог",home:"Головна",promos:"Акції",ai:"ШІ-помічник"};
+const TAB={compare:"Порівняння",stats:"Статистика",receipt:"Аналіз чеку",radar:"Радар",alerts:"Сповіщення",shops:"Магазини",catalog:"Каталог",home:"Головна",promos:"Акції",ai:"ШІ-помічник"};
 const EV={visit:["👋","Зайшов на сайт"],page:["📄","Повернувся на сторінку"],leave:["🚪","Пішов"],search:["🔎","Пошук"],search_done:["✅","Результати пошуку"],
  store_open:["🏪","Відкрив магазин"],story_open:["⭕","Тапнув аватарку магазину"],product_open:["🛍","Відкрив товар"],cart_add:["➕","Додав у кошик"],cart_remove:["➖","Прибрав з кошика"],
  cart_open:["🧺","Відкрив кошик"],tab:["🧭","Вкладка"],category:["🗂","Категорія"],promo_open:["🏷","Акція"],suggest_open:["💡","Запропонувати магазин"],contacts_open:["💬","Відкрив контакти"],
  sort_open:["↕️","Сортування"],page_next:["📑","Наступна сторінка"],store_menu:["☰","Меню магазину"],out_click:["↗️","Перейшов на сайт магазину"],
- radar_store:["📡","Натиснув магазин на радарі"],alert_add:["🔔","Поставив на радар знижок"],tg_link:["✈️","Підключив Telegram"],a2h:["📲","На головний екран"]};
+ radar_store:["📡","Натиснув магазин на радарі"],alert_add:["🔔","Поставив на радар знижок"],tg_link:["✈️","Підключив Telegram"],a2h:["📲","На головний екран"],receipt:["🧾","Перевірив чек"]};
 const evName=t=>(EV[t]||["•",t])[1],evIco=t=>(EV[t]||["•"])[0];
 function evText(e){const d=e.data||{};switch(e.type){
  case"search":return `«${esc(d.q)}»`+(d.db!=null?` <span class="mut">· у базі ${fmt(d.db)}</span>`:"")+(d.exact?' <span class="pill red">точний</span>':"");
  case"search_done":return `«${esc(d.q)}» → <b>${fmt(d.live)}</b> з сайтів, показано ${fmt(d.shown)} <span class="mut">за ${d.secs||"?"} с</span>`+(d.per?`<div class="sm mut">${Object.entries(d.per).map(([k,v])=>esc(k)+": "+v).join(" · ")}</div>`:"");
  case"out_click":if(!d.name)return `<a href="${web(d.url)}" target="_blank" rel="noopener">${esc(String(d.url||d.host||"").replace(/^https?:\/\/(www\.)?/,"").slice(0,90))}</a>`;
  case"product_open":case"cart_add":case"cart_remove":return `${pname(d.name||"товар",d.key||d.url)} ${d.store?`<span class="pill">${esc(d.store)}</span>`:""} ${d.price?`<b>${d.price} ₴</b>`:""} ${d.disc?`<span class="pill red">-${d.disc}%</span>`:""}${d.from==="radar"?' <span class="pill green">з радара</span>':""}`;
- case"store_open":case"story_open":case"radar_store":return `<span class="pill blue">${esc(d.store||d.name||"")}</span>`;
+ case"receipt":return `${esc(d.store||"")}, товарів ${+d.n||0}, ${+d.sum||0} ₴`+(d.best?`, порівняно з ${esc(d.best)}: ${+d.diff>0?"переплата":"економія"} ${Math.abs(+d.diff||0)} ₴`:"");case"store_open":case"story_open":case"radar_store":return `<span class="pill blue">${esc(d.store||d.name||"")}</span>`;
  case"leave":return `пробув <b>${secs(d.secs)}</b>`;
  case"visit":return d.returning?`повертається (${d.n}-й візит)`:"вперше"+(d.ref?` · з ${esc(d.ref)}`:"");
  case"tab":return esc(TAB[d.tab]||d.tab||d.name||"");case"alert_add":return `«${esc(d.t||"")}»`;case"category":return esc(d.name||d.cat||"");case"promo_open":return esc((d.title||"")+" "+(d.store||""));
