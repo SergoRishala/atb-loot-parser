@@ -109,7 +109,7 @@ function item(i,n,open){const L=others(i),own=pick(i,R.store)||(i.f||[]).find(x=
  let t="Шукаю в магазинах…",cl="";
  if(i.off)t="Не враховано в сумі";
  else if(i.f){if(!b)t=MODE==="same"&&i.f.some(x=>x.s!==R.store)?"Такого самого немає, є схожі":i.own?"Власна марка, заміни не знайшлося":"В інших магазинах не знайшлося";
-  else{const d=i.sum-b.cost;t=d>=.5?`У ${esc(shop(b.s).l)} дешевше на ${rub(d)}`:d>-.5?`У ${esc(shop(b.s).l)} стільки ж`:"Дешевше ніде немає";cl=d>=.5?"hi":"lo"}}
+  else{const d=i.sum-b.cost;t=d>=.5?`${esc(shop(b.s).l)}: дешевше на ${rub(d)}`:d>-.5?`${esc(shop(b.s).l)}: стільки ж`:"Дешевше ніде немає";cl=d>=.5?"hi":"lo"}}
  else if(ERR)t="Ще не перевірено";
  const row=x=>{const [c,s]=diff(x.cost-i.sum);return `<button class="rc-r" onclick="RCP.open(${n},'${x.s}')">${logo(x.s)}<span><b>${esc(shop(x.s).l)}</b>${x.s===R.store?'<em style="background:#EEF0F2;color:#50545b">ціна зараз</em>':x.same?"<em>такий самий</em>":'<em class="k">схожий</em>'}${isOnl(x)?'<em class="k">онлайн</em>':""}<small>${esc(x.name)}${x.volume&&x.volume!=="1 шт"&&!x.name.replace(/\s/g,"").toLowerCase().includes(x.volume.replace(/\s/g,"").toLowerCase())?", "+esc(x.volume):""}</small></span><span class="p">${rub(x.cost)}<small class="${c}">${s}</small></span></button>`};
  return `<details class="rc-i${i.off?" off":""}" data-n="${n}"${open?" open":""}><summary><div class="rc-ph">${ph?imgT(ph.image):'<span class="ni">🧾</span>'}</div><div class="n">${esc(i.name)}<small>${amt(i)}</small></div><div class="q">${rub(i.sum)}</div><div class="t"><span class="${cl}">${t}</span></div></summary>
