@@ -1265,7 +1265,7 @@ body.shopson .shade{z-index:701}body.shopson .sheet{z-index:702}body.shopson .to
   <form class="sform" id="sform" action="javascript:void 0" onsubmit="event.preventDefault();doSearch();return false"><label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
    <input id="q" placeholder="Пошук товарів або брендів" autocomplete="off" enterkeyhint="search"><button type="button" class="clr hidden" id="qx" aria-label="Очистити">✕</button><button type="button" class="sgo ex hidden" id="qex">Точний</button><button type="submit" class="sgo" id="qgo">Пошук</button></label></form>
   <button class="round" onclick="openSort()" aria-label="Сортувати"><svg id="sortIc" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#222" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/></svg><span class="dot hidden" id="sortDot"></span></button>
-  <span class="sver" id="sver" title="Версія сайту">v 25.84</span>
+  <span class="sver" id="sver" title="Версія сайту">v 25.85</span>
  </div>
  <div id="dbView" class="dbv hidden"><div class="dbv-h"><b>🗄 База товарів</b><input id="dbq" placeholder="Пошук у базі: назва, магазин, акція…" oninput="dbRender(0)" autocomplete="off">
   <select id="dbs" onchange="dbRender(0)"></select><span id="dbn" class="dbn"></span><button class="xbtn" onclick="closeDbView()">✕</button></div>
@@ -2999,7 +2999,7 @@ function mvCart(){if(!MVC||!FULL)return;for(const [k,q] of MVC){const r=findRow(
 async function openPhone(){
  sheet(`<div class="sh-h"><h3>📱 Відкрити на телефоні</h3><button class="xbtn" onclick="closeSheet()">✕</button></div><div class="sh-b phoneb" id="phb"><div class="note">Шукаю адресу…</div></div>`);
  let url=null;try{url=(await (await fetch("/api/lan",{cache:"no-store"})).json()).url}catch(e){}
- if(!url){$("phb").innerHTML='<p>Не вдалось визначити адресу. Відкрий сайт з сервера парсера (start.command) і перевір, що Мак підключений до Wi-Fi.</p>';return}
+ if(!url){$("phb").innerHTML='<p>Не вдалось визначити адресу. Відкрий сайт з сервера парсера (naradari.command) і перевір, що Мак підключений до Wi-Fi.</p>';return}
  $("phb").innerHTML=`<div class="qr" id="qr"></div><div class="qurl">${esc(url)}</div>
   <ol><li>Телефон має бути в <b>тій самій Wi-Fi мережі</b>, що й комп'ютер.</li><li>Наведи камеру на QR-код і відкрий посилання (або введи адресу вручну).</li>
   <li>Щоб відкривати як застосунок: «Поділитися» → «На початковий екран».</li><li>Якщо не відкривається — дозволь Python вхідні з'єднання (macOS спитає при першому запуску).</li></ol>

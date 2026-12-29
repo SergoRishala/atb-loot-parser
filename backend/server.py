@@ -1,17 +1,14 @@
 from collections import Counter
 # -*- coding: utf-8 -*-
 """
-Парсер акцій магазинів: АТБ, Сімі, Аврора, Копійочка, Ева, Брокард, Мейкап.
+Сервер сайту «На радарі»: парсинг магазинів, база, адмінка, щоденне оновлення о 00:05 (на Mac).
 
-Файли в одній папці:
-  index.html   — сторінка сайту (розмітка)
-  style.css    — стилі сайту
-  app.js       — логіка сторінки в браузері (таблиця, пошуки, кнопки)
-  server.py    — цей файл: сервер, парсинг магазинів, база, щоденне оновлення
-  tovars.json  — база товарів (оновлюється щодня о 00:05 і кнопкою «Оновити всі товари»)
-  start.command — швидкий запуск на Mac (подвійний клік)
+Де що лежить — див. README.md у корені проєкту. Коротко:
+  backend/   — код сервера (цей файл і його модулі)
+  frontend/  — сторінки: site (для покупців), admin (адмінка), studio (редактор реклами)
+  data/      — налаштування й локальна база (tovars.json, admin.json)
 
-Запуск:  двічі клацни start.command   (або: python3 server.py)
+Запуск на Mac:  двічі клацни naradari.command   (або: python3 backend/server.py)
 Сайт:    http://127.0.0.1:8765   (з інших пристроїв у тій самій Wi-Fi мережі — адреса з консолі)
 """
 import base64
@@ -48,14 +45,16 @@ import shutil
 
 # Публічна версія (Vercel): сайт для покупців відкритий усім, парсер і адмінка — лише після пароля.
 # Писати там можна тільки в /tmp, і ці зміни живуть, поки працює екземпляр сервера.
-_ROOT = Path(__file__).resolve().parent
+_ROOT = Path(__file__).resolve().parent.parent      # корінь проєкту (папка «Парсінг»); код лежить у backend/
+CONF = _ROOT / "data"                                # site.json, promos.json — у репозиторії, тож Vercel їх бачить
+REF = _ROOT / "backend" / "data"                     # довідники: категорії, бренди, мережі
 PUBLIC = bool(os.environ.get("VERCEL") or os.environ.get("PUBLIC_SITE"))
-DATA = Path(os.environ.get("DATA_DIR") or ("/tmp/akcii" if PUBLIC else _ROOT))
+DATA = Path(os.environ.get("DATA_DIR") or ("/tmp/akcii" if PUBLIC else _ROOT / "data"))
 def _supa_configured_early():
     if os.environ.get("SUPABASE_URL"):
         return True
     try:
-        return bool(json.loads((_ROOT / "site.json").read_text(encoding="utf-8")).get("supabase_url"))
+        return bool(json.loads((CONF / "site.json").read_text(encoding="utf-8")).get("supabase_url"))
     except Exception:
         return False
 
@@ -63,13 +62,13 @@ def _supa_configured_early():
 if PUBLIC:
     try:
         DATA.mkdir(parents=True, exist_ok=True)
-        for src, dst in ((_ROOT / "public" / "tovars.json", DATA / "tovars.json"), (_ROOT / "stores.json", DATA / "stores.json")):
+        for src, dst in ((_ROOT / "public" / "tovars.json", DATA / "tovars.json"), (CONF / "stores.json", DATA / "stores.json")):
             if src.name == "tovars.json" and _supa_configured_early():
                 continue                             # база — у Supabase, стару копію не беремо
             if src.exists() and not dst.exists():
                 shutil.copyfile(src, dst)
-        if (_ROOT / "logos").is_dir() and not (DATA / "logos").exists():
-            shutil.copytree(_ROOT / "logos", DATA / "logos")
+        if (CONF / "logos").is_dir() and not (DATA / "logos").exists():
+            shutil.copytree(CONF / "logos", DATA / "logos")
     except OSError:
         pass
     if not (DATA / "tovars.json").exists() and not _supa_configured_early():   # папка public/ на Vercel — лише для CDN, тож беремо базу звідти
@@ -931,7 +930,7 @@ def brocard_brands():
     """Відкриті перші сторінки брендів із карти сайту Brocard: звідти беремо знижки, яких немає серед перших 24 товарів акцій.
     У brocard_brands.json 400 брендів, у яких найбільше товарів."""
     try:
-        slugs = json.loads((_ROOT / "brocard_brands.json").read_text(encoding="utf-8"))
+        slugs = json.loads((REF / "brocard_brands.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
     return [f"{BRO}ua/brand/{x}" for x in slugs]
@@ -4714,7 +4713,7 @@ _head_c = {"t": 0, "v": None}
 
 def head_icons():
     """Варіанти іконки сортування прямо з mobile.html (рядок SORTI)."""
-    return json.loads(re.search(r"^const SORTI=(\{.*\});$", (_ROOT / "mobile.html").read_text(encoding="utf-8"), re.M).group(1))
+    return json.loads(re.search(r"^const SORTI=(\{.*\});$", WEB["mobile.html"].read_text(encoding="utf-8"), re.M).group(1))
 
 
 def clean_num(v, spec):
@@ -4867,7 +4866,7 @@ def api_admin_app():
 
 def dock_buttons():
     """Іконки й назви кнопок прямо з mobile.html, щоб копія дока в адмінці завжди збігалася із сайтом."""
-    nav = re.search(r'<nav class="tabs".*?</nav>', (_ROOT / "mobile.html").read_text(encoding="utf-8"), re.S).group(0)
+    nav = re.search(r'<nav class="tabs".*?</nav>', WEB["mobile.html"].read_text(encoding="utf-8"), re.S).group(0)
     out = {}
     for i, body in re.findall(r'<button[^>]*\bid="t(\w+)"[^>]*>(.*?)</button>', nav, re.S):
         out[i.lower()] = {"svg": re.search(r"<svg.*?</svg>", body, re.S).group(0),
@@ -5481,7 +5480,7 @@ def github_publish(msg):
     files = {"public/tovars.json": DB_FILE.read_bytes()}
     for name in ("stores.json", "promos.json"):
         if (DATA / name).exists():
-            files[name] = (DATA / name).read_bytes()
+            files["data/" + name] = (DATA / name).read_bytes()
     gh_commit(files, msg)
     n = json.loads(DB_FILE.read_text(encoding="utf-8")).get("count")
     return f"Викладено на GitHub ({n} товарів) — Vercel оновить сайт за 1–2 хвилини"
@@ -5513,7 +5512,7 @@ def gh_commit(files, msg):
 
 
 # ─────────── заставка (інтро) на головній ───────────
-INTRO_FILE = _ROOT / "site.json"            # лежить у репозиторії — так налаштування переживає перезапуск Vercel
+INTRO_FILE = CONF / "site.json"            # лежить у репозиторії — так налаштування переживає перезапуск Vercel
 INTRO_KEY = "akcii_intro"
 INTRO_CFG_DEFAULT = {"cs": 0.64, "rs": 0.86, "rad": 159, "ov": 1.08, "sp": 1.1, "dur": 5, "popd": 0.2, "cnt": 1.6, "cst": 0.35,
                      "ld": 0.8, "lst": 0.065, "uid": 0.7, "ease": "cubic-bezier(.65,0,.25,1)", "ord": "3"}
@@ -5593,7 +5592,7 @@ def api_admin_intro():
             pass
     if gh_token():
         try:
-            gh_commit({"site.json": body.encode()}, "Заставка " + ("увімкнена" if on else "вимкнена"))
+            gh_commit({"data/site.json": body.encode()}, "Заставка " + ("увімкнена" if on else "вимкнена"))
             saved.append("на GitHub (сайт оновиться за 1–2 хв)")
         except Exception as e:
             saved.append("⚠ GitHub: " + str(e)[:120])
@@ -5912,7 +5911,7 @@ PROMOS_FILE = DATA / "promos.json"                 # останні банери
 
 def _promos_snapshot():
     snap = {}
-    for f in (_ROOT / "promos.json", PROMOS_FILE):    # спершу знімок із репозиторію, поверх — свіжіший локальний
+    for f in (CONF / "promos.json", PROMOS_FILE):    # спершу знімок із репозиторію, поверх — свіжіший локальний
         try:
             snap.update(json.loads(f.read_text(encoding="utf-8")))
         except Exception:
@@ -6055,7 +6054,7 @@ MAC_ONLY = {"eva", "avrora", "jysk"}          # ці сайти не пуска�
 
 @app.route("/api/queue", methods=["POST"])
 def api_queue():
-    """Поставити оновлення в чергу для Mac (start.command). Стан видно так само, як у звичайної задачі."""
+    """Поставити оновлення в чергу для Mac (naradari.command). Стан видно так само, як у звичайної задачі."""
     if not supa_on():
         return jsonify({"error": "Черга працює через Supabase — потрібен секретний ключ"}), 400
     d = request.get_json(force=True) or {}
@@ -6069,7 +6068,7 @@ def api_queue():
     supa_req("POST", "jobs?on_conflict=id", data=json.dumps([{
         "id": jid, "status": "queued", "title": f"Оновлення на Mac: {names}", "updated_at": now, "src": "черга", "inst": "",
         "snap": {"stats": {}, "per": [], "current": [], "elapsed": 0, "is_update": True, "limits": {}},
-        "log": [{"t": datetime.now().strftime("%H:%M:%S"), "m": f"⏳ Задача в черзі для Mac: {names}. Чекаю, поки її візьме програма на Mac (start.command)…"}],
+        "log": [{"t": datetime.now().strftime("%H:%M:%S"), "m": f"⏳ Задача в черзі для Mac: {names}. Чекаю, поки її візьме програма на Mac (naradari.command)…"}],
         "log_from": 0}], ensure_ascii=False).encode(), headers={"Prefer": "resolution=merge-duplicates,return=minimal"})
     log_event("info", f"Задача поставлена в чергу для Mac: {names}", job=jid)
     return jsonify({"id": jid, "queued": True})
@@ -6870,7 +6869,7 @@ def api_job_status(jid):
                 status = "running"
                 if age > 60:
                     status, err = "error", ("Mac не взяв задачу за хвилину — схоже, програма на Mac не запущена "
-                                            "або в ній немає ключа Supabase. Запусти start.command і спробуй ще раз.")
+                                            "або в ній немає ключа Supabase. Запусти naradari.command і спробуй ще раз.")
                     try:
                         supa_req("PATCH", f"queue?id=eq.{jid}&status=eq.queued", data=json.dumps({"status": "expired"}).encode(),
                                  headers={"Prefer": "return=minimal"})
@@ -6949,7 +6948,7 @@ def api_refresh():
     return jsonify({"ok": True})
 
 
-HERE = Path(__file__).resolve().parent
+WEB = {p.name: p for p in (_ROOT / "frontend").rglob("*") if p.is_file()}     # ім'я файлу → шлях у frontend/site, admin чи studio
 STATIC = {"admin.js": "application/javascript; charset=utf-8", "admin-db.js": "application/javascript; charset=utf-8", "index.html": "text/html", "style.css": "text/css", "app.js": "application/javascript", "mobile.html": "text/html",
           "analytics.html": "text/html", "replay.html": "text/html", "studio.html": "text/html", "studio.js": "application/javascript; charset=utf-8", "studio-draw.js": "application/javascript; charset=utf-8", "studio-ai.js": "application/javascript; charset=utf-8", "mp4-muxer.js": "application/javascript; charset=utf-8", "replay-in.js": "application/javascript; charset=utf-8", "heat.js": "application/javascript", "shopedit.js": "application/javascript; charset=utf-8",
           "cast.js": "application/javascript; charset=utf-8", "shopstats.js": "application/javascript; charset=utf-8", "sw.js": "application/javascript; charset=utf-8",
@@ -6985,7 +6984,7 @@ def _light_on():
 def _static(name):
     # файли читаються щоразу — можна правити html/css/js і просто оновити сторінку (F5)
     try:
-        text = (HERE / name).read_text(encoding="utf-8")
+        text = WEB[name].read_text(encoding="utf-8")
         if name == "style.css":
             text = _ui_rem(text)
         elif name == "mobile.html" and _light_on():
@@ -6996,8 +6995,8 @@ def _static(name):
         r = Response(text, mimetype=STATIC[name])
         r.headers["Cache-Control"] = "no-cache"
         return r
-    except OSError:
-        return Response(f"<h2>Не знайдено файл {name}</h2><p>Він має лежати в одній папці з server.py</p>",
+    except (OSError, KeyError):
+        return Response(f"<h2>Не знайдено файл {name}</h2><p>Він має лежати в папці frontend</p>",
                         status=500, mimetype="text/html; charset=utf-8")
 
 
@@ -7138,7 +7137,7 @@ _PUBLIC_OK = ("/", "/m", "/api/stores", "/api/db", "/api/db/info", "/api/db/show
 
 # ─────────── пароль адміністратора ───────────
 # У коді пароля немає (навіть хеша: репозиторій відкритий). Він береться лише зі змінної середовища ADMIN_PASSWORD:
-#   Vercel — Settings → Environment Variables; Mac — файл .env поруч із server.py (start.command сам спитає його один раз).
+#   Vercel — Settings → Environment Variables; Mac — файл .env у корені проєкту, поруч із naradari.command (naradari.command сам спитає його один раз).
 # Поки змінної немає, вхід в адмінку закритий.
 _COOKIE = "akcii_admin"
 _login_tries = {}                        # ip -> [час спроб] (захист від перебору)
@@ -7278,7 +7277,7 @@ def admin_login():
     if len(tries) >= 8:
         return jsonify({"error": "Забагато спроб — зачекай 10 хвилин"}), 429
     if not admin_pw():
-        return jsonify({"error": "Пароль ще не заданий. Vercel: Settings → Environment Variables → ADMIN_PASSWORD, потім Redeploy. Mac: перезапусти start.command."}), 503
+        return jsonify({"error": "Пароль ще не заданий. Vercel: Settings → Environment Variables → ADMIN_PASSWORD, потім Redeploy. Mac: перезапусти naradari.command."}), 503
     pw = str((request.get_json(silent=True) or {}).get("password") or "")[:100]
     if not _pw_ok(pw):
         tries.append(now)
@@ -7464,7 +7463,7 @@ _tl = threading.local()
 def supa_cfg():
     site = (load_admin().get("site") or {}) if ADMIN_FILE.exists() else {}
     try:
-        sj = json.loads((_ROOT / "site.json").read_text(encoding="utf-8"))
+        sj = json.loads((CONF / "site.json").read_text(encoding="utf-8"))
     except Exception:
         sj = {}
     url = (os.environ.get("SUPABASE_URL") or site.get("supabase_url") or sj.get("supabase_url") or "").strip().rstrip("/")

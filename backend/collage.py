@@ -66,7 +66,7 @@ def load(u, w=600):
     return im
 
 
-DIR = Path(__file__).resolve().parent / "icons"
+DIR = Path(__file__).resolve().parent.parent / "icons"
 LOGO_URL = {"epicentr": "https://epicentrk.ua/favicon.ico", "rozetka": "https://rozetka.com.ua/favicon.ico", "varus": "https://varus.ua/favicon.ico", "fora": "https://fora.ua/favicon.ico",
             "anc": "https://anc.net.ua/favicon.ico", "apteka911": "https://apteka911.ua/favicon.ico", "apteka": "https://apteka.net.ua/sites/default/files/favicon_2.ico",
             "blyzenko": "https://blyzenko.ua/wp-content/uploads/2024/09/fav_icon_b.svg", "rukavychka": "https://market.rukavychka.ua/image/catalog/logo/favicon.png"}

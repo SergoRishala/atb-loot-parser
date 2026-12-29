@@ -19,7 +19,7 @@ from urllib.parse import quote
 import requests
 from flask import Response, jsonify, request
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent      # корінь проєкту
 BRAND = "На радарі"
 NEW_SITE = (os.environ.get("SITE_URL") or "https://naradari.vercel.app").rstrip("/")
 OLD_HOSTS = {"atb-loot-parser.vercel.app"}
@@ -28,7 +28,7 @@ BOT = os.environ.get("TELEGRAM_BOT_NAME") or "naradari_bot"
 MAX_WATCHES = 30
 # головний адмін бота: тут не сам Telegram ID, а його відбиток (репозиторій відкритий)
 OWNER = {"feab7ca2c326346cf61f692f44b89e850f61260f115e540ba0fcadb570ae89ab"}
-CATS = json.loads((ROOT / "cats.json").read_text(encoding="utf-8"))
+CATS = json.loads((ROOT / "backend" / "data" / "cats.json").read_text(encoding="utf-8"))
 # у цих категоріях слово підкатегорії («червоне», «мелена») саме по собі ні про що — вимагаємо ще й слово категорії
 STRICT = {"Вино", "Пиво", "Кава", "Чай", "Парфуми", "Одяг і взуття", "Сир", "Ковбаса"}
 S = {}                       # server.py: спільні функції (supa_req, supa_on, is_admin…)
@@ -54,7 +54,7 @@ def site_url():
 
 
 def moved_page():
-    r = Response((ROOT / "moved.html").read_text(encoding="utf-8").replace("__NEW__", NEW_SITE), mimetype="text/html; charset=utf-8")
+    r = Response((ROOT / "frontend" / "site" / "moved.html").read_text(encoding="utf-8").replace("__NEW__", NEW_SITE), mimetype="text/html; charset=utf-8")
     r.headers["Cache-Control"] = "no-cache"
     return r
 
@@ -765,7 +765,7 @@ def job_live(j):
 
 def scr_up():
     j, wk = last_job(), S["worker_status"]()
-    t = "🔄 <b>Оновлення бази</b>\n\n🖥 Mac: " + ("🟢 онлайн" if wk.get("online") else "⚪️ не запущений (start.command)")
+    t = "🔄 <b>Оновлення бази</b>\n\n🖥 Mac: " + ("🟢 онлайн" if wk.get("online") else "⚪️ не запущений (naradari.command)")
     live = bool(j and job_live(j))
     if j:
         st = (j.get("snap") or {}).get("stats") or {}
@@ -792,7 +792,7 @@ def scr_upq(k):
         t += "🖥 Mac онлайн, це найнадійніше.\n"
         rows.append([("🖥 На Mac", f"a:upgo:{k}:m")])
     if k in S["MAC_ONLY"]:
-        t += "Цей магазин не пускає сервери Vercel, його можна оновити лише на Mac." + ("" if wk else " Запусти на ньому start.command.")
+        t += "Цей магазин не пускає сервери Vercel, його можна оновити лише на Mac." + ("" if wk else " Запусти на ньому naradari.command.")
     else:
         t += "☁️ Vercel працює до 4,5 хв" + (", тому всі магазини за раз не встигне: доповнить базу, скільки зможе." if k == "all" else ".")
         rows.append([("☁️ На Vercel", f"a:upgo:{k}:v")])
@@ -1567,7 +1567,7 @@ def api_admin_tg():
             u["owner"] = is_owner(u["chat_id"])
         out["users"], out["watches"] = count("watchers?select=id&chat_id=not.is.null&blocked=is.false"), count("watches?select=id")
     else:
-        q = (ROOT / "supabase.sql").read_text(encoding="utf-8")
+        q = (ROOT / "database" / "supabase.sql").read_text(encoding="utf-8")
         out["sql"] = q[q.index("-- ═════════ Сповіщення про знижки"):]
         ref = re.match(r"https://([a-z0-9]+)\.supabase\.co", S["supa_cfg"]()["url"] or "")
         out["sql_url"] = f"https://supabase.com/dashboard/project/{ref[1]}/sql/new" if ref else "https://supabase.com/dashboard"

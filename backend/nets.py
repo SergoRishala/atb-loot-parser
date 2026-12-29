@@ -17,7 +17,7 @@ MOBILE = {15895, 21497, 34058}      # оператори; Київстар да�
 
 @functools.lru_cache(1)
 def _table():
-    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ua_nets.json"), encoding="utf-8") as f:
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "ua_nets.json"), encoding="utf-8") as f:
         d = json.load(f)
     v4 = [(a, a + n, k) for a, n, k in d["v4"]]
     v6 = [(int(a, 16), int(b, 16), k) for a, b, k in d["v6"]]
