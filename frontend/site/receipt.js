@@ -40,7 +40,7 @@ document.head.insertAdjacentHTML("beforeend",`<style id="rcCss">
 const MAXT=8,BATCH=4;
 let H=LS.get("receipts",[]),R=null,MODE="all",ERR="",KEY=false,BUSY="",RUN=0,TH=[];
 if(!Array.isArray(H))H=[];
-const box=()=>$("rcpIn"),rub=v=>money(Math.round(v*100)/100)+" ₴",shop=k=>SBY[k]||{l:k,c:"#888"};
+const box=()=>$("rcpIn"),rub=v=>money(Math.round(v*100)/100)+"\u00a0₴",shop=k=>SBY[k]||{l:k,c:"#888"};
 const word=(n,a,b,c)=>{const x=n%100,y=n%10;return x>10&&x<20?c:y===1?a:y>1&&y<5?b:c};
 const goods=n=>`${n} ${word(n,"товар","товари","товарів")}`;
 const logo=k=>`<div class="slogo" style="--c:${shop(k).c}">${logoHtml(shop(k))}</div>`;
