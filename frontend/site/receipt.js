@@ -97,7 +97,7 @@ function verdict(c){const b=c.best;
  if(!b)return `<section class="rc-c rc-v"><small>Поки без висновку</small><b>${rub(c.paid)}</b><p>${MODE==="same"?"Точно таких самих товарів в інших магазинах замало. Увімкни «Такі самі й схожі», щоб порівняти весь чек.":"У жодному з інших магазинів не знайшлося хоча б половини товарів із чека, тож чесно порівняти суму не вийде. Нижче видно ціни на те, що знайшлося."}</p></section>`;
  const d=c.paid-b.est,s=esc(shop(b.k).l),even=Math.abs(d)<Math.max(1,c.paid*.01);
  return `<section class="rc-c rc-v ${even?"":d>0?"bad":"good"}"><small>${even?"Ціна майже однакова":d>0?"Переплата":"Економія"}</small><b>${even?rub(c.paid):"≈ "+rub(Math.abs(d))}</b>
-  <p>${even?`У магазині ${s} цей чек коштував би приблизно стільки ж.`:d>0?`У магазині ${s} такий самий кошик коштував би приблизно ${rub(b.est)}.`:`Дешевше за всі інші магазини. Найближчий ${s}: приблизно ${rub(b.est)}.`}</p>
+  <p>${even?`У магазині ${s} цей чек коштував би приблизно стільки ж.`:d>0?`У магазині ${s} ${b.like?"схожий":"такий самий"} кошик коштував би приблизно ${rub(b.est)}.`:`Дешевше за всі інші магазини. Найближчий ${s}: приблизно ${rub(b.est)}.`}</p>
   <div><span>Заплачено<i>${rub(c.paid)}</i></span><span>Якби кожен товар брати, де дешевше<i>${rub(c.mix)}</i></span></div></section>`}
 function shopRow(x,c){const [cl,t]=diff(x.est-c.paid);return `<div class="rc-s">${logo(x.k)}<b>${esc(shop(x.k).l)}</b><span class="p">≈ ${rub(x.est)}</span><small>Знайшлося ${x.n} з ${c.n}${x.like?`, з них ${x.like} ${word(x.like,"схожий","схожі","схожих")}`:""}</small><small class="d ${cl}">${t}</small></div>`}
 function shops(c){return `<section class="rc-c"><h2>Скільки коштував би цей чек</h2><p class="h">Чого магазин не має, те рахуємо за ціною з чека.</p>
@@ -126,7 +126,7 @@ function draw(){const el=box();if(!el)return;
    :done===R.items.length?verdict(c)+shops(c):"")
   +(R.total>all*.6&&Math.abs(R.total-all)>Math.max(2,R.total*.01)?`<p class="rc-n" style="margin:0 4px 12px">У чеку підсумок ${rub(R.total)}, а розпізнані товари разом коштують ${rub(all)}. Можливо, не все потрапило на фото або була загальна знижка.</p>`:"")
   +`<h2 class="rc-h2">Товари з чека</h2>${R.items.map((i,n)=>item(i,n,open.has(n))).join("")}`
-  +(BUSY?"":`<p class="rc-n" style="margin:14px 4px">Ціни магазинів сьогоднішні, з їхніх сайтів. У твоєму магазині біля дому вони можуть трохи відрізнятися.</p><div class="rc-a">${file("Інший чек",1)}<button class="rc-b l" onclick="RCP.home()">Усі чеки</button></div>`);
+  +(BUSY?"":`<p class="rc-n" style="margin:14px 4px">Ціни взято із сайтів магазинів. У твоєму магазині біля дому вони можуть трохи відрізнятися.</p><div class="rc-a">${file("Інший чек",1)}<button class="rc-b l" onclick="RCP.home()">Усі чеки</button></div>`);
  if(few){const f=el.querySelector(".rc-f");if(f)f.open=true}}
 return {show(){draw()},add,
  mode(m){MODE=m;haptic();draw()},off(n){const i=R.items[n];i.off=!i.off;if(!BUSY)save();draw()},
