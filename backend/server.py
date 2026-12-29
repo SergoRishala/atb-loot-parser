@@ -4667,8 +4667,8 @@ def api_admin_ui():
 # ── нижній док сайту (адмінка → Supabase meta k=dock; без бази — admin.json) ──
 # Самі кнопки (іконка, назва, дія) лежать у mobile.html, <nav class="tabs">: id = "t" + ключ. Тут — порядок, видимість і «Бета».
 DOCK = ("home", "promo", "ai", "cmp", "cats", "cart", "radar", "fav", "shops", "stats", "receipt")
-DOCK_ON = ("home", "promo", "ai", "cmp", "cats", "cart", "stats")
-DOCK_NEW = ("stats",)                   # з'явилися після того, як док зберегли: поки їх немає в збереженому порядку, показуємо останніми
+DOCK_ON = ("home", "promo", "ai", "cmp", "cats", "cart", "stats", "receipt")
+DOCK_NEW = ("stats", "receipt")                   # з'явилися після того, як док зберегли: поки їх немає в збереженому порядку, показуємо останніми
 DOCK_MAX = len(DOCK)                     # на екрані 4 кнопки з половиною, решта гортається
 DOCK_NUM = {"size": (80, 130, 100), "h": (80, 170, 100), "icon": (70, 160, 100), "gap": (80, 150, 100), "up": (0, 10, 2), "dark": (0, 80, 35), "blur": (0, 20, 2)}   # від, до, типово; up — % екрана над краєм; dark — темність скла, %; blur — розмиття, px
 DOCK_POS, DOCK_COL = ("tr", "tl", "b"), ("violet", "red", "orange", "green", "blue", "black")
