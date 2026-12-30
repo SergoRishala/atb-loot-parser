@@ -641,6 +641,11 @@ def done(r):
     return r.get("left") == 0 and not r.get("wait") and "saved" not in r      # усе знайдено і вже показано на сайті
 
 
+def halt():
+    """Кнопка «Зупинити» в адмінці: дошук на Mac і на Vercel припиняється після поточного кроку."""
+    _meta_set("compare_seek", {**_meta("compare_seek"), "want": False, "halt": time.time(), "t": 0})
+
+
 def want():
     """Оновлення на Vercel попросило дошук: далі щохвилини будить pg_cron (cmp_want у supabase.sql)."""
     _meta_set("compare_seek", {**_meta("compare_seek"), "want": True})
@@ -667,11 +672,13 @@ def nightly(job=None, hours=4):
     """На Mac після нічного оновлення бази: чекає його кінця і дошукує ціни крок за кроком. Vercel цього не робить, бо там ліміт процесора."""
     while job and job.status == "running":
         time.sleep(5)
+    if job and job.cancel:                         # оновлення зупинили кнопкою — дошук теж не потрібен
+        return
     t0, bad = time.time(), 0
     print(f"[{datetime.now():%d.%m %H:%M}] ⚖️ дошукую ціни для «Порівняння»…")
     while time.time() - t0 < hours * 3600 and bad < 10:
         try:
-            if not S["supa_on"]() or not enabled():
+            if not S["supa_on"]() or not enabled() or _meta("compare_seek").get("halt", 0) > t0:   # кнопка «Зупинити»
                 return
             r, bad = seek(), 0
         except Exception:

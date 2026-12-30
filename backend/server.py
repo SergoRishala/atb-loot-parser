@@ -1,7 +1,7 @@
 from collections import Counter
 # -*- coding: utf-8 -*-
 """
-Сервер сайту «На радарі»: парсинг магазинів, база, адмінка, щоденне оновлення о 00:05 (на Mac).
+Сервер сайту «На радарі»: парсинг магазинів, база, адмінка. Базу оновлюють лише кнопкою в адмінці.
 
 Де що лежить — див. README.md у корені проєкту. Коротко:
   backend/   — код сервера (цей файл і його модулі)
@@ -6084,8 +6084,17 @@ def worker_status():
 
 
 def queue_worker():
-    """На Mac: кожні 4 с перевіряє чергу в Supabase і виконує задачі; раз на 15 с каже «я онлайн»."""
+    """На Mac: кожні 4 с перевіряє чергу в Supabase і виконує задачі; раз на 15 с каже «я онлайн».
+    Береться лише свіже (до 15 хв): стара задача з минулого разу сама оновлення не запускає."""
     last_ping = 0
+    try:                                          # задачі, які обірвались, коли програму закрили, — більше не «йдуть»
+        if supa_on():
+            old = quote((datetime.now(timezone.utc) - timedelta(minutes=15)).isoformat(timespec="seconds"), safe="")
+            for f in (f"status=eq.taken&worker=neq.{INSTANCE}", f"status=eq.queued&created_at=lt.{old}"):
+                supa_req("PATCH", f"queue?kind=eq.update&{f}", data=json.dumps({
+                    "status": "cancelled", "finished_at": datetime.now().astimezone().isoformat()}).encode(), headers={"Prefer": "return=minimal"})
+    except Exception:
+        log_exc("Черга задач (Mac)")
     while True:
         try:
             if supa_on():
@@ -6096,7 +6105,8 @@ def queue_worker():
                         headers={"Prefer": "resolution=merge-duplicates,return=minimal"})
                     last_ping = time.time()
                 if not busy:
-                    rows = supa_req("GET", "queue?kind=eq.update&status=eq.queued&order=created_at.asc&limit=1&select=id,params").json()
+                    fresh = quote((datetime.now(timezone.utc) - timedelta(minutes=15)).isoformat(timespec="seconds"), safe="")
+                    rows = supa_req("GET", f"queue?kind=eq.update&status=eq.queued&created_at=gt.{fresh}&order=created_at.asc&limit=1&select=id,params").json()
                     if rows:
                         q = rows[0]
                         got = supa_req("PATCH", f"queue?id=eq.{q['id']}&status=eq.queued", data=json.dumps({
@@ -8325,12 +8335,11 @@ if __name__ == "__main__":
         save_admin(load_admin())
     info = db_info()
     print(f"База {DB_FILE.name}: {info.get('count') or 0} товарів, оновлено: {info.get('updated') or 'ще ніколи'}")
-    threading.Thread(target=scheduler, daemon=True).start()
     threading.Thread(target=queue_worker, daemon=True).start()
     threading.Thread(target=search_worker, daemon=True).start()
     print("Черга задач із сайту: " + ("увімкнена — задачі з адмінки на сайті виконуватимуться тут" if supa_on()
                                      else "вимкнена — встав секретний ключ Supabase в адмінці"))
-    print("Автооновлення бази: щодня о %02d:%02d (поки ця програма запущена)" % AUTO_UPDATE_AT)
+    print("Автооновлення вимкнене (прохання Вані): базу оновлюєш сам кнопкою в адмінці")
     threading.Timer(1.0, lambda: webbrowser.open(f"http://127.0.0.1:{port}")).start()
     print(f"\nСайт:  http://127.0.0.1:{port}")
     print(f"Парсер і адмін-панель:  http://127.0.0.1:{port}/parser")

@@ -231,7 +231,7 @@ async function openUpdateDialog(){
   ${busy?'<p class="warn">Оновлення вже йде — можна відкрити його прогрес.</p>':`
   ${limitsForm(st,"u")}
   <p class="info small">Порожнє поле — без ліміту (скільки знайде). Коли магазин набере свій ліміт, програма перестає його парсити.</p>
-  ${ad.public?"":`<label class="chkline"><input type="checkbox" id="uDefault" checked> Зберегти як налаштування <b>щоденного оновлення о 00:05</b></label>`}
+
   ${ad.public?`<div class="mlabel">Де виконати</div>
   <label class="opt"><input type="radio" name="where" value="mac" ${wk&&wk.online?"checked":""}><span><b>🖥 На Mac</b> ${wk&&wk.online?'<span class="okc">● онлайн</span>':wk&&wk.nokey?'<span class="badc">немає ключа Supabase</span>':`<span class="badc">● офлайн${wk&&wk.age!=null?` (востаннє ${fmtAgo(wk.age)})`:""}</span>`}<br><small>програма naradari.command на твоєму Mac візьме задачу з черги. Ева, Аврора й JYSK працюють тільки так</small></span></label>
   <label class="opt"><input type="radio" name="where" value="here" ${wk&&wk.online?"":"checked"}><span><b>☁️ Тут, на сервері Vercel</b><br><small>до ~4,5 хв на задачу; Ева, Аврора й JYSK звідси заблоковані</small></span></label>`:""}

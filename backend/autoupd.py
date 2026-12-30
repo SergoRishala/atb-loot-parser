@@ -270,7 +270,8 @@ def state():
                     t["per"] = {S["NAME2KEY"].get(p["name"], p["name"]): [p.get("products") or 0, p.get("status")] for p in per[t["id"]]}
         run["tasks"] = ts
         ended = run["finished_at"] and now() - datetime.fromisoformat(run["finished_at"]) > timedelta(seconds=40)
-        mac = any(t["kind"] == "update" and (t["status"] == "taken" or t["status"] == "queued" and wk["online"]) for t in ts)
+        mac = wk["online"] and any(t["kind"] == "update" and (t["status"] == "taken" or t["status"] == "queued" and now() - datetime.fromisoformat(r0) < timedelta(minutes=15))
+                                   for t, r0 in ((t, run["started_at"]) for t in ts))   # закрита програма нічого не робить
         run["live"] = not run["finished_at"] or mac
         run["fresh"] = [] if ended and not mac else fresh(ts)
     return {"plans": db("GET", "upd_plans?order=at.asc") or [], "run": run, "blocked": sorted(BLOCKED), "here": S["PUBLIC"], "cmp": compare.status(),
@@ -306,13 +307,17 @@ def api_admin_upd():
                 db("POST", "upd_plans", [{"id": uuid.uuid4().hex[:10], "at": at.isoformat(), "rep": rep, "settings": st}], "return=minimal")
             elif act == "del" and re.fullmatch(r"[a-f0-9]{10}", str(b.get("id"))):
                 db("DELETE", f"upd_plans?id=eq.{b['id']}", prefer="return=minimal")
-            elif act == "stop":
-                for r in db("GET", "upd_runs?finished_at=is.null&select=id") or []:
-                    f = f"queue?params->>run=eq.{r['id']}&status=eq."
-                    db("PATCH", f + "queued", {"status": "cancelled", "finished_at": now().isoformat()}, "return=minimal")
-                    live = [(t["result"] or {}).get("job") if t["kind"] == "auto" else t["id"] for t in db("GET", f + "taken&select=id,kind,result") or []]
-                    if any(live):
-                        db("PATCH", f"jobs?id=in.({','.join(j for j in live if j)})", {"cancel": True, "save": False}, "return=minimal")
+            elif act == "stop":                     # зупиняє все: задачі сервера, програму на Mac і дошук для «Порівняння»
+                stamp = {"status": "cancelled", "finished_at": now().isoformat()}
+                db("PATCH", "queue?kind=in.(auto,update)&status=eq.queued", stamp, "return=minimal")
+                taken = db("GET", "queue?kind=in.(auto,update)&status=eq.taken&select=id,kind,result") or []
+                live = [(t["result"] or {}).get("job") if t["kind"] == "auto" else t["id"] for t in taken]
+                if any(live):
+                    db("PATCH", f"jobs?id=in.({','.join(j for j in live if j)})", {"cancel": True, "save": False}, "return=minimal")
+                if not S["worker_status"]()["online"]:     # програма на Mac закрита: її задача вже нічого не робить
+                    db("PATCH", "queue?kind=eq.update&status=eq.taken", stamp, "return=minimal")
+                db("PATCH", "upd_runs?finished_at=is.null", {"finished_at": now().isoformat()}, "return=minimal")
+                compare.halt()
             else:
                 raise ValueError("Невідома дія")
         except ValueError as e:
