@@ -1,9 +1,7 @@
 // Сторінка «Статистика» (#stats, кнопка tStats у доку). Файл вантажиться, лише коли її відкрили.
 // Усі числа вже пораховані в базі (supabase_shopstats.sql → /api/shopstats), тут тільки малюємо.
 (()=>{
-const TY={cloth:["👕","Одяг і взуття"],beauty:["💄","Косметика"],alco:["🍷","Алкоголь"],hyg:["🪥","Гігієна"],home:["🛋","Дім і меблі"],perf:["🌸","Парфуми"],tech:["🔌","Техніка"],
- sweet:["🍫","Солодощі"],med:["💊","Аптечне"],groc:["🍝","Бакалія"],chem:["🧼","Прання й чистота"],dairy:["🧀","Молочне"],drink:["🥤","Напої"],dish:["🍽","Посуд"],meat:["🥩","М'ясо й ковбаси"],
- kids:["🧸","Дитяче"],light:["💡","Світло"],pets:["🐾","Для тварин"],coffee:["☕","Кава й чай"],snack:["🥜","Снеки"],fish:["🐟","Риба"],ice:["🍦","Морозиво й заморожене"],veg:["🥕","Овочі й фрукти"],ny:["🎄","Новий рік"],tools:["🛠","Ремонт"]};
+const TY=TYPES;                              // типи товарів: назви й емодзі в mobile.html
 const MIN=20,MINT=10;                       // менше товарів — магазин не змагається за середню знижку / за тип товарів
 const css=document.createElement("style");css.textContent=`
 .stp{background:#F3F4F6}.stp .cmp-in{max-width:none}
@@ -18,6 +16,8 @@ const css=document.createElement("style");css.textContent=`
 .s0{background:#14102b;color:#fff;display:grid;grid-template-columns:1fr 1fr;gap:20px 14px;padding:22px 20px;overflow:hidden}
 .s0 div{min-width:0}.s0 b{display:block;font-size:clamp(28px,8.4vw,46px);font-weight:800;letter-spacing:-1.2px;line-height:1.05;white-space:nowrap}.s0 span{display:block;margin-top:5px;font-size:13.5px;line-height:1.35;color:#c9c4de}
 .s0 .w,.s0 .z{grid-column:1/-1}.s0 .w b{font-size:clamp(40px,13vw,68px);color:#c7f36b}
+.s0 .bar{grid-column:1/-1;display:flex;gap:4px;height:14px;margin-bottom:-6px}.s0 .bar i{min-width:4px;border-radius:7px;background:#c7f36b;flex:var(--f) 1 0}.s0 .bar i+i{background:#8f86b8}
+.s0 .k::before{content:"";display:inline-block;width:10px;height:10px;border-radius:4px;background:var(--b);margin-right:7px}
 /* перемикачі */
 .sch{display:flex;gap:7px;overflow-x:auto;margin:0 -18px 16px;padding:2px 18px;scrollbar-width:none}.sch::-webkit-scrollbar{display:none}
 .sch button{flex:none;height:40px;border-radius:20px;padding:0 15px;background:#F0F1F3;color:#111;font-weight:600;font-size:14px;white-space:nowrap}.sch button.on{background:#111;color:#fff}
@@ -58,7 +58,7 @@ const css=document.createElement("style");css.textContent=`
 .dn text{font-size:23px;text-anchor:middle;dominant-baseline:central;pointer-events:none;transition:transform .25s cubic-bezier(.2,.8,.2,1),opacity .2s}
 .dn.f path:not(.on){opacity:.35}.dn.f text:not(.on){opacity:.45}
 .dn .c{position:absolute;inset:29%;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#111;pointer-events:none}.dn .c b{font-size:clamp(25px,8vw,34px);font-weight:800;letter-spacing:-1px;line-height:1.05}.dn .c span{font-size:12.5px;line-height:1.25;color:#555962;margin-top:4px;font-weight:600}
-.wl{display:flex;flex-wrap:wrap;gap:7px;margin-top:16px}.wl button{min-height:40px;border-radius:20px;background:#F4F5F7;padding:0 13px 0 11px;font-size:13.5px;font-weight:600;color:#111;display:flex;align-items:center;gap:6px}.wl button b{font-weight:800}.wl button i{width:11px;height:11px;border-radius:4px;background:var(--b);flex:none}.wl button.on{background:#111;color:#fff}.wl .bk{background:#111;color:#fff;padding:0 15px}
+.wl{display:flex;flex-wrap:wrap;gap:7px;margin-top:16px}.wl button{min-height:40px;border-radius:20px;background:#F4F5F7;padding:0 13px 0 11px;font-size:13.5px;font-weight:600;color:#111;display:flex;align-items:center;gap:6px}.wl button b{font-weight:800}.wl button i{width:11px;height:11px;border-radius:4px;background:var(--b);flex:none}.wl button.on{background:#111;color:#fff}
 /* ряд товарів під смужкою: видно два з половиною */
 .stx{min-width:0;flex:none;padding:12px 0 14px;animation:stIn .25s ease-out}@keyframes stIn{from{opacity:0;transform:translateY(-6px)}}
 .stx .cap{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:13.5px;line-height:1.3;color:#555962}.stx .cap b{color:#111;font-weight:700}.stx .cap .slogo{width:24px;height:24px}
@@ -93,7 +93,7 @@ const css=document.createElement("style");css.textContent=`
 .st-f{font-size:13px;line-height:1.5;color:#666a72;padding:4px 4px 0}
 .st-s .rk{margin:0}.st-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(86px,1fr));gap:14px 6px;padding-bottom:16px}.st-g button{display:flex;flex-direction:column;align-items:center;gap:7px;font-size:13px;font-weight:600;color:#111;min-width:0}.st-g button[disabled]{opacity:.3}.st-g .slogo{position:static;width:58px;height:58px;border:0;box-shadow:0 0 0 1px rgba(0,0,0,.08)}
 .st-s .slogo{position:static;width:36px;height:36px;border:0;box-shadow:0 0 0 1px rgba(0,0,0,.08)}
-@media (min-width:600px){.stp .cmp-in{padding:0 clamp(16px,2vw,40px)}.ty{display:flex;flex-wrap:wrap}.ty button{flex:1 1 168px;padding:14px}.ty .e{font-size:32px}.ty .n{font-size:14px}.ty .v{font-size:21px}.ty .v .slogo{width:32px;height:32px}.s0{grid-template-columns:1.5fr 1fr 1fr 1fr;align-items:end;padding:28px}.s0 .w,.s0 .z{grid-column:auto}.s0 b{font-size:clamp(24px,3.4vw,50px)}.s0 .w b{font-size:clamp(34px,5.6vw,84px)}.sc{padding:24px}.stx{--sx:24px}.sch{margin:0 -24px 16px;padding:2px 24px}}
+@media (min-width:600px){.stp .cmp-in{padding:0 clamp(16px,2vw,40px)}.ty{display:flex;flex-wrap:wrap}.ty button{flex:1 1 168px;padding:14px}.ty .e{font-size:32px}.ty .n{font-size:14px}.ty .v{font-size:21px}.ty .v .slogo{width:32px;height:32px}.s0{grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;padding:28px;gap:22px 20px}.s0 .w,.s0 .z{grid-column:auto}.s0 b{font-size:clamp(24px,3.4vw,50px)}.s0 .w b{font-size:clamp(34px,5vw,72px)}.sc{padding:24px}.stx{--sx:24px}.sch{margin:0 -24px 16px;padding:2px 24px}}
 @media (max-width:599px){.ty button:last-child:nth-child(3n+1){grid-column:1/-1}.ty .n{font-size:12.5px;letter-spacing:-.25px}}
 @media (min-width:600px){.rc4 .ph{aspect-ratio:1.6}.rc4 strong{font-size:27px}}
 @media (min-width:900px){.rc4{grid-template-columns:repeat(4,minmax(0,1fr))}.rc4 .ph{aspect-ratio:1.15}.sc{display:flex;flex-direction:column}.sc.s0{display:grid}.sc>.st-m{margin-top:auto}.sc>.pod{margin-bottom:12px}#stat-race .rk{margin:0 0 12px;flex:1;display:flex;flex-direction:column;justify-content:space-evenly}.sc>.nn{flex:1;align-content:space-between}#stat-range .rg{flex:1 1 36px;max-height:52px;min-height:36px}.gp{margin-bottom:12px}.sg{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.sg .w2{grid-column:1/-1}.sc>h2{font-size:25px}.pod{height:290px}.pod .slogo{width:66px;height:66px}.rg,.rgx{grid-template-columns:130px minmax(0,1fr) 48px}.rg>span{font-size:14px}.dn{max-width:400px}.dn .c b{font-size:38px}.dn .c span{font-size:14px}.sch{flex-wrap:wrap;overflow:visible}}
@@ -117,7 +117,7 @@ const css=document.createElement("style");css.textContent=`
 @media (prefers-reduced-motion:reduce){.st-d{transition:none}.st-d.tap::after{display:none}.stp *{animation:none!important;transition:none!important}}
 `;document.head.appendChild(css);
 
-let D=null,S=[],BY={},M="mx",ALL=false,A="АТБ",B="Сільпо",W="Сільпо",WT="",WO=0,BACK=null,busy=false;
+let D=null,S=[],BY={},M="mx",ALL=false,A="АТБ",B="Сільпо",W="Сільпо",WT="",BACK=null,busy=false;
 const nf=n=>Math.round(n).toLocaleString("uk-UA"),p1=n=>(Math.round(n*10)/10).toLocaleString("uk-UA"),g=n=>nf(n)+" ₴";
 const pl=(n,a,b,c)=>nf(n)+" "+rdPl(n,a,b,c),goods=n=>pl(n,"товар","товари","товарів");
 const nm=s=>{const x=SBY[s]||{};return x.t||x.l||s},col=s=>BC(SBY[s]),ink=s=>DK(SBY[s])?"#111":"#fff";
@@ -146,13 +146,13 @@ const sameOn=()=>!cmpOff()&&D.same&&(D.same.st||[]).length>1;
 
 // рейтинг: назва, значення, підпис, чи треба щонайменше MIN товарів
 const RK={mx:["Найбільша знижка",x=>x.mx,v=>"−"+v+"%"],av:["Середня знижка",x=>x.av,v=>"−"+p1(v)+"%",1],half:["Від −50%",x=>x.d50/x.n*100,v=>(v&&v<1?"<1":nf(v))+"%",1],
- n:["Товарів зі знижкою",x=>x.n,nf],sv:["Економія на товарі",x=>x.sv,g,1],lt:["Товари до 50 ₴",x=>x.lt50,nf]};
-const RM1={mx:"d",av:"d",half:"half",n:"d",sv:"sv",lt:"lt"};
+ n:["Товарів зі знижкою",x=>x.n,nf],all:["Усього в базі",x=>x.all||0,nf],sv:["Економія на товарі",x=>x.sv,g,1],lt:["Товари до 50 ₴",x=>x.lt50,nf]};
+const RM1={mx:"d",av:"d",half:"half",n:"d",all:"d",sv:"sv",lt:"lt"};
 const RT={mx:"Найбільша знижка, яку зараз можна знайти в магазині",av:"Середня знижка серед акційних товарів магазину",half:"Яка частина акційних товарів подешевшала вдвічі або більше",
- n:"Скільки акційних товарів магазину є в нашій базі",sv:"Скільки гривень у середньому економиш на одному товарі",lt:"Скільки акційних товарів коштує не більш як 50 ₴"};
+ n:"Скільки акційних товарів магазину є в нашій базі",all:"Скільки всього товарів магазину є в нашій базі, зі знижкою і без",sv:"Скільки гривень у середньому економиш на одному товарі",lt:"Скільки акційних товарів коштує не більш як 50 ₴"};
 function race(){const N=innerWidth<900?8:13,[,f,t,m]=RK[M],L=S.filter(x=>!m||x.n>=MIN).sort((a,b)=>f(b)-f(a)||b.n-a.n),mx=f(L[0])||1,top=L.slice(0,3),rest=L.slice(3,ALL?99:N);
  const ord=[top[1],top[0],top[2]].filter(Boolean);
- return `<h2>Хто попереду</h2><p>${RT[M]}. Натисни на магазин, щоб побачити товари.</p><div class="sch">${Object.keys(RK).map(k=>`<button class="${k===M?"on":""}" aria-pressed="${k===M}" onclick="STATS.metric('${k}')">${RK[k][0]}</button>`).join("")}</div>
+ return `<h2>Хто попереду</h2><p>${RT[M]}. Натисни на магазин, щоб побачити товари.</p><div class="sch">${Object.keys(RK).filter(k=>k!=="all"||S[0].all).map(k=>`<button class="${k===M?"on":""}" aria-pressed="${k===M}" onclick="STATS.metric('${k}')">${RK[k][0]}</button>`).join("")}</div>
  <div class="pod">${ord.map(x=>{const i=top.indexOf(x);return `<button ${go(x.s,RM1[M])}>${lg(x.s)}<b>${esc(nm(x.s))}</b><i class="st-n" style="--h:${Math.max(50,Math.round(f(x)/mx*(innerWidth<900?128:176)))}px;--b:${col(x.s)};--t:${ink(x.s)}">${t(f(x))}<small>${i+1} місце</small></i></button>`}).join("")}</div>
  <div class="rk">${rows(rest,f,t,mx)}</div>${L.length>N?`<button class="st-m" onclick="STATS.all()">${ALL?"Згорнути":"Показати всі "+pl(L.length,"магазин","магазини","магазинів")}</button>`:""}`}
 const rows=(L,f,t,mx)=>L.map(x=>`<button ${go(x.s,RM1[M])}>${lg(x.s)}<div><span>${esc(nm(x.s))}<b class="st-n">${t(f(x))}</b></span><em><i style="--w:${f(x)?Math.max(1.5,f(x)/mx*100):0}%;--b:${col(x.s)}"></i></em></div></button>`).join("");
@@ -175,23 +175,26 @@ function range(){return `<h2>Від найменшої до найбільшої
  ${[...S].sort((a,b)=>b.md-a.md||b.mx-a.mx).map(x=>`<button class="rg" ${go(x.s)} title="${esc(nm(x.s))}: від −${x.mn}% до −${x.mx}%, більшість −${x.p10}…${x.p90}%, посередині −${x.md}%"><span>${esc(nm(x.s))}</span><div style="--b:${col(x.s)}"><span class="gx"><i style="--a:${x.mn}%;--z:${x.mx}%"></i><em style="--a:${x.p10}%;--z:${Math.max(x.p90,x.p10+1)}%"></em></span><span class="gl" style="--a:${x.md}%">${lg(x.s)}</span></div><b class="st-n">−${x.mx}%</b></button>`).join("")}
  <div class="rgx"><span></span><div>${[0,25,50,75].map(v=>`<span style="left:${v}%">${v?`−${v}%`:0}</span>`).join("")}</div></div>`}
 
-// кругова діаграма: сім найбільших типів і «Решта», яка розкривається в наступне коло. Кольори — за місцем у колі (порядок перевірено для дальтоніків)
+// кругова діаграма: усі типи товарів магазину, від найбільшого. Кольори — за місцем у колі (порядок перевірено для дальтоніків)
 const PC=["#257de0","#f47230","#00b894","#f2a600","#ee7fac","#008a17","#6a4ce2"],PR="#9a9da6";
 function parts(s){const L=[];D.types.forEach(t=>{const x=t.st.find(y=>y[0]===s);if(x&&TY[t.t])L.push({t:t.t,n:x[1],av:x[2],mx:x[3]})});L.sort((a,b)=>b.n-a.n);
  const o=BY[s].n-L.reduce((a,x)=>a+x.n,0);if(o>0)L.push({t:"-",n:o});return L}
-const eT=t=>t==="-"?"🛍":t==="+"?"•••":TY[t][0],nT=t=>t==="-"?"Інше":t==="+"?"Решта":TY[t][1];
-function ring(){const L=parts(W),R=L.slice(WO);if(R.length<=8)return R;const r=R.slice(7);return [...R.slice(0,7),{t:"+",n:r.reduce((a,x)=>a+x.n,0),k:r.length}]}
+const eT=t=>t==="-"?"🛍":TY[t][0],nT=t=>t==="-"?"Інше":TY[t][1];
+// сектори кола: усі типи магазину. Кольорів сім, далі по колу ті самі, але темніші, потім світліші; сусіди завжди різні
+const mix=(c,to,k)=>"#"+[1,3,5].map(i=>Math.round(parseInt(c.slice(i,i+2),16)*(1-k)+to*k).toString(16).padStart(2,"0")).join("");
+const colr=i=>{const c=PC[i%7],l=Math.floor(i/7)%3;return l===1?mix(c,0,.32):l===2?mix(c,255,.38):c};
+function ring(){return parts(W).map((x,i)=>({...x,c:x.t==="-"?PR:colr(i)}))}
 const pc=n=>{const v=n/BY[W].n*100;return (v<1?"<1":nf(v))+"%"};
 function donut(){const L=S.filter(x=>x.n>=MIN),Q=ring(),sum=Q.reduce((a,x)=>a+x.n,0),cur=Q.find(x=>x.t===WT);let a=-Math.PI/2;
  const pt=(r,x)=>`${(160+r*Math.cos(x)).toFixed(2)} ${(160+r*Math.sin(x)).toFixed(2)}`;let P="",E="";
- Q.forEach((x,i)=>{const w=Math.min(x.n/sum,.9999)*2*Math.PI,b=a+w,m=a+w/2,big=w>Math.PI?1:0,on=x.t===WT,mv=on?`transform:translate(${(7*Math.cos(m)).toFixed(1)}px,${(7*Math.sin(m)).toFixed(1)}px)`:"";x.c=x.t==="+"||x.t==="-"?PR:PC[i%7];
+ Q.forEach((x,i)=>{const w=Math.min(x.n/sum,.9999)*2*Math.PI,b=a+w,m=a+w/2,big=w>Math.PI?1:0,on=x.t===WT,mv=on?`transform:translate(${(7*Math.cos(m)).toFixed(1)}px,${(7*Math.sin(m)).toFixed(1)}px)`:"";
   P+=`<path class="${on?"on":""}" role="button" tabindex="0" aria-label="${nT(x.t)}: ${pc(x.n)}" fill="${x.c}" style="${mv}" d="M${pt(150,a)}A150 150 0 ${big} 1 ${pt(150,b)}L${pt(92,b)}A92 92 0 ${big} 0 ${pt(92,a)}Z" onclick="STATS.sec('${x.t}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();STATS.sec('${x.t}')}"/>`;
-  if(w>.27)E+=`<text class="${on?"on":""}" style="${mv}${x.t==="+"?";fill:#fff;font-size:17px;font-weight:800":""}" x="${(160+121*Math.cos(m)).toFixed(1)}" y="${(160+121*Math.sin(m)).toFixed(1)}">${eT(x.t)}</text>`;a=b});
- const c=cur?`<b class="st-n">${pc(cur.n)}</b><span>${nT(cur.t)}</span>`:WO?`<b class="st-n">${pc(sum)}</b><span>решта товарів</span>`:`<b class="st-n">${nf(sum)}</b><span>${rdPl(sum,"акційний товар","акційні товари","акційних товарів")}</span>`;
+  const fs=Math.min(23,121*w*.72);if(fs>=8)E+=`<text class="${on?"on":""}" style="${mv};font-size:${fs.toFixed(1)}px" x="${(160+121*Math.cos(m)).toFixed(1)}" y="${(160+121*Math.sin(m)).toFixed(1)}">${eT(x.t)}</text>`;a=b});
+ const c=cur?`<b class="st-n">${pc(cur.n)}</b><span>${nT(cur.t)}</span>`:`<b class="st-n">${nf(sum)}</b><span>${rdPl(sum,"акційний товар","акційні товари","акційних товарів")}</span>`;
  return `<h2>На що дають знижки</h2><p>Що саме дешевшає в магазині. Натисни на сектор, щоб побачити товари.</p>
  <div class="sch">${L.map(x=>`<button class="lg ${x.s===W?"on":""}" aria-pressed="${x.s===W}" onclick="STATS.waf(${S.indexOf(x)})">${lg(x.s)}${esc(nm(x.s))}</button>`).join("")}</div>
  <div class="dn ${cur?"f":""}"><svg viewBox="0 0 320 320"><mask id="stMk" maskUnits="userSpaceOnUse" x="-10" y="-10" width="340" height="340"><circle cx="160" cy="160" r="122" fill="none" stroke="#fff" stroke-width="84" pathLength="100" stroke-dasharray="100 100" transform="rotate(-90 160 160)"/></mask><g class="dg">${P}${E}</g></svg><div class="c">${c}</div></div>
- <div class="wl">${WO?'<button class="bk" onclick="STATS.lvl(0)">← Усі типи</button>':""}${Q.map(x=>`<button class="${x.t===WT?"on":""}" style="--b:${x.c}" onclick="STATS.sec('${x.t}')"><i></i>${x.t==="+"?"":eT(x.t)+" "}${nT(x.t)}<b class="st-n">${pc(x.n)}</b></button>`).join("")}</div>`}
+ <div class="wl">${Q.map(x=>`<button class="${x.t===WT?"on":""}" style="--b:${x.c}" onclick="STATS.sec('${x.t}')"><i></i>${eT(x.t)} ${nT(x.t)}<b class="st-n">${pc(x.n)}</b></button>`).join("")}</div>`}
 
 const tyL=t=>t.st.filter(x=>BY[x[0]]&&x[1]>=MINT).sort((a,b)=>b[2]-a[2]);
 function types(){return `<h2>Хто найщедріший на кожен товар</h2><p>Магазин із найбільшою середньою знижкою. Натисни, щоб побачити решту.</p><div class="ty">${D.types.map((t,i)=>{const L=tyL(t);if(!TY[t.t]||!L.length)return "";const x=L[0];
@@ -211,8 +214,9 @@ function records(){const I=D.items||{},c=(k,t,v)=>{const r=I[(D.rec||{})[k]];ret
  return `<h2>Рекорди</h2><p>Найнезвичайніші акційні товари просто зараз</p><div class="rc4">${c("pct","Найбільша знижка",r=>"−"+r.discount+"%")}${c("uah","Найбільша економія",r=>g(r.old_price-r.new_price))}${c("cheap","Найдешевший",r=>money(r.new_price)+" ₴")}${c("dear","Найдорожчий",r=>g(r.new_price))}</div>`}
 
 const mln=n=>n>=1e6?p1(n/1e6)+" млн ₴":g(n);
-function hero(){const n=S.reduce((a,x)=>a+x.n,0),m=[...S].sort((a,b)=>b.mx-a.mx)[0];
- return `<div class="w"><b class="st-n">${nf(n)}</b><span>товарів зі знижкою у ${S.length} ${S.length%10===1&&S.length%100!==11?"магазині":"магазинах"}</span></div><div><b class="st-n">−${p1(S.reduce((a,x)=>a+x.av*x.n,0)/n)}%</b><span>середня знижка</span></div><div><b class="st-n">−${m.mx}%</b><span>найбільша, ${esc(nm(m.s))}</span></div><div class="z"><b class="st-n">${mln(S.reduce((a,x)=>a+x.ssum,0))}</b><span>заощадиш, якщо купити все по одному</span></div>`}
+function hero(){const n=S.reduce((a,x)=>a+x.n,0),all=S.reduce((a,x)=>a+(x.all||0),0),no=all-n,m=[...S].sort((a,b)=>b.mx-a.mx)[0],in_=`у ${S.length} ${S.length%10===1&&S.length%100!==11?"магазині":"магазинах"}`;
+ return (all?`<div class="w"><b class="st-n">${nf(all)}</b><span>${rdPl(all,"товар","товари","товарів")} у базі, ${in_}</span></div><div><b class="st-n">${nf(n)}</b><span class="k" style="--b:#c7f36b">зі знижкою, ${nf(n/all*100)}%</span></div><div><b class="st-n">${nf(no)}</b><span class="k" style="--b:#8f86b8">без знижки, ${nf(100-Math.round(n/all*100))}%</span></div><div class="bar" aria-hidden="true"><i style="--f:${n}"></i><i style="--f:${no}"></i></div>`
+  :`<div class="w"><b class="st-n">${nf(n)}</b><span>товарів зі знижкою ${in_}</span></div>`)+`<div><b class="st-n">−${p1(S.reduce((a,x)=>a+x.av*x.n,0)/n)}%</b><span>середня знижка</span></div><div><b class="st-n">−${m.mx}%</b><span>найбільша, ${esc(nm(m.s))}</span></div><div class="z"><b class="st-n">${mln(S.reduce((a,x)=>a+x.ssum,0))}</b><span>заощадиш, якщо купити все по одному</span></div>`}
 
 const SEC=[["s0",hero,1],["race",race],["duel",duel],["range",range],["waf",donut],["ty",types,1],["same",same],["nine",nine],["rec",records,1]];
 const box=()=>$("statIn");
@@ -267,7 +271,7 @@ box().addEventListener("click",e=>{if(e.isTrusted&&DM<2&&e.target.closest(".rk>b
 
 function draw(k,still){const s=SEC.find(x=>x[0]===k),e=$("stat-"+k);if(!e)return;const c=e.querySelector(".sch"),x=c?c.scrollLeft:0;e.innerHTML=s[1]();const n=e.querySelector(".sch");if(n)n.scrollLeft=x;fxAdd(e,still);MV()}
 function render(){box().innerHTML=`<div class="sg">${SEC.filter(x=>x[0]!=="same"||sameOn()).map(([k,f,w])=>`<section class="sc ${k==="s0"?"s0":""} ${w||(k==="nine"&&!sameOn())?"w2":""}" id="stat-${k}">${f()}</section>`).join("")}</div>
- <p class="st-f">Рахуємо товари зі знижкою, які є в нашій базі, станом на ${new Date(D.at).toLocaleString("uk-UA",{timeZone:"Europe/Kyiv",day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"})}. Це не весь асортимент магазинів. Тип товару визначаємо за назвою, тож інколи можемо помилитися. Магазини, де менш як ${MIN} акційних товарів, не змагаються за середні показники.</p>`;FX=[];fxY=$("statp").scrollTop;fxI=0;fxD=1;fxAdd(box());count();demo();MV()}
+ <p class="st-f">Рахуємо товари, які є в нашій базі, станом на ${new Date(D.at).toLocaleString("uk-UA",{timeZone:"Europe/Kyiv",day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"})}. Це не весь асортимент магазинів. Тип товару визначаємо за назвою, тож інколи можемо помилитися. Магазини, де менш як ${MIN} акційних товарів, не змагаються за середні показники.</p>`;FX=[];fxY=$("statp").scrollTop;fxI=0;fxD=1;fxAdd(box());count();demo();MV()}
 async function load(){if(busy)return;busy=true;box().innerHTML='<div class="cmp-e">Рахую знижки…</div>';
  try{const r=await fetch("/api/shopstats?v="+encodeURIComponent(DBV||""));if(!r.ok)throw r.status;D=await r.json();
   S=(D.stores||[]).filter(x=>SBY[x.s]&&!SBY[x.s].soon);if(S.length<2)throw 0;
@@ -284,9 +288,9 @@ window.STATS={show(){D?render():load()},
  metric(k){M=k;draw("race")},all(){ALL=!ALL;draw("race",!ALL)},
  open(k){BACK=null;if($("sheet").classList.contains("show"))closeSheet();statLeave();enterStore(k,null)},cmp(){statLeave();openCmp()},
  item(k){openProduct(D.rec[k])},
- waf(i){W=S[i].s;WT="";WO=0;draw("waf")},lvl(o){WO=o;WT="";draw("waf")},
- // сектор: виїжджає з кола, під ним подробиці й товари; «Решта» розкладається на дрібніші
- sec(t){if(t==="+"){this.lvl(WO+7);return}WT=WT===t?"":t;draw("waf",true);if(WT)secOpen()},
+ waf(i){W=S[i].s;WT="";draw("waf")},
+ // сектор: виїжджає з кола, під ним подробиці й товари
+ sec(t){WT=WT===t?"":t;draw("waf",true);if(WT)secOpen()},
  bar(b,k,m,t){const s=SBY[k].n;let a=b.closest(".pod")||b;if(b.closest(".rn"))for(const x of b.parentNode.children)if(x.tagName==="BUTTON"&&x.offsetTop===b.offsetTop)a=x;toggle(a,b,s,m,t)},
  duo(e,row,m){const i=e.target.closest("[data-i]"),r=row.getBoundingClientRect(),n=i?+i.dataset.i:e.clientX<r.left+r.width/2?0:1;toggle(row,row,n?B:A,m,"")},
  rnd(){const L=S.filter(x=>x.n>=MIN).map(x=>x.s),r=()=>L[Math.floor(Math.random()*L.length)];const o=A+B;for(let i=0;i<30;i++){A=r();B=r();if(A!==B&&A+B!==o&&SBY[A].g===SBY[B].g)break}if(A===B)B=L.find(x=>x!==A);draw("duel")},
@@ -295,13 +299,13 @@ window.STATS={show(){D?render():load()},
  type(i,b){const t=D.types[i],L=tyL(t);TI=i;sheet(`<div class="sh-h"><h3>${TY[t.t][0]} ${TY[t.t][1]}</h3><button class="xbtn" onclick="closeSheet()" aria-label="Закрити">✕</button></div>
   <div class="sh-b st-s"><p class="al-n">Середня знижка в кожному магазині. Усього ${goods(t.n)}. Натисни на смужку, щоб побачити товари.</p><div class="rk">${L.map(x=>`<button ${go(x[0],"d",t.t)} data-s="${SBY[x[0]].k}">${lg(x[0])}<div><span>${esc(nm(x[0]))}<b class="st-n">−${p1(x[2])}%</b></span><em><i style="--w:${x[2]/L[0][2]*100}%;--b:${col(x[0])}"></i></em></div></button>`).join("")}</div></div>`);
   const h=$("sheetIn").querySelector(".sh-b"),o=b?h.querySelector(`[data-s="${b.s}"]`):h.querySelector(".rk button");if(o){const e=toggle(o,o,SBY[o.dataset.s].n,"d",t.t);if(b&&e)e.dataset.x=b.x}if(b)h.scrollTop=b.y}};
-// ── стан сторінки для запису візиту й відтворення: [показник, усі магазини, пара двобою, магазин кола, сектор, коло, вікно типу], [[блок, магазин, режим, тип] кожного відкритого ряду товарів]
+// ── стан сторінки для запису візиту й відтворення: [показник, усі магазини, пара двобою, магазин кола, сектор, 0 (колись номер кола), вікно типу], [[блок, магазин, режим, тип] кожного відкритого ряду товарів]
 const TS=()=>$("sheet").classList.contains("show")&&document.querySelector("#sheetIn .st-s"),inB=k=>k==="sh"?TS():$("stat-"+k);
-STATS.snap=()=>D&&[[M,ALL?1:0,A,B,W,WT,WO,TS()?D.types[TI].t:""],[...document.querySelectorAll("#statIn .stx"+(TS()?",#sheetIn .st-s .stx":""))].map(e=>[e.closest(".sh-b")?"sh":e.closest(".sc").id.slice(5),...e.dataset.k.split("|")])];
-STATS.put=([v,L])=>{if(!D)return;const [m,all,a,b,w,t,o,ts]=v,ok=x=>Object.hasOwn(BY,x);
+STATS.snap=()=>D&&[[M,ALL?1:0,A,B,W,WT,0,TS()?D.types[TI].t:""],[...document.querySelectorAll("#statIn .stx"+(TS()?",#sheetIn .st-s .stx":""))].map(e=>[e.closest(".sh-b")?"sh":e.closest(".sc").id.slice(5),...e.dataset.k.split("|")])];
+STATS.put=([v,L])=>{if(!D)return;const [m,all,a,b,w,t,,ts]=v,ok=x=>Object.hasOwn(BY,x);
  if(RK[m]&&(m!==M||!!all!==ALL)){M=m;ALL=!!all;draw("race",true)}
  if(ok(a)&&ok(b)&&a!==b&&(a!==A||b!==B)){A=a;B=b;draw("duel",true)}
- if(ok(w)&&(w!==W||t!==WT||o!==WO)){W=w;WO=Number.isInteger(o)&&o>0&&o<parts(w).length?o:0;WT=ring().some(x=>x.t===t&&t!=="+")?t:"";draw("waf",true)}
+ if(ok(w)&&(w!==W||t!==WT)){W=w;WT=ring().some(x=>x.t===t)?t:"";draw("waf",true)}
  const i=D.types.findIndex(x=>x.t===ts);if(i>=0&&TY[ts]&&(!TS()||TI!==i)){BACK=null;STATS.type(i)}
  for(const k of ["race","duel","range","waf","same","nine",...(ts?["sh"]:[])]){const c=inB(k),r=L.find(x=>x[0]===k),e=c&&c.querySelector(".stx");if(!c||(r?r.slice(1).join("|"):"")===(e?e.dataset.k:""))continue;
   if(!r){e.remove();c.querySelectorAll(".sel").forEach(x=>x.classList.remove("sel"));continue}

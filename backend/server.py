@@ -7149,7 +7149,7 @@ def mobile_page():
 
 # ═════════════════════════ БАЗА ТОВАРІВ tovars.json ═════════════════════════
 DB_FILE = DATA / "tovars.json"
-_PUBLIC_OK = ("/", "/m", "/api/stores", "/api/db", "/api/db/info", "/api/db/showcase", "/api/db/parts", "/api/db/page", "/api/recs", "/api/shopstats", "/api/shopstats/goods", "/shopstats.js", "/receipt.js", "/api/compare", "/api/site", "/favicon.ico", "/api/search1", "/api/promos", "/api/suggest", "/api/probe", "/api/shops", "/guest.js", "/ios.js", "/glass.js", "/sw.js", "/api/push", "/api/ai/history", "/manifest.webmanifest")
+_PUBLIC_OK = ("/", "/m", "/api/stores", "/api/db", "/api/db/info", "/api/db/showcase", "/api/db/parts", "/api/db/page", "/api/recs", "/api/shopstats", "/api/shopstats/goods", "/api/shopstats/types", "/shopstats.js", "/receipt.js", "/api/compare", "/api/site", "/favicon.ico", "/api/search1", "/api/promos", "/api/suggest", "/api/probe", "/api/shops", "/guest.js", "/ios.js", "/glass.js", "/sw.js", "/api/push", "/api/ai/history", "/manifest.webmanifest")
 
 # ─────────── пароль адміністратора ───────────
 # У коді пароля немає (навіть хеша: репозиторій відкритий). Він береться лише зі змінної середовища ADMIN_PASSWORD:
@@ -8229,6 +8229,16 @@ def api_shopstats_goods():
         return jsonify({"error": "Невідомий запит"}), 400
     body = json.dumps({"p_store": a["s"][:60], "p_type": a.get("t", "")[:12], "p_mode": m}, ensure_ascii=False).encode()
     return _db_answer(lambda: supa_req("POST", "rpc/shop_goods_row", data=body).json())
+
+
+@app.route("/api/shopstats/types")
+def api_shopstats_types():
+    """Категорії магазину: {тип: [ключі товарів зі знижкою]} для рядка вгорі сторінки магазину (shop_types_map)."""
+    s = request.args.get("s", "")[:60]
+    if not s:
+        return jsonify({"error": "Невідомий запит"}), 400
+    body = json.dumps({"p_store": s}, ensure_ascii=False).encode()
+    return _db_answer(lambda: {"types": supa_req("POST", "rpc/shop_types_map", data=body).json() or {}})
 
 
 @app.route("/api/db/parts")

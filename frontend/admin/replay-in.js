@@ -14,7 +14,7 @@ def(document,"cookie",{get:()=>"",set(){}});
 if(window.localStorage!==ls||window.sessionStorage!==ss){H.fail("Цей браузер не дозволяє відокремити відтворення від сайту");window.stop();return}
 
 // ── мережа: читати можна лише товари й налаштування; решта отримує порожню відповідь і нікуди не йде ──
-const real=window.fetch.bind(window),READ=/^\/(api\/(site|stores|db(\/(info|showcase|parts|page))?|recs|shopstats(\/goods)?|compare|promos|shops)$|icons\/|logos\/)/;
+const real=window.fetch.bind(window),READ=/^\/(api\/(site|stores|db(\/(info|showcase|parts|page))?|recs|shopstats(\/(goods|types))?|compare|promos|shops)$|icons\/|logos\/)/;
 const json=(d,s=200)=>new Response(JSON.stringify(d),{status:s,headers:{"Content-Type":"application/json"}});
 window.fetch=async(u,o)=>{const x=new URL(typeof u==="string"?u:u.url||String(u),location.href),p=x.pathname,m=String(o&&o.method||"GET").toUpperCase();
  if(p==="/api/search1")return json({rows:H.found(x.searchParams.get("store"),x.searchParams.get("q")),error:null});
@@ -126,7 +126,7 @@ const DO={
   if(!d.q||d.q.toLowerCase()==="admin")return;await shut();if(TAB!=="home")goTab("home");$("q").value=d.q;$("qx").classList.remove("hidden");doSearch();
   // старі візити: магазин уже закрили, але це не записалося — видно з того, скільки товарів тоді знайшлося
   if(THEME&&d.db>VIEW.length*1.5+5)exitStore(()=>doSearch())},
- category:async d=>{if(d.cat==="Рекомендації"){await shut();openRecs();return}const i=CATS.findIndex(c=>c.n===d.cat||c.name===d.cat);if(i<0)return "Цієї категорії вже немає";await shut();pickCat(i,d.sub)},
+ category:async d=>{if(d.type){const k=key(d.store);if(!k||!TYPES[d.type]&&d.type!=="-")return "Цієї категорії вже немає";await shut();if(THEME!==k)enterStore(k,null);for(let i=0;i<30&&!(THEME===k&&SCT[k] instanceof Map);i++)await sleep(100);if(THEME===k&&SCAT!==d.type)setSCat(d.type);return}if(d.cat==="Рекомендації"){await shut();openRecs();return}const i=CATS.findIndex(c=>c.n===d.cat||c.name===d.cat);if(i<0)return "Цієї категорії вже немає";await shut();pickCat(i,d.sub)},
  promo_open:async d=>{const k=key(d.store);if(TAB!=="promo"){await shut();openPromos()}for(let i=0;i<30&&!(window._PL&&_PL[k]);i++)await sleep(100);if(!k||!window._PL||!_PL[k]||!_PL[k][d.i])return "Цієї акції вже немає";pickPromo(k,d.i);return "Акції магазину могли змінитися"},
  suggest_open:async()=>openSuggest(),contacts_open:async()=>openContacts(),sort_open:async()=>openSort(),page_next:async d=>goPage(d.page),
  store_menu:async d=>{const k=key(d.store),b=k?q(`#stories .st[data-st="${k}"]`):q("#stories .st[data-add]");if(b){await shut();openStoreMenu(b)}else return "Кнопки магазину зараз немає"},

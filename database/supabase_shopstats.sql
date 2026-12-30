@@ -84,6 +84,11 @@ language sql stable set search_path = '' as $$
    from b, md where dup = 1 and (p_mode <> 'ty' or rt = 1) order by rn limit least(greatest(p_lim, 1), 40))
  select jsonb_build_object('rows', coalesce((select jsonb_agg((select to_jsonb(p) - 'run' - 'updated_at' - 'seen' - 'category_url' - 'subcategory_url' from public.products p where p.key = c.key) order by c.rn) from c where exists (select 1 from public.products p where p.key = c.key)), '[]'::jsonb)) $$;
 
+-- ключі товарів магазину зі знижкою за типами ('-' — тип не впізнали): рядок категорій угорі сторінки магазину
+create or replace function public.shop_types_map(p_store text) returns jsonb
+language sql stable set search_path = '' as $$
+ select coalesce(jsonb_object_agg(t, k), '{}'::jsonb) from (select coalesce(g.t, '-') t, jsonb_agg(g.key order by g.key) k from public.shop_goods g where g.s = p_store and g.d between 1 and 99 group by 1) q $$;
+
 create or replace function public.shop_stats() returns jsonb
 language sql stable set search_path = '' as $$
 with a as materialized (
@@ -98,6 +103,7 @@ with a as materialized (
    (array_agg(key order by d desc, (image is null or image = ''), op - np desc nulls last, key))[1] top
    from a group by s),
  h as (select s, jsonb_agg(coalesce(c, 0) order by b) h from (select x.s, b, (select count(*) from a where a.s = x.s and a.d / 10 = b) c from st x, generate_series(0, 9) b) q group by s),
+ al as (select store s, count(*) c from public.products group by store),                                      -- усі товари бази, і без знижки
  ts as (select t, s, count(*) n, round(avg(d), 1) av, max(d) mx from a where t is not null group by t, s),
  tt as (select t, count(*) n, round(avg(d), 1) av, (array_agg(key order by d desc, op - np desc nulls last, key) filter (where image <> ''))[1] top from a where t is not null group by t),
  rec as (select (select key from a where op > np and image <> '' order by d desc, op - np desc limit 1) pct,
@@ -114,7 +120,7 @@ with a as materialized (
  gp as (select gid, min(lo) lo, min(hi) hi, min(s) filter (where np = lo) sl, min(s) filter (where np = hi) sh from w where c > 1 and hi > lo and hi <= lo * 3 group by gid)
 select jsonb_build_object(
  'at', now(), 'n', (select count(*) from a), 'sum', (select sum(ssum) from st), 'av', (select round(avg(d), 1) from a), 'typed', (select count(t) from a),
- 'stores', (select jsonb_agg(to_jsonb(st) || jsonb_build_object('h', h.h) order by n desc) from st join h using (s)),
+ 'stores', (select jsonb_agg(to_jsonb(st) || jsonb_build_object('h', h.h, 'all', al.c) order by n desc) from st join h using (s) join al using (s)),
  'types', (select jsonb_agg(to_jsonb(tt) || jsonb_build_object('st', (select jsonb_agg(jsonb_build_array(s, n, av, mx) order by av desc) from ts where ts.t = tt.t)) order by n desc) from tt),
  'rec', (select to_jsonb(rec) from rec),
  'same', jsonb_build_object('n', (select count(*) from gp), 'st', (select jsonb_agg(to_jsonb(sm) order by n desc) from sm),
@@ -138,6 +144,6 @@ begin
  return true;
 end $$;
 
-revoke all on function public.shop_type(text, text), public.shop_goods_fill(), public.shop_goods_row(text, text, text, int), public.shop_stats(), public.shop_stats_refresh(boolean) from public, anon, authenticated;
-grant execute on function public.shop_type(text, text), public.shop_goods_fill(), public.shop_goods_row(text, text, text, int), public.shop_stats(), public.shop_stats_refresh(boolean) to service_role;
+revoke all on function public.shop_type(text, text), public.shop_goods_fill(), public.shop_goods_row(text, text, text, int), public.shop_types_map(text), public.shop_stats(), public.shop_stats_refresh(boolean) from public, anon, authenticated;
+grant execute on function public.shop_type(text, text), public.shop_goods_fill(), public.shop_goods_row(text, text, text, int), public.shop_types_map(text), public.shop_stats(), public.shop_stats_refresh(boolean) to service_role;
 select cron.schedule('shop-stats', '*/10 * * * *', 'select public.shop_stats_refresh()');
